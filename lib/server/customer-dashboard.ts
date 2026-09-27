@@ -1,5 +1,5 @@
 import type { User } from '@supabase/supabase-js';
-import { TEMPLATE_TYPES } from '@/lib/stripe/catalog';
+import { isTemplateType, TEMPLATE_TYPES } from '@/lib/stripe/catalog';
 import type { TemplateType } from '@/lib/templates/types';
 import {
   type AnyRow,
@@ -203,9 +203,17 @@ export async function buildCustomerDashboardPayload(args: {
   const dscr = normalizeDscrSnapshot(latestCashFlowAnalysis?.dscr ?? null);
   const templateSummary = computeTemplateProgress(templateRows);
   const packagingProgress = latestLoanRequest ? buildPackagingProgress(requirementRows, documentRows) : null;
-  const availableTemplateTypes = access.hasLoanPackaging || access.hasLoanBrokering || access.hasTemplateAccess
+  const purchasedTemplateTypes = Array.from(purchaseTypes).filter((type): type is TemplateType => isTemplateType(type));
+  const grantedTemplateTypes = getGrantedTemplateTypes(account);
+  const hasFullTemplateBundle =
+    access.hasLoanPackaging ||
+    access.hasLoanBrokering ||
+    purchaseTypes.has('templates_bundle') ||
+    Boolean(account?.access_templates) ||
+    ['templates', 'packaging', 'brokering'].includes(String(account?.service_level ?? ''));
+  const availableTemplateTypes = hasFullTemplateBundle
     ? [...TEMPLATE_TYPES]
-    : getGrantedTemplateTypes(account);
+    : Array.from(new Set<TemplateType>([...purchasedTemplateTypes, ...grantedTemplateTypes]));
   const availableTemplateSet = new Set<TemplateType>(availableTemplateTypes);
 
   const activeTemplateRows = templateRows.filter((row) => !row.archived_at);
@@ -224,6 +232,12 @@ export async function buildCustomerDashboardPayload(args: {
   const latestReportId = latestCashFlowAnalysis?.status === 'submitted' && latestCashFlowAnalysis?.id
     ? String(latestCashFlowAnalysis.id)
     : null;
+  const hasInlineCashFlowReport = Boolean(
+    latestCashFlowAnalysis?.debts &&
+    typeof latestCashFlowAnalysis.debts === 'object' &&
+    !Array.isArray(latestCashFlowAnalysis.debts) &&
+    Boolean((latestCashFlowAnalysis.debts as Record<string, unknown>).reportGenerated)
+  );
   const documentByRequirement = new Map(documentRows.map((document) => [String(document.requirement_key ?? ''), document]));
   const nextRequiredDocuments = requirementRows
     .filter((requirement) => Boolean(requirement.required))
@@ -242,12 +256,12 @@ export async function buildCustomerDashboardPayload(args: {
   const services: CustomerDashboardService[] = [
     {
       key: 'comprehensive',
-      title: 'Comprehensive Cash Flow Analysis',
-      description: 'Complete your DSCR analysis and review your lender-facing cash flow score.',
-      href: latestReportId ? `/report-preview?id=${encodeURIComponent(latestReportId)}` : '/comprehensive-cash-flow-analysis',
-      status: latestReportId ? 'Report Ready' : latestCashFlowAnalysis ? 'In Progress' : 'Ready to Start',
-      progressPct: latestReportId ? 100 : latestCashFlowAnalysis ? 60 : 0,
-      nextStep: latestReportId ? 'View your completed report' : 'Complete your free cash flow analysis',
+      title: 'Bank-Level Cash Flow Analysis',
+      description: 'Resume your saved analysis, review DSCR, and open your lender-facing report.',
+      href: latestReportId ? `/report-preview?id=${encodeURIComponent(latestReportId)}` : '/?analysis=bank#loan-readiness-check',
+      status: latestReportId || hasInlineCashFlowReport ? 'Report Ready' : latestCashFlowAnalysis ? 'In Progress' : 'Ready to Start',
+      progressPct: latestReportId || hasInlineCashFlowReport ? 100 : latestCashFlowAnalysis ? 60 : 0,
+      nextStep: latestReportId || hasInlineCashFlowReport ? 'View or download your completed report' : 'Complete your free cash flow analysis',
       enabled: true,
       accent: 'blue',
     },

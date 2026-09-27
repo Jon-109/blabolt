@@ -63,7 +63,7 @@ const bankLevelFeatures: Feature[] = [
 const faqItems = [
   {
     question: 'Is the comprehensive analysis really free?',
-    answer: 'Yes. The complete bank-level workflow and both PDF reports are free with an account. There is no credit pull.',
+    answer: 'Yes. The complete bank-level workflow and lender-style report are free, with no account or credit pull required.',
   },
   {
     question: 'What does “bank-level” mean?',
@@ -95,7 +95,7 @@ function CashFlowAnalysisInner() {
   const seenSectionsRef = useRef<Set<string>>(new Set());
   const searchParams = useSearchParams();
   const router = useRouter();
-  const comprehensiveAnalysisPath = '/comprehensive-cash-flow-analysis?new=1';
+  const comprehensiveAnalysisPath = '/?analysis=bank#loan-readiness-check';
 
   const trackCashFlowCta = (sectionId: string, ctaId: string, ctaLabel: string, destinationUrl: string) => {
     trackCtaClick({
@@ -222,7 +222,7 @@ function CashFlowAnalysisInner() {
               <span className="absolute right-4 top-4 rounded-full bg-emerald-300 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-950">Recommended</span>
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10"><LineChart className="h-5 w-5 text-amber-300" /></div>
               <p className="mt-4 text-xs font-black uppercase tracking-[0.18em] text-cyan-200">Comprehensive analysis</p>
-              <h3 className={`${headingFont.className} mt-1.5 pr-24 text-xl font-extrabold tracking-[-0.03em] sm:text-2xl`}>Bank-level depth, free with an account.</h3>
+              <h3 className={`${headingFont.className} mt-1.5 pr-24 text-xl font-extrabold tracking-[-0.03em] sm:text-2xl`}>Bank-level depth, no account required.</h3>
               <p className="mt-2 text-sm leading-6 text-slate-200">Best for a real loan request. It follows the deeper cash-flow process a bank would use by reviewing multiple periods, year-to-date performance, existing debts, and supported adjustments—not just one current snapshot.</p>
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 {['Historical + year-to-date review', 'Supported add-backs and adjusted cash flow', 'Existing and proposed debt', 'Two downloadable loan-package reports'].map((item) => <span key={item} className="inline-flex items-start gap-2 text-sm font-semibold text-slate-100"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />{item}</span>)}
@@ -271,7 +271,7 @@ function CashFlowAnalysisInner() {
             })}
           </div>
           <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><p className="text-sm font-extrabold text-white">The full analysis is free.</p><p className="mt-1 text-sm text-slate-300">Create an account, complete the guided inputs, and download both reports.</p></div>
+            <div><p className="text-sm font-extrabold text-white">The full analysis is free.</p><p className="mt-1 text-sm text-slate-300">Complete the guided inputs without an account, then review and save your lender-style report.</p></div>
             <button type="button" onClick={() => startComprehensive('bank_level_detail', 'cashflow_detail_comprehensive')} className="group inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-[#ffda88]">Start Free Analysis <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></button>
           </div>
         </div>

@@ -450,7 +450,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
 }) => {
   const [, setError] = React.useState<string>('');
   const router = useRouter();
-  const comprehensiveAnalysisPath = '/comprehensive-cash-flow-analysis?new=1';
+  const comprehensiveAnalysisPath = '/?analysis=bank#loan-readiness-check';
   
   const [values, setValues] = useState<DscrFormValues>(() => ({
     monthlyNetIncome: 0,
@@ -793,6 +793,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
       cta_label: 'Start Free Bank-Level Analysis',
       destination_url: comprehensiveAnalysisPath,
     });
+    if (window.location.pathname === '/') {
+      window.dispatchEvent(new CustomEvent('cashflow:set-mode', { detail: 'bank' }));
+      document.getElementById('loan-readiness-check')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     router.push(comprehensiveAnalysisPath);
   };
 
@@ -976,7 +981,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                             {selectedPurposeTitle}
                           </div>
                           <div className="mt-0.5 text-xs leading-4 text-slate-500 sm:text-xs">
-                            {loanPurpose ? 'Used to estimate the likely payment structure' : 'Pick the option that best matches this request'}
+                            {loanPurpose ? selectedPurposeDescription : 'Pick the option that best matches this request'}
                           </div>
                         </div>
                       </div>

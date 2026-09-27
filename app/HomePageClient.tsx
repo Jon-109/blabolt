@@ -10,7 +10,6 @@ import {
   BriefcaseBusiness,
   Building2,
   Check,
-  CircleDollarSign,
   FileCheck2,
   FileStack,
   FileText,
@@ -24,7 +23,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-import DscrQuickCalculator from '@/app/(components)/cash-flow/DscrQuickCalculator';
+import CashFlowAnalysisWorkspace from '@/app/(components)/cash-flow/CashFlowAnalysisWorkspace';
 import ContactFormModal from '@/app/(components)/shared/ContactFormModal';
 import GuidedTemplateDemo from '@/app/(components)/GuidedTemplateDemo';
 import LoanPackagingDemo from '@/app/(components)/LoanPackagingDemo';
@@ -182,16 +181,9 @@ export default function Home() {
       <section id="loan-readiness-check" className="scroll-mt-20 bg-white pb-9 pt-6 sm:pb-11 sm:pt-8" data-home-reveal data-analytics-section="free_analysis" data-analytics-label="Free Analysis">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="px-1 sm:px-0">
-            <SectionHeading centered eyebrow="Free cash-flow analysis" title="Start fast. Go deeper when the deal deserves it." description="Use the quick check for a directional read, or complete the bank-level workflow when you need historical context and lender-ready reports. Both paths are free." />
-            <div className="mt-5 flex flex-col items-center justify-center gap-2 sm:flex-row sm:items-stretch">
-              <div className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 sm:w-auto sm:min-w-[250px]"><p className="text-xs font-extrabold text-slate-950">Quick DSCR check</p><p className="mt-1 text-xs leading-5 text-slate-600">60 seconds • Current snapshot • Directional estimate</p></div>
-              <Link href="/comprehensive-cash-flow-analysis?new=1" onClick={() => trackHomeCta('free_analysis', 'home_full_analysis', 'Run Free Bank-Level Analysis', '/comprehensive-cash-flow-analysis?new=1')} className="group relative w-full overflow-hidden rounded-xl border border-cyan-300 bg-[#0b3345] p-3 text-white shadow-[0_16px_34px_-24px_rgba(8,145,178,0.7)] transition hover:-translate-y-0.5 hover:bg-[#0d4056] sm:w-auto sm:min-w-[390px]"><span className="absolute right-3 top-3 rounded-full bg-emerald-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.1em] text-emerald-950">Most complete</span><p className="flex items-center gap-2 pr-24 text-xs font-extrabold">Bank-level cash-flow analysis <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" /></p><p className="mt-1 text-xs leading-5 text-slate-200">Multi-year financials • Existing debts • Lender-style DSCR • Two PDF reports</p></Link>
-            </div>
+            <SectionHeading centered eyebrow="Free cash-flow analysis" title="Choose the right depth without leaving the page." description="Start with a 60-second directional DSCR check, or switch to a guided bank-level review with multi-period financials, detailed debts, supported adjustments, and a lender-style report. No account is required." />
           </div>
-          <div className="mt-5 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-[#f8faf9] shadow-[0_24px_70px_-45px_rgba(15,23,42,0.35)] sm:rounded-[1.75rem]">
-            <div className="border-b border-slate-200 bg-[#0a2231] px-4 py-3 text-white sm:flex sm:items-center sm:justify-between sm:px-5"><div className="flex items-center gap-2"><CircleDollarSign className="h-4 w-4 text-amber-300" /><p className="text-sm font-extrabold">Test a real loan request now</p></div><p className="mt-1 text-xs text-slate-300 sm:mt-0">No credit pull • No documents • Private estimate</p></div>
-            <div className="p-1.5 sm:p-3"><DscrQuickCalculator embedded compactMobileLayout analyticsPageTemplate="home" analyticsPlacement="home_embedded_calculator" /></div>
-          </div>
+          <div className="mt-5"><CashFlowAnalysisWorkspace /></div>
         </div>
       </section>
 
@@ -256,7 +248,7 @@ export default function Home() {
           <h2 className={`${headingFont.className} mx-auto mt-2 text-3xl font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-4xl lg:whitespace-nowrap lg:text-[2.3rem]`}>Make your loan request clear before you send it.</h2>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">Start with the numbers for free. When the deal makes sense, build the package or bring us in to help move it toward lenders.</p>
           <div className="mx-auto mt-5 grid max-w-4xl gap-2 sm:grid-cols-3">
-            <Link href="/comprehensive-cash-flow-analysis?new=1" onClick={() => trackHomeCta('bottom_cta', 'home_bottom_analysis', 'Run Free Bank-Level Analysis', '/comprehensive-cash-flow-analysis?new=1')} className="group flex min-h-14 items-center justify-between rounded-xl bg-[#f5c86a] px-4 py-3 text-left font-extrabold text-[#071824] transition hover:bg-[#ffda88]"><span><span className="block text-[11px] uppercase tracking-[0.13em] opacity-70">Free account</span>Run Bank-Level Analysis</span><ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
+            <Link href="/?analysis=bank#loan-readiness-check" onClick={() => { trackHomeCta('bottom_cta', 'home_bottom_analysis', 'Run Free Bank-Level Analysis', '/?analysis=bank#loan-readiness-check'); window.dispatchEvent(new CustomEvent('cashflow:set-mode', { detail: 'bank' })); }} className="group flex min-h-14 items-center justify-between rounded-xl bg-[#f5c86a] px-4 py-3 text-left font-extrabold text-[#071824] transition hover:bg-[#ffda88]"><span><span className="block text-[11px] uppercase tracking-[0.13em] opacity-70">No account required</span>Run Bank-Level Analysis</span><ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
             <LoanServiceReadinessModal className="group flex min-h-14 w-full items-center justify-between rounded-xl border border-white/20 bg-white/[0.06] px-4 py-3 text-left font-extrabold text-white transition hover:bg-white/[0.1]"><span><span className="block text-[11px] uppercase tracking-[0.13em] text-cyan-200">Packaging or brokering</span>Start My Loan Process</span><ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></LoanServiceReadinessModal>
             <button type="button" onClick={() => { trackHomeCta('bottom_cta', 'home_bottom_funding_interest', 'Discuss My Funding Request', '#funding-interest-modal'); setIsContactModalOpen(true); }} className="group flex min-h-14 w-full items-center justify-between rounded-xl border border-cyan-200/25 bg-cyan-200/[0.09] px-4 py-3 text-left font-extrabold text-white transition hover:bg-cyan-200/[0.15]"><span><span className="block text-[11px] uppercase tracking-[0.13em] text-cyan-200">Not sure where to start?</span>Discuss My Request</span><Users className="h-4 w-4 transition group-hover:scale-110" /></button>
           </div>

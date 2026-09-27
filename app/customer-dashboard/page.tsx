@@ -146,6 +146,8 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
   }
 
   const enabledServices = payload.services.filter((service) => service.enabled);
+  const templatesEnabled = enabledServices.some((service) => service.key === 'templates');
+  const packagingEnabled = enabledServices.some((service) => service.key === 'packaging' || service.key === 'brokering');
 
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,#dbeafe,transparent_32%),linear-gradient(180deg,#f8fafc,#eef2ff)] px-4 py-8 text-slate-900">
@@ -182,16 +184,12 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
                   <p className="mt-1 text-3xl font-black text-slate-950">{formatDscr(payload.summary.dscr)}</p>
                   <p className="text-xs text-slate-500">{payload.summary.dscrYear ?? 'Complete analysis to calculate'}</p>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl bg-white p-4 shadow-sm">
-                    <p className="text-xs font-semibold text-slate-500">Templates</p>
-                    <p className="mt-1 text-2xl font-black text-slate-950">{payload.summary.templateProgressPct}%</p>
+                {templatesEnabled || packagingEnabled ? (
+                  <div className={`grid gap-3 ${templatesEnabled && packagingEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                    {templatesEnabled ? <div className="rounded-2xl bg-white p-4 shadow-sm"><p className="text-xs font-semibold text-slate-500">Templates</p><p className="mt-1 text-2xl font-black text-slate-950">{payload.summary.templateProgressPct}%</p></div> : null}
+                    {packagingEnabled ? <div className="rounded-2xl bg-white p-4 shadow-sm"><p className="text-xs font-semibold text-slate-500">Package</p><p className="mt-1 text-2xl font-black text-slate-950">{payload.summary.packageProgressPct ?? 0}%</p></div> : null}
                   </div>
-                  <div className="rounded-2xl bg-white p-4 shadow-sm">
-                    <p className="text-xs font-semibold text-slate-500">Package</p>
-                    <p className="mt-1 text-2xl font-black text-slate-950">{payload.summary.packageProgressPct ?? 0}%</p>
-                  </div>
-                </div>
+                ) : null}
               </div>
             </div>
           </div>
@@ -211,29 +209,16 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
           </section>
         ) : null}
 
-        <section className="mt-6 grid gap-4 lg:grid-cols-4">
-          {payload.services.map((service) => <ServiceCard key={service.key} service={service} />)}
+        <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {enabledServices.map((service) => <ServiceCard key={service.key} service={service} />)}
         </section>
 
-        <section className="mt-6 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-          <TemplateAccessList payload={payload} />
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-black text-slate-950">Next Required Documents</h2>
-            <p className="mt-1 text-sm text-slate-600">If you have loan packaging access, these are the next missing items.</p>
-            <div className="mt-4 space-y-3">
-              {payload.summary.nextRequiredDocuments.length ? payload.summary.nextRequiredDocuments.map((document) => (
-                <div key={document.requirementKey} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="font-bold text-slate-900">{document.displayName}</p>
-                  <p className="mt-1 text-sm text-slate-600">{document.description || 'Upload or complete this item in your loan package.'}</p>
-                </div>
-              )) : (
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">
-                  No required package documents are currently waiting on you.
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+        {templatesEnabled || packagingEnabled ? (
+          <section className={`mt-6 grid gap-4 ${templatesEnabled && packagingEnabled ? 'lg:grid-cols-[1.4fr_1fr]' : 'grid-cols-1'}`}>
+            {templatesEnabled ? <TemplateAccessList payload={payload} /> : null}
+            {packagingEnabled ? <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-black text-slate-950">Next Required Documents</h2><p className="mt-1 text-sm text-slate-600">These are the next missing items in your loan package.</p><div className="mt-4 space-y-3">{payload.summary.nextRequiredDocuments.length ? payload.summary.nextRequiredDocuments.map((document) => <div key={document.requirementKey} className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><p className="font-bold text-slate-900">{document.displayName}</p><p className="mt-1 text-sm text-slate-600">{document.description || 'Upload or complete this item in your loan package.'}</p></div>) : <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">No required package documents are currently waiting on you.</div>}</div></div> : null}
+          </section>
+        ) : null}
       </div>
     </main>
   );

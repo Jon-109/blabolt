@@ -3,7 +3,7 @@
 import { memo, useCallback, useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
 import { Card, CardContent } from '@/app/(components)/ui/card'
 import { Input } from '@/app/(components)/ui/input'
-import { PlusCircle, Trash2 } from 'lucide-react'
+import { ListChecks, PlusCircle, Trash2 } from 'lucide-react'
 import { useToast, Toast } from '@/app/(components)/shared/Toast';
 import FormField from '@/app/(components)/templates/shared/FormField';
 
@@ -19,6 +19,8 @@ interface BusinessDebtsStepProps {
     answeredCategories: Record<DebtCategory, boolean>;
   }) => void;
   initialData?: Debt[];
+  initialNoDebtCategories?: Partial<Record<DebtCategory, boolean>>;
+  onNoDebtCategoriesChange?: (value: Record<DebtCategory, boolean>) => void;
   showCompletionProgress?: boolean;
 }
 
@@ -159,6 +161,8 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
     onFormDataChange, 
     onProgressChange,
     initialData = [],
+    initialNoDebtCategories = {},
+    onNoDebtCategoriesChange,
     showCompletionProgress = true,
   }, 
   ref // The ref passed from the parent
@@ -195,11 +199,18 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
   // State to track if user clicked 'Add' for the first entry
   const [isAddingFirstDebt, setIsAddingFirstDebt] = useState<AddingFirstDebtState>({});
   const [answeredCategories, setAnsweredCategories] = useState<Record<DebtCategory, boolean>>({
-    REAL_ESTATE: false,
-    VEHICLE_EQUIPMENT: false,
-    CREDIT_CARD: false,
-    LINE_OF_CREDIT: false,
-    OTHER: false,
+    REAL_ESTATE: Boolean(initialNoDebtCategories.REAL_ESTATE) || initialData.some((debt) => debt.category === 'REAL_ESTATE'),
+    VEHICLE_EQUIPMENT: Boolean(initialNoDebtCategories.VEHICLE_EQUIPMENT) || initialData.some((debt) => debt.category === 'VEHICLE_EQUIPMENT'),
+    CREDIT_CARD: Boolean(initialNoDebtCategories.CREDIT_CARD) || initialData.some((debt) => debt.category === 'CREDIT_CARD'),
+    LINE_OF_CREDIT: Boolean(initialNoDebtCategories.LINE_OF_CREDIT) || initialData.some((debt) => debt.category === 'LINE_OF_CREDIT'),
+    OTHER: Boolean(initialNoDebtCategories.OTHER) || initialData.some((debt) => debt.category === 'OTHER'),
+  });
+  const [noDebtCategories, setNoDebtCategories] = useState<Record<DebtCategory, boolean>>({
+    REAL_ESTATE: Boolean(initialNoDebtCategories.REAL_ESTATE),
+    VEHICLE_EQUIPMENT: Boolean(initialNoDebtCategories.VEHICLE_EQUIPMENT),
+    CREDIT_CARD: Boolean(initialNoDebtCategories.CREDIT_CARD),
+    LINE_OF_CREDIT: Boolean(initialNoDebtCategories.LINE_OF_CREDIT),
+    OTHER: Boolean(initialNoDebtCategories.OTHER),
   });
 
   // State to track the first input field with a validation error
@@ -228,6 +239,13 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
     // Iterate over each category and its entries
     for (const categoryId of Object.keys(debts) as DebtCategory[]) {
       const categoryDebts = debts[categoryId] || [];
+      const hasStartedEntry = Boolean(isAddingFirstDebt[categoryId]) || categoryDebts.some((entry) =>
+        entry.description || entry.monthlyPayment || entry.originalLoanAmount || entry.outstandingBalance
+      );
+      if (!hasStartedEntry && !noDebtCategories[categoryId]) {
+        const categoryName = categories.find((category) => category.id === categoryId)?.name || 'this category';
+        flagError(`debt-${categoryId}-none`, `Confirm whether the business has ${categoryName.toLowerCase()} debt.`);
+      }
       for (let index = 0; index < categoryDebts.length; index++) {
         const entry = categoryDebts[index];
         if (!entry) continue; // Skip if entry is undefined
@@ -301,7 +319,7 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
 
     isFormValid?.(validationPassed); // Notify parent
     return true; // Validation passed
-  }, [debts, isFormValid, showToast, isAddingFirstDebt]);
+  }, [debts, isFormValid, showToast, isAddingFirstDebt, noDebtCategories]);
 
   // Use useImperativeHandle to expose the validate function via the ref
   useImperativeHandle(ref, () => ({
@@ -309,6 +327,8 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
   }));
 
   const handleEntryChange = useCallback((categoryId: DebtCategory, index: number, field: keyof Debt, value: string) => {
+    setNoDebtCategories((prev) => ({ ...prev, [categoryId]: false }));
+    setAnsweredCategories((prev) => ({ ...prev, [categoryId]: true }));
     // Enforce character limits for description
     if (field === 'description') {
       value = value.slice(0, DESCRIPTION_MAX_LEN);
@@ -352,6 +372,8 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
         updatedEntries.push(emptyDebt(categoryId));
         // Also reset the 'adding' state for this category
         setIsAddingFirstDebt(addState => ({ ...addState, [categoryId]: false }));
+        setAnsweredCategories((answerState) => ({ ...answerState, [categoryId]: false }));
+        setNoDebtCategories((noDebtState) => ({ ...noDebtState, [categoryId]: false }));
       }
 
       return {
@@ -384,7 +406,22 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
     });
     setIsAddingFirstDebt((prev) => ({ ...prev, [categoryId]: true }));
     setAnsweredCategories((prev) => ({ ...prev, [categoryId]: true }));
+    setNoDebtCategories((prev) => ({ ...prev, [categoryId]: false }));
   }, []);
+
+  const handleNoDebtChange = useCallback((categoryId: DebtCategory, checked: boolean) => {
+    setNoDebtCategories((prev) => ({ ...prev, [categoryId]: checked }));
+    setAnsweredCategories((prev) => ({ ...prev, [categoryId]: checked }));
+    setErrorFields((prev) => {
+      const next = { ...prev };
+      delete next[`debt-${categoryId}-none`];
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    onNoDebtCategoriesChange?.(noDebtCategories);
+  }, [noDebtCategories, onNoDebtCategoriesChange]);
 
   // --- Utility: Flatten and filter debts for parent ---
   function getFlatDebts(debtsObj: Record<DebtCategory, ReadonlyArray<Debt>>): Debt[] {
@@ -431,11 +468,11 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
       });
       setDebts(initialDebts as Record<DebtCategory, ReadonlyArray<Debt>>);
       setAnsweredCategories({
-        REAL_ESTATE: initialDebts.REAL_ESTATE.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
-        VEHICLE_EQUIPMENT: initialDebts.VEHICLE_EQUIPMENT.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
-        CREDIT_CARD: initialDebts.CREDIT_CARD.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
-        LINE_OF_CREDIT: initialDebts.LINE_OF_CREDIT.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
-        OTHER: initialDebts.OTHER.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
+        REAL_ESTATE: noDebtCategories.REAL_ESTATE || initialDebts.REAL_ESTATE.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
+        VEHICLE_EQUIPMENT: noDebtCategories.VEHICLE_EQUIPMENT || initialDebts.VEHICLE_EQUIPMENT.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
+        CREDIT_CARD: noDebtCategories.CREDIT_CARD || initialDebts.CREDIT_CARD.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
+        LINE_OF_CREDIT: noDebtCategories.LINE_OF_CREDIT || initialDebts.LINE_OF_CREDIT.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
+        OTHER: noDebtCategories.OTHER || initialDebts.OTHER.some((debt) => debt.description || debt.monthlyPayment || debt.originalLoanAmount || debt.outstandingBalance),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -476,12 +513,11 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
 
   const isCategoryComplete = useCallback((categoryId: DebtCategory) => {
     const count = getCategoryEntryCount(categoryId);
-    if (count === 0) return true;
+    if (count === 0) return noDebtCategories[categoryId];
     const categoryDebts = debts[categoryId] || [];
     return categoryDebts.slice(0, count).every(isEntryComplete);
-  }, [debts, getCategoryEntryCount, isEntryComplete]);
+  }, [debts, getCategoryEntryCount, isEntryComplete, noDebtCategories]);
 
-  const allCategoriesComplete = categories.every((category) => isCategoryComplete(category.id));
   const completedCategoryCount = categories.filter((category) => isCategoryComplete(category.id)).length;
   const completionPercent = Math.round((completedCategoryCount / categories.length) * 100);
 
@@ -533,27 +569,22 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
     revolvingTotals.totalOriginal > 0 ? (revolvingTotals.totalBalance / revolvingTotals.totalOriginal) * 100 : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Toast message={message} visible={visible} onClose={closeToast} />
       <section
         ref={debtSectionTopRef}
-        className="rounded-[1.5rem] border border-slate-200 bg-white/95 p-4 shadow-[0_16px_35px_-24px_rgba(15,23,42,0.3)] sm:p-6"
+        className="rounded-[1.5rem] border border-slate-200 bg-white/95 p-4 shadow-[0_16px_35px_-24px_rgba(15,23,42,0.3)] sm:p-5"
       >
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex items-start gap-3">
+          <ListChecks className="mt-1 h-5 w-5 shrink-0 text-cyan-800" />
           <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Debt Intake</div>
-            <h2 className="mt-1 text-2xl font-bold text-slate-900">Business Debt Summary</h2>
-            <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-              Add only the business debts that apply. If a category does not apply, leave it blank and continue.
-            </p>
-          </div>
-          <div className={`rounded-full px-3 py-1 text-xs font-semibold ${allCategoriesComplete ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
-            {totals.accounts === 0 ? 'No debts added yet' : `${totals.accounts} debt ${totals.accounts === 1 ? 'entry' : 'entries'}`}
+            <h2 className="text-xl font-black text-slate-950">Business debts</h2>
+            <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">Review every category. Add each business obligation that applies, or confirm that the business has none in that category.</p>
           </div>
         </div>
 
         {showCompletionProgress && (
-          <div className="mb-4 rounded-2xl border border-sky-200 bg-gradient-to-r from-cyan-100/80 via-white to-emerald-100/80 p-4 shadow-sm">
+          <div className="mb-3 rounded-2xl border border-sky-200 bg-gradient-to-r from-cyan-100/80 via-white to-emerald-100/80 p-3 shadow-sm">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="text-sm font-semibold text-slate-900">Form completion</div>
               <div className="text-sm font-bold text-slate-900">{completionPercent}%</div>
@@ -564,13 +595,10 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                 style={{ width: `${completionPercent}%` }}
               />
             </div>
-            <div className="mt-2 text-xs font-medium text-slate-600">
-              Blank categories are okay. Entries only become required after you add or start filling one out.
-            </div>
           </div>
         )}
 
-        <div className="space-y-5">
+        <div className="grid gap-3 md:grid-cols-2">
           {categories.map((category) => {
             const categoryDebts = debts[category.id] || [];
             const categoryCount = getCategoryEntryCount(category.id);
@@ -580,12 +608,12 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
             const categoryComplete = isCategoryComplete(category.id);
 
             return (
-              <div key={category.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+              <div key={category.id} className={`rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4 ${visibleDebts.length > 0 ? 'md:col-span-2' : ''}`}>
                 <div className="max-w-3xl">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-lg font-bold text-slate-900">{category.name}</h3>
-                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${categoryCount > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
-                      {categoryCount > 0 ? `${categoryCount} added` : 'Optional'}
+                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${categoryCount > 0 || noDebtCategories[category.id] ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                      {categoryCount > 0 ? `${categoryCount} added` : noDebtCategories[category.id] ? 'Confirmed none' : 'Response needed'}
                     </span>
                   </div>
                   <p className="mt-1 text-sm leading-6 text-slate-700">{guidance.intro}</p>
@@ -593,16 +621,18 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                 </div>
 
                 {visibleDebts.length === 0 ? (
-                  <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-4">
-                    <button
-                      type="button"
-                      onClick={() => addEntry(category.id)}
-                      disabled={categoryCount >= MAX_ROWS}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-                    >
-                      <PlusCircle className="h-4 w-4" />
-                      Add {category.name}
-                    </button>
+                  <div className={`mt-3 rounded-xl border bg-white p-3 ${errorFields[`debt-${category.id}-none`] ? 'border-rose-400' : 'border-slate-300'}`}>
+                    <div className="grid gap-2">
+                      <button type="button" onClick={() => addEntry(category.id)} disabled={categoryCount >= MAX_ROWS} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">
+                        <PlusCircle className="h-4 w-4" />
+                        Add {category.name}
+                      </button>
+                      <label id={`debt-${category.id}-none`} className="flex cursor-pointer items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-slate-700">
+                        <input type="checkbox" checked={noDebtCategories[category.id]} onChange={(event) => handleNoDebtChange(category.id, event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-cyan-700 focus:ring-cyan-600" />
+                        <span>No {category.name.toLowerCase()} debt</span>
+                      </label>
+                    </div>
+                    {errorFields[`debt-${category.id}-none`] ? <p className="mt-2 text-xs font-semibold text-rose-600">Add an account or confirm there is no debt in this category.</p> : null}
                   </div>
                 ) : (
                   <div className="mt-5 space-y-4">
@@ -716,7 +746,7 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                   <p className="mt-3 text-xs font-medium text-slate-500">Maximum of {MAX_ROWS} entries reached for {category.name}.</p>
                 ) : null}
 
-                {!categoryComplete ? (
+                {!categoryComplete && categoryCount > 0 ? (
                   <p className="mt-3 text-sm font-semibold text-amber-700">Add a description and monthly payment for each listed account.</p>
                 ) : null}
               </div>
@@ -725,8 +755,9 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
         </div>
       </section>
 
-      <section className="rounded-[1.5rem] border border-slate-200 bg-white/95 p-4 shadow-[0_16px_35px_-24px_rgba(15,23,42,0.3)] sm:p-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      {totals.accounts > 0 ? (
+      <section className="rounded-[1.5rem] border border-slate-200 bg-white/95 p-4 shadow-[0_16px_35px_-24px_rgba(15,23,42,0.3)] sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Live Summary</div>
             <h2 className="mt-1 text-2xl font-bold text-slate-900">Debt Summary</h2>
@@ -796,6 +827,7 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
           </div>
         </div>
       </section>
+      ) : null}
     </div>
   );
 });

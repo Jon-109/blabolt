@@ -7,9 +7,9 @@ import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 export const dynamic = 'force-dynamic';
 
 function safeRedirectPath(value: string | null): string {
-  if (!value) return '/';
-  if (!value.startsWith('/')) return '/';
-  if (value.startsWith('//')) return '/';
+  if (!value) return '/customer-dashboard';
+  if (!value.startsWith('/')) return '/customer-dashboard';
+  if (value.startsWith('//')) return '/customer-dashboard';
   return value;
 }
 

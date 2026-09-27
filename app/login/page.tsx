@@ -24,7 +24,7 @@ type AuthMethod = 'email' | 'google' | null;
 
 function normalizeRedirectTarget(target: string | null): string {
   if (!target) {
-    return '/';
+    return '/customer-dashboard';
   }
 
   try {
@@ -46,6 +46,7 @@ function getSafeRedirectPath(target: string | null): string {
 function getLoginFlow(redirectTo: string | null): LoginFlow {
   const normalizedPath = getSafeRedirectPath(redirectTo);
   const pathWithoutQuery = (normalizedPath.split('?')[0] ?? '/').toLowerCase();
+  const isBankAnalysisFlow = normalizedPath.toLowerCase().includes('analysis=bank');
   const isCheckout = pathWithoutQuery.startsWith('/checkout/');
   const checkoutProductType = isCheckout
     ? (pathWithoutQuery.slice('/checkout/'.length).split('/')[0] ?? null)
@@ -82,13 +83,14 @@ function getLoginFlow(redirectTo: string | null): LoginFlow {
 
   if (
     checkoutProductType === 'cash_flow_analysis' ||
-    pathWithoutQuery.startsWith('/comprehensive-cash-flow-analysis')
+    pathWithoutQuery.startsWith('/comprehensive-cash-flow-analysis') ||
+    isBankAnalysisFlow
   ) {
     return {
       badge: 'Free Bank-Level Analysis',
       title: 'Create your free workspace',
-      subtitle: 'Sign in to save your progress and generate both lender-ready PDF reports.',
-      steps: ['Sign in', 'Complete analysis', 'Download reports'],
+      subtitle: 'Sign in to save your progress and resume your bank-level analysis from your account.',
+      steps: ['Sign in', 'Resume analysis', 'Review report'],
     };
   }
 

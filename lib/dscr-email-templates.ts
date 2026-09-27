@@ -47,7 +47,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'The monthly cash flow entered does not fully cover the current and proposed monthly debt service. A smaller request, lower payment, stronger documented income, or different structure may be needed.',
     nextStep: 'Complete the free bank-level analysis to review historical periods, existing debts, and supported adjustments before spending time on applications.',
     ctaLabel: 'Start Free Bank-Level Analysis',
-    ctaPath: '/comprehensive-cash-flow-analysis?new=1',
+    ctaPath: '/?analysis=bank#loan-readiness-check',
     accent: '#dc2626',
   },
   'very-tight': {
@@ -56,7 +56,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'Many lenders look for a stronger margin above required debt payments. Small changes in revenue or expenses could materially affect this result.',
     nextStep: 'Use the comprehensive analysis to validate the inputs and test a different amount, term, rate, or documented cash-flow adjustment.',
     ctaLabel: 'Validate With Full Analysis',
-    ctaPath: '/comprehensive-cash-flow-analysis?new=1',
+    ctaPath: '/?analysis=bank#loan-readiness-check',
     accent: '#ea580c',
   },
   borderline: {
@@ -65,7 +65,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'The result is near the range many lenders review more closely. Documentation quality, historical consistency, credit, collateral, and the exact lender policy still matter.',
     nextStep: 'Complete the comprehensive analysis, then organize the supporting documents before approaching lenders.',
     ctaLabel: 'Complete Bank-Level Analysis',
-    ctaPath: '/comprehensive-cash-flow-analysis?new=1',
+    ctaPath: '/?analysis=bank#loan-readiness-check',
     accent: '#ca8a04',
   },
   'solid-start': {

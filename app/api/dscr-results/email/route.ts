@@ -18,10 +18,10 @@ const requestSchema = z.object({
   website: z.string().max(200).optional().default(''),
   marketingConsent: z.boolean().optional().default(false),
   result: z.object({
-    dscr: z.number().finite().positive().max(1000),
+    dscr: z.number().finite().nonnegative().max(1000),
     loanPurpose: z.string().trim().min(1).max(120),
     requestedAmount: z.number().finite().positive().max(10_000_000),
-    monthlyNetIncome: z.number().finite().positive().max(10_000_000),
+    monthlyNetIncome: z.number().finite().min(-10_000_000).max(10_000_000),
     currentMonthlyDebtService: z.number().finite().nonnegative().max(10_000_000),
     proposedMonthlyPayment: z.number().finite().nonnegative().max(10_000_000),
     totalMonthlyDebtService: z.number().finite().positive().max(10_000_000),
@@ -102,11 +102,12 @@ export async function POST(req: NextRequest) {
   }
 
   const calculatedDscr = payload.result.monthlyNetIncome / payload.result.totalMonthlyDebtService;
-  if (Math.abs(calculatedDscr - payload.result.dscr) > 0.02) {
+  const normalizedDscr = Math.max(calculatedDscr, 0);
+  if (Math.abs(normalizedDscr - payload.result.dscr) > 0.02) {
     return NextResponse.json({ error: 'The calculator result no longer matches the supplied inputs.' }, { status: 400 });
   }
 
-  const band = getDscrBand(calculatedDscr);
+  const band = getDscrBand(normalizedDscr);
   const ip = getClientIp(req);
   const userAgent = req.headers.get('user-agent') || 'unknown';
   const admin = getSupabaseAdmin();
@@ -154,7 +155,7 @@ export async function POST(req: NextRequest) {
     firstName: payload.firstName,
     businessName: payload.businessName,
     email: payload.email,
-    dscr: Number(calculatedDscr.toFixed(4)),
+    dscr: Number(normalizedDscr.toFixed(4)),
     dscrBand: band.id as DscrEmailBand,
     loanPurpose: payload.result.loanPurpose,
     requestedAmount: payload.result.requestedAmount,
