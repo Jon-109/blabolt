@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/supabase/helpers/client';
@@ -50,6 +50,10 @@ export function PartnerDashboardClient({
 }) {
   const router = useRouter();
   const [clients, setClients] = useState(initialClients);
+
+  useEffect(() => {
+    setClients(initialClients);
+  }, [initialClients]);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [businessName, setBusinessName] = useState('');

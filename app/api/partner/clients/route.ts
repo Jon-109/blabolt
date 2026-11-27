@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
 
   if (existing?.organization_id && existing.organization_id !== parsed.data.organizationId) {
     return NextResponse.json(
-      { error: 'This client is already managed by another organization' },
+      { error: 'This client cannot be added to your organization. If you believe this is an error, contact support.' },
       { status: 409 },
     );
   }

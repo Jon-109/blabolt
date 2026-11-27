@@ -1,3 +1,4 @@
+import { createHmac } from 'crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createPdfRenderToken,
@@ -81,7 +82,6 @@ describe('createPdfRenderToken / verifyPdfRenderToken', () => {
       'utf8',
     ).toString('base64url');
     // Sign it correctly with the real secret so only the type validation can reject it.
-    const { createHmac } = require('crypto');
     const sig = createHmac('sha256', SECRET).update(payload).digest('base64url');
     expect(verifyPdfRenderToken(`${payload}.${sig}`)).toBeNull();
   });
