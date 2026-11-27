@@ -169,6 +169,8 @@ function LoginPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [signupSuccess, setSignupSuccess] = useState(false);
 
   const isSubmitting = authMethod !== null;
 
@@ -209,8 +211,37 @@ function LoginPageContent() {
     event.preventDefault();
     setAuthMethod('email');
     setError(null);
+    setSignupSuccess(false);
 
     try {
+      if (mode === 'signup') {
+        if (password.length < 8) {
+          throw new Error('Password must be at least 8 characters.');
+        }
+
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback?redirectTo=${encodeURIComponent(safeRedirectTo)}`,
+          },
+        });
+
+        if (signUpError) {
+          throw signUpError;
+        }
+
+        if (data.session) {
+          await syncServerSession(data.session);
+          router.replace(safeRedirectTo);
+          return;
+        }
+
+        setSignupSuccess(true);
+        setAuthMethod(null);
+        return;
+      }
+
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -387,19 +418,65 @@ function LoginPageContent() {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     className="h-12 rounded-2xl border-slate-300 bg-slate-50 px-4 text-slate-950 placeholder:text-slate-400"
-                    autoComplete="current-password"
-                    placeholder="Enter password"
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    placeholder={mode === 'signup' ? 'At least 8 characters' : 'Enter password'}
                     required
                   />
                 </div>
+
+                {signupSuccess ? (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                    Account created. Check your email to confirm your address, then sign in.
+                  </div>
+                ) : null}
 
                 <Button
                   type="submit"
                   disabled={isSubmitting}
                   className="h-12 w-full rounded-2xl bg-blue-700 text-sm font-semibold text-white shadow-sm hover:bg-blue-800"
                 >
-                  {authMethod === 'email' ? 'Signing in...' : 'Continue with Email'}
+                  {authMethod === 'email'
+                    ? mode === 'signup'
+                      ? 'Creating account...'
+                      : 'Signing in...'
+                    : mode === 'signup'
+                      ? 'Create Account'
+                      : 'Continue with Email'}
                 </Button>
+
+                <div className="text-center text-xs font-medium text-slate-600">
+                  {mode === 'signup' ? (
+                    <>
+                      Already have an account?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('signin');
+                          setError(null);
+                          setSignupSuccess(false);
+                        }}
+                        className="font-semibold text-blue-700 hover:underline"
+                      >
+                        Sign in
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      New here?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('signup');
+                          setError(null);
+                          setSignupSuccess(false);
+                        }}
+                        className="font-semibold text-blue-700 hover:underline"
+                      >
+                        Create an account
+                      </button>
+                    </>
+                  )}
+                </div>
               </form>
             </div>
 
