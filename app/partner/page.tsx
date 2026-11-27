@@ -1,5 +1,4 @@
 import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/supabase/helpers/server';
 import { resolvePartnerAccessForUser } from '@/lib/server/partner-access';
 import { listPartnerClients } from '@/lib/server/partner-clients';
@@ -14,7 +13,44 @@ export default async function PartnerPage() {
   const user = data.user ?? null;
 
   if (!user) {
-    redirect('/login?redirectTo=%2Fpartner');
+    return (
+      <main className="min-h-screen bg-[linear-gradient(180deg,#eef4ff_0%,#f8fbff_100%)] px-4 py-16">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">For Bankers, Brokers, CPAs &amp; Advisors</p>
+          <h1 className="mt-3 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">
+            Every client. Every document. One dashboard.
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-600">
+            Stop chasing borrowers over email. The Partner Portal gives your firm a single place to add clients,
+            track their loan-readiness progress, see DSCR and package status at a glance, and drill into exactly
+            what each borrower sees — so deals move from scattered documents to lender-ready files faster.
+          </p>
+          <div className="mt-8 grid gap-4 text-left sm:grid-cols-3">
+            <div className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
+              <p className="font-black text-slate-950">Multi-client visibility</p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">DSCR, service level, package status, and last activity for every borrower you manage.</p>
+            </div>
+            <div className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
+              <p className="font-black text-slate-950">Client workspaces included</p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">Your clients get guided templates, document uploads, and cash-flow analysis — no extra cost to them.</p>
+            </div>
+            <div className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
+              <p className="font-black text-slate-950">Drill down anytime</p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">Preview exactly what each client sees and spot what is blocking their file.</p>
+            </div>
+          </div>
+          <div className="mt-10">
+            <a
+              href="/login?redirectTo=%2Fpartner"
+              className="inline-flex items-center rounded-2xl bg-blue-700 px-8 py-4 text-base font-bold text-white shadow-lg transition hover:bg-blue-800"
+            >
+              Create Your Partner Account
+            </a>
+            <p className="mt-3 text-xs text-slate-500">Free during the pilot program · no credit card required</p>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   const access = await resolvePartnerAccessForUser(user);
