@@ -58,6 +58,7 @@ export function PartnerDocumentRequestsPanel({
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [evidenceLoadingId, setEvidenceLoadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -142,6 +143,41 @@ export function PartnerDocumentRequestsPanel({
       setError(err instanceof Error ? err.message : 'Failed to update request');
     } finally {
       setActionId(null);
+    }
+  };
+
+  const sendReminder = async (request: RequestWithEvents) => {
+    setActionId(request.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await partnerAuthedFetch(`/api/partner/document-requests/${request.id}/reminders`, {
+        method: 'POST',
+        body: JSON.stringify({ organizationId }),
+      });
+      if (!response.ok) throw await readApiError(response, 'Failed to send reminder');
+      setNotice('Reminder email sent to the borrower.');
+      await loadRequests();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send reminder');
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const openEvidence = async (request: RequestWithEvents) => {
+    setEvidenceLoadingId(request.id);
+    setError(null);
+    try {
+      const response = await partnerAuthedFetch(`/api/partner/document-requests/${request.id}/evidence?organizationId=${encodeURIComponent(organizationId)}`);
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Failed to open evidence');
+      if (typeof json.url !== 'string' || !json.url) throw new Error('Evidence link was not returned');
+      window.open(json.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to open evidence');
+    } finally {
+      setEvidenceLoadingId(null);
     }
   };
 
@@ -256,7 +292,9 @@ export function PartnerDocumentRequestsPanel({
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
                       {client ? `${client.fullName || client.email}${client.businessName ? ` · ${client.businessName}` : ''}` : 'Client'} · due {formatDate(request.dueDate)} · {deriveDocumentRequestNextAction(request, 'partner')}
+                      {request.reminderCount > 0 ? ` · ${request.reminderCount} reminder${request.reminderCount === 1 ? '' : 's'}` : ''}
                     </p>
+                    {request.requirementKey ? <p className="mt-1 text-xs font-semibold text-blue-700">Mapped package item: {request.requirementKey}</p> : null}
                     {request.description ? <p className="mt-2 text-sm leading-6 text-slate-600">{request.description}</p> : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -271,6 +309,14 @@ export function PartnerDocumentRequestsPanel({
                     ) : null}
                     {request.status === 'cancelled' || request.status === 'rejected' ? (
                       <button type="button" disabled={actionId === request.id} onClick={() => runAction(request, 'reopen')} className="rounded-xl border border-blue-300 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-60">Reopen</button>
+                    ) : null}
+                    {request.status === 'open' || request.status === 'in_progress' || request.status === 'rejected' ? (
+                      <button type="button" disabled={actionId === request.id} onClick={() => sendReminder(request)} className="rounded-xl border border-amber-300 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-60">Remind</button>
+                    ) : null}
+                    {request.evidenceDocumentId ? (
+                      <button type="button" disabled={evidenceLoadingId === request.id} onClick={() => openEvidence(request)} className="rounded-xl border border-blue-300 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-60">
+                        {evidenceLoadingId === request.id ? 'Opening...' : 'Evidence'}
+                      </button>
                     ) : null}
                     <button type="button" onClick={() => setExpandedId(expanded ? null : request.id)} className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
                       {expanded ? 'Hide' : 'Details'}

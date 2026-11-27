@@ -7,6 +7,9 @@ import {
 } from '@/lib/partner/document-requests';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
+import { sendDocumentRequestSubmittedEmail } from '@/lib/server/partner-notifications';
+import { findLatestEvidenceDocumentForRequirement } from '@/lib/server/partner-document-requests';
 
 export const runtime = 'nodejs';
 
@@ -60,6 +63,7 @@ export async function PATCH(
   }
 
   const current = serializeDocumentRequest(existing);
+  const admin = getSupabaseAdmin();
   const nowIso = new Date().toISOString();
   let updates: Record<string, unknown>;
 
@@ -72,8 +76,26 @@ export async function PATCH(
     if (!canBorrowerSubmitRequest(current.status)) {
       return NextResponse.json({ error: 'This request cannot be submitted in its current state' }, { status: 409 });
     }
+
+    let evidenceDocumentId = current.evidenceDocumentId;
+    if (current.requirementKey) {
+      evidenceDocumentId ??= await findLatestEvidenceDocumentForRequirement({
+        admin,
+        userId: auth.user.id,
+        loanRequestId: current.loanRequestId,
+        requirementKey: current.requirementKey,
+      });
+      if (!evidenceDocumentId) {
+        return NextResponse.json(
+          { error: 'Upload the matching document in your loan package before submitting this request' },
+          { status: 409 },
+        );
+      }
+    }
+
     updates = {
       status: 'submitted',
+      evidence_document_id: evidenceDocumentId,
       submitted_at: nowIso,
       submission_note: parsed.data.note ?? null,
       reviewed_by: null,
@@ -82,7 +104,6 @@ export async function PATCH(
     };
   }
 
-  const admin = getSupabaseAdmin();
   const { data: updated, error } = await admin
     .from('partner_document_requests')
     .update(updates)
@@ -103,5 +124,25 @@ export async function PATCH(
     body: parsed.data.note ?? (parsed.data.action === 'start' ? 'Borrower started the request' : 'Borrower submitted the requested document'),
   });
 
-  return NextResponse.json({ request: serializeDocumentRequest(updated as AnyRow) });
+  await recordPartnerAuditEvent({
+    organizationId: current.organizationId,
+    actorUserId: auth.user.id,
+    actorRole: 'borrower',
+    action: parsed.data.action === 'submit' ? 'document_request_submitted' : 'document_request_started',
+    entityType: 'document_request',
+    entityId: requestId,
+    clientAccountId: current.clientAccountId,
+    metadata: { previousStatus: current.status, evidenceDocumentId: serializeDocumentRequest(updated as AnyRow).evidenceDocumentId },
+  });
+
+  let emailSent = false;
+  if (parsed.data.action === 'submit') {
+    try {
+      emailSent = await sendDocumentRequestSubmittedEmail(requestId);
+    } catch {
+      emailSent = false;
+    }
+  }
+
+  return NextResponse.json({ request: serializeDocumentRequest(updated as AnyRow), emailSent });
 }

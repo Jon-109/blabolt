@@ -8,6 +8,8 @@ import {
 import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
+import { findLatestEvidenceDocumentForRequirement } from '@/lib/server/partner-document-requests';
 import { escapeEmailHtml, getEmailConfig, getPublicSiteUrl, getResendClient } from '@/lib/email';
 
 export const runtime = 'nodejs';
@@ -139,19 +141,51 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  let effectiveLoanRequestId = parsed.data.loanRequestId ?? null;
+  if (!effectiveLoanRequestId && parsed.data.requirementKey && client.user_id) {
+    const { data: latestLoanRequest } = await admin
+      .from('loan_requests')
+      .select('id')
+      .eq('user_id', client.user_id)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    effectiveLoanRequestId = typeof (latestLoanRequest as AnyRow | null)?.id === 'string'
+      ? String((latestLoanRequest as AnyRow).id)
+      : null;
+  }
+
+  const existingEvidenceDocumentId = parsed.data.requirementKey && client.user_id
+    ? await findLatestEvidenceDocumentForRequirement({
+        admin,
+        userId: String(client.user_id),
+        loanRequestId: effectiveLoanRequestId,
+        requirementKey: parsed.data.requirementKey,
+      })
+    : null;
+
+  const nowIso = new Date().toISOString();
+  const insertPayload: Record<string, unknown> = {
+    organization_id: parsed.data.organizationId,
+    client_account_id: parsed.data.clientAccountId,
+    loan_request_id: effectiveLoanRequestId,
+    requirement_key: parsed.data.requirementKey ?? null,
+    title: parsed.data.title,
+    description: parsed.data.description ?? null,
+    due_date: parsed.data.dueDate ?? null,
+    priority: parsed.data.priority,
+    requested_by: auth.user.id,
+  };
+  if (existingEvidenceDocumentId) {
+    insertPayload.status = 'submitted';
+    insertPayload.evidence_document_id = existingEvidenceDocumentId;
+    insertPayload.submitted_at = nowIso;
+    insertPayload.submission_note = 'Submitted automatically from matching evidence already present in the loan package.';
+  }
+
   const { data: created, error } = await admin
     .from('partner_document_requests')
-    .insert({
-      organization_id: parsed.data.organizationId,
-      client_account_id: parsed.data.clientAccountId,
-      loan_request_id: parsed.data.loanRequestId ?? null,
-      requirement_key: parsed.data.requirementKey ?? null,
-      title: parsed.data.title,
-      description: parsed.data.description ?? null,
-      due_date: parsed.data.dueDate ?? null,
-      priority: parsed.data.priority,
-      requested_by: auth.user.id,
-    })
+    .insert(insertPayload)
     .select('*')
     .single();
 
@@ -172,9 +206,31 @@ export async function POST(req: NextRequest) {
     .select('*')
     .single();
 
+  if (existingEvidenceDocumentId) {
+    await admin.from('partner_document_request_events').insert({
+      request_id: created.id,
+      organization_id: parsed.data.organizationId,
+      actor_user_id: null,
+      actor_role: 'system',
+      event_type: 'status_changed',
+      body: 'Matching evidence already existed in the loan package.',
+    });
+  }
+
+  await recordPartnerAuditEvent({
+    organizationId: parsed.data.organizationId,
+    actorUserId: auth.user.id,
+    actorRole: 'partner',
+    action: 'document_request_created',
+    entityType: 'document_request',
+    entityId: String((created as AnyRow).id ?? ''),
+    clientAccountId: parsed.data.clientAccountId,
+    metadata: { title: parsed.data.title, priority: parsed.data.priority, dueDate: parsed.data.dueDate ?? null, loanRequestId: effectiveLoanRequestId, autoSubmitted: Boolean(existingEvidenceDocumentId) },
+  });
+
   let emailSent = false;
   const clientEmail = typeof (client as AnyRow).email === 'string' ? String((client as AnyRow).email) : null;
-  if (clientEmail) {
+  if (clientEmail && !existingEvidenceDocumentId) {
     try {
       const { data: organization } = await admin
         .from('organizations')

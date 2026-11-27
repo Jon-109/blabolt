@@ -8,6 +8,8 @@ import {
 import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
+import { sendDocumentRequestReviewedEmail } from '@/lib/server/partner-notifications';
 
 export const runtime = 'nodejs';
 
@@ -113,5 +115,25 @@ export async function PATCH(
     body: parsed.data.reviewNote ?? (action === 'approve' ? 'Request approved' : action === 'reject' ? 'Request rejected' : action === 'cancel' ? 'Request cancelled' : 'Request reopened'),
   });
 
-  return NextResponse.json({ request: serializeDocumentRequest(updated as AnyRow) });
+  await recordPartnerAuditEvent({
+    organizationId: parsed.data.organizationId,
+    actorUserId: auth.user.id,
+    actorRole: 'partner',
+    action: `document_request_${action}`,
+    entityType: 'document_request',
+    entityId: requestId,
+    clientAccountId: current.clientAccountId,
+    metadata: { previousStatus: current.status, reviewNote: parsed.data.reviewNote ?? null },
+  });
+
+  let emailSent = false;
+  if (action === 'approve' || action === 'reject') {
+    try {
+      emailSent = await sendDocumentRequestReviewedEmail(requestId);
+    } catch {
+      emailSent = false;
+    }
+  }
+
+  return NextResponse.json({ request: serializeDocumentRequest(updated as AnyRow), emailSent });
 }

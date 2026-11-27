@@ -38,3 +38,5 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
 - The Stripe webhook must include `checkout.session.completed` plus
   `customer.subscription.created`, `customer.subscription.updated`, and
   `customer.subscription.deleted` so organization plan/seat state stays synchronized.
+- Automatic partner document-request reminders are scheduled in `vercel.json` and require
+  `CRON_SECRET` (or `PARTNER_REMINDER_CRON_SECRET`) in production; without the secret the endpoint fails closed.

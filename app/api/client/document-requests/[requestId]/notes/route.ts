@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { serializeDocumentRequestEvent } from '@/lib/partner/document-requests';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
+import { sendDocumentRequestNoteEmail } from '@/lib/server/partner-notifications';
 
 export const runtime = 'nodejs';
 
@@ -66,5 +68,23 @@ export async function POST(
     return NextResponse.json({ error: 'Failed to add note' }, { status: 500 });
   }
 
-  return NextResponse.json({ event: serializeDocumentRequestEvent(data as Record<string, unknown>) }, { status: 201 });
+  await recordPartnerAuditEvent({
+    organizationId: String((requestRow as Record<string, unknown>).organization_id ?? ''),
+    actorUserId: auth.user.id,
+    actorRole: 'borrower',
+    action: 'document_request_note_added',
+    entityType: 'document_request',
+    entityId: requestId,
+    clientAccountId: String((requestRow as Record<string, unknown>).client_account_id ?? ''),
+    metadata: { noteLength: parsed.data.body.length },
+  });
+
+  let emailSent = false;
+  try {
+    emailSent = await sendDocumentRequestNoteEmail(requestId, 'borrower');
+  } catch {
+    emailSent = false;
+  }
+
+  return NextResponse.json({ event: serializeDocumentRequestEvent(data as Record<string, unknown>), emailSent }, { status: 201 });
 }

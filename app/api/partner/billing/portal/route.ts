@@ -5,6 +5,7 @@ import { getStripeClient } from '@/lib/server/partner-billing';
 import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
 
 export const runtime = 'nodejs';
 
@@ -44,6 +45,16 @@ export async function POST(req: NextRequest) {
       customer: customerId,
       return_url: `${getSiteUrl().replace(/\/$/, '')}/partner`,
     });
+    await recordPartnerAuditEvent({
+      organizationId: parsed.data.organizationId,
+      actorUserId: auth.user.id,
+      actorRole: 'partner',
+      action: 'billing_portal_opened',
+      entityType: 'organization',
+      entityId: parsed.data.organizationId,
+      metadata: { customerId },
+    });
+
     return NextResponse.json({ url: session.url });
   } catch (error) {
     console.error('[PARTNER_BILLING] Portal failed:', error);

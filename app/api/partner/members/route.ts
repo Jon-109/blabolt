@@ -13,6 +13,7 @@ import { createUnsubscribeToken, escapeEmailHtml, getEmailConfig, getPublicSiteU
 import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
 
 export const runtime = 'nodejs';
 
@@ -206,6 +207,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to create invitation' }, { status: 500 });
   }
 
+  await recordPartnerAuditEvent({
+    organizationId: parsed.data.organizationId,
+    actorUserId: auth.user.id,
+    actorRole: 'partner',
+    action: 'member_invited',
+    entityType: 'organization_invitation',
+    entityId: String((invitation as AnyRow).id ?? ''),
+    metadata: { email, role: parsed.data.role },
+  });
+
   const invitationUrl = `${getPublicSiteUrl()}/partner/invite?token=${encodeURIComponent(token)}`;
   let emailSent = false;
   let emailError: string | null = null;
@@ -258,6 +269,14 @@ export async function DELETE(req: NextRequest) {
     if (error) {
       return NextResponse.json({ error: 'Failed to revoke invitation' }, { status: 500 });
     }
+    await recordPartnerAuditEvent({
+      organizationId: parsed.data.organizationId,
+      actorUserId: auth.user.id,
+      actorRole: 'partner',
+      action: 'member_invitation_revoked',
+      entityType: 'organization_invitation',
+      entityId: parsed.data.invitationId,
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -304,6 +323,16 @@ export async function DELETE(req: NextRequest) {
   if (error) {
     return NextResponse.json({ error: 'Failed to remove member' }, { status: 500 });
   }
+
+  await recordPartnerAuditEvent({
+    organizationId: parsed.data.organizationId,
+    actorUserId: auth.user.id,
+    actorRole: 'partner',
+    action: 'member_removed',
+    entityType: 'organization_member',
+    entityId: memberId,
+    metadata: { targetUserId: String((target as AnyRow).user_id ?? ''), targetRole: String((target as AnyRow).role ?? '') },
+  });
 
   return NextResponse.json({ ok: true });
 }

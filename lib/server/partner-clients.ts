@@ -1,4 +1,6 @@
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { deriveClientPortfolioInsight } from '@/lib/partner/portfolio';
+import type { PartnerDocumentRequestStatus } from '@/lib/partner/document-requests';
 
 export type PartnerClientSummary = {
   clientAccountId: string;
@@ -12,6 +14,11 @@ export type PartnerClientSummary = {
   packageStatus: string | null;
   packageProgressPct: number | null;
   lastActivityAt: string | null;
+  waitingRequestCount: number;
+  submittedRequestCount: number;
+  overdueRequestCount: number;
+  isStale: boolean;
+  nextAction: string;
 };
 
 type AnyRow = Record<string, unknown>;
@@ -84,13 +91,51 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
     }
   }
 
+  const clientIds = clients.map((row) => String(row.id ?? '')).filter(Boolean);
+  const requestsByClient = new Map<string, Array<{ status: PartnerDocumentRequestStatus; dueDate: string | null }>>();
+  const latestRequestActivityByClient = new Map<string, string>();
+  if (clientIds.length > 0) {
+    const { data: requestRows } = await admin
+      .from('partner_document_requests')
+      .select('client_account_id,status,due_date,updated_at')
+      .in('client_account_id', clientIds)
+      .neq('status', 'cancelled')
+      .limit(1000);
+
+    for (const requestRow of (requestRows ?? []) as AnyRow[]) {
+      const clientAccountId = String(requestRow.client_account_id ?? '');
+      if (!clientAccountId) continue;
+      const list = requestsByClient.get(clientAccountId) ?? [];
+      list.push({
+        status: requestRow.status as PartnerDocumentRequestStatus,
+        dueDate: typeof requestRow.due_date === 'string' ? requestRow.due_date : null,
+      });
+      requestsByClient.set(clientAccountId, list);
+      const updatedAt = typeof requestRow.updated_at === 'string' ? requestRow.updated_at : null;
+      const currentLatest = latestRequestActivityByClient.get(clientAccountId);
+      if (updatedAt && (!currentLatest || new Date(updatedAt).getTime() > new Date(currentLatest).getTime())) {
+        latestRequestActivityByClient.set(clientAccountId, updatedAt);
+      }
+    }
+  }
+
   return clients.map((row) => {
     const userId = row.user_id ? String(row.user_id) : null;
     const cashFlow = userId ? cashFlowByUser.get(userId) : undefined;
     const loanRequest = userId ? loanRequestByUser.get(userId) : undefined;
+    const clientAccountId = String(row.id);
+    const baseLastActivityAt = (row.last_activity_at as string | null) ?? (row.updated_at as string | null) ?? null;
+    const requestActivityAt = latestRequestActivityByClient.get(clientAccountId) ?? null;
+    const lastActivityAt = baseLastActivityAt && requestActivityAt
+      ? (new Date(requestActivityAt).getTime() > new Date(baseLastActivityAt).getTime() ? requestActivityAt : baseLastActivityAt)
+      : requestActivityAt ?? baseLastActivityAt;
+    const insight = deriveClientPortfolioInsight({
+      requests: requestsByClient.get(clientAccountId) ?? [],
+      lastActivityAt,
+    });
 
     return {
-      clientAccountId: String(row.id),
+      clientAccountId,
       userId,
       email: String(row.email ?? ''),
       fullName: String(row.full_name ?? ''),
@@ -100,7 +145,12 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       dscr: cashFlow ? extractCurrentDscr(cashFlow.dscr) : null,
       packageStatus: loanRequest ? String(loanRequest.status ?? '') : null,
       packageProgressPct: null,
-      lastActivityAt: (row.last_activity_at as string | null) ?? (row.updated_at as string | null) ?? null,
+      lastActivityAt,
+      waitingRequestCount: insight.waitingRequestCount,
+      submittedRequestCount: insight.submittedRequestCount,
+      overdueRequestCount: insight.overdueRequestCount,
+      isStale: insight.isStale,
+      nextAction: insight.nextAction,
     };
   });
 }

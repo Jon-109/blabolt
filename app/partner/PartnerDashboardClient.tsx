@@ -108,6 +108,11 @@ export function PartnerDashboardClient({
           packageStatus: null,
           packageProgressPct: null,
           lastActivityAt: null,
+          waitingRequestCount: 0,
+          submittedRequestCount: 0,
+          overdueRequestCount: 0,
+          isStale: false,
+          nextAction: 'No immediate action',
         },
         ...current,
       ]);
@@ -161,6 +166,14 @@ export function PartnerDashboardClient({
           <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
             <p className="text-xs font-semibold text-slate-500">With DSCR</p>
             <p className="text-2xl font-black text-slate-950">{clients.filter((client) => client.dscr != null).length}</p>
+          </div>
+          <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 shadow-sm">
+            <p className="text-xs font-semibold text-blue-700">Needs Review</p>
+            <p className="text-2xl font-black text-blue-950">{clients.reduce((total, client) => total + client.submittedRequestCount, 0)}</p>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 shadow-sm">
+            <p className="text-xs font-semibold text-amber-700">Stale Files</p>
+            <p className="text-2xl font-black text-amber-950">{clients.filter((client) => client.isStale).length}</p>
           </div>
         </div>
 
@@ -242,6 +255,7 @@ export function PartnerDashboardClient({
               <th className="px-4 py-3">Service</th>
               <th className="px-4 py-3">DSCR</th>
               <th className="px-4 py-3">Package</th>
+              <th className="px-4 py-3">Requests</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Last Activity</th>
               <th className="px-4 py-3" />
@@ -250,7 +264,7 @@ export function PartnerDashboardClient({
           <tbody>
             {clients.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
                   No clients yet. Add your first client to start tracking their loan readiness.
                 </td>
               </tr>
@@ -272,6 +286,12 @@ export function PartnerDashboardClient({
                   <td className="px-4 py-3 font-medium text-slate-700">{serviceLevelLabel(client.serviceLevel)}</td>
                   <td className="px-4 py-3 font-bold text-slate-900">{formatDscr(client.dscr)}</td>
                   <td className="px-4 py-3 text-slate-700">{client.packageStatus || '—'}</td>
+                  <td className="px-4 py-3">
+                    <p className="text-xs font-bold text-slate-800">{client.nextAction}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {client.waitingRequestCount} waiting · {client.submittedRequestCount} review · {client.overdueRequestCount} overdue
+                    </p>
+                  </td>
                   <td className="px-4 py-3">
                     {client.hasSignedUp ? (
                       <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">Active</span>

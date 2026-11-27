@@ -8,6 +8,8 @@ import {
   deriveDocumentRequestSummary,
   isDocumentRequestOverdue,
   serializeDocumentRequest,
+  shouldAutoSubmitRequestForEvidence,
+  shouldSendAutomaticDocumentRequestReminder,
 } from '@/lib/partner/document-requests';
 
 describe('partner document request derivation', () => {
@@ -43,6 +45,59 @@ describe('partner document request derivation', () => {
     expect(canBorrowerStartRequest('submitted')).toBe(false);
     expect(canBorrowerSubmitRequest('in_progress')).toBe(true);
     expect(canBorrowerSubmitRequest('approved')).toBe(false);
+  });
+
+  it('identifies requests that should auto-submit when matching evidence is uploaded', () => {
+    expect(shouldAutoSubmitRequestForEvidence({
+      status: 'open',
+      requirementKey: 'business_tax_return_year_1',
+      loanRequestId: null,
+      uploadedRequirementKey: 'business_tax_return_year_1',
+      uploadedLoanRequestId: 'loan-1',
+    })).toBe(true);
+    expect(shouldAutoSubmitRequestForEvidence({
+      status: 'approved',
+      requirementKey: 'business_tax_return_year_1',
+      loanRequestId: null,
+      uploadedRequirementKey: 'business_tax_return_year_1',
+      uploadedLoanRequestId: 'loan-1',
+    })).toBe(false);
+    expect(shouldAutoSubmitRequestForEvidence({
+      status: 'open',
+      requirementKey: 'business_tax_return_year_1',
+      loanRequestId: 'other-loan',
+      uploadedRequirementKey: 'business_tax_return_year_1',
+      uploadedLoanRequestId: 'loan-1',
+    })).toBe(false);
+  });
+
+  it('identifies due requests eligible for automatic reminders', () => {
+    const now = new Date('2026-02-15T12:00:00Z');
+    expect(shouldSendAutomaticDocumentRequestReminder({
+      status: 'open',
+      dueDate: '2026-02-16',
+      lastReminderSentAt: null,
+    }, now)).toBe(true);
+    expect(shouldSendAutomaticDocumentRequestReminder({
+      status: 'submitted',
+      dueDate: '2026-02-16',
+      lastReminderSentAt: null,
+    }, now)).toBe(false);
+    expect(shouldSendAutomaticDocumentRequestReminder({
+      status: 'open',
+      dueDate: '2026-02-25',
+      lastReminderSentAt: null,
+    }, now)).toBe(false);
+    expect(shouldSendAutomaticDocumentRequestReminder({
+      status: 'open',
+      dueDate: '2026-02-16',
+      lastReminderSentAt: '2026-02-15T08:00:00Z',
+    }, now)).toBe(false);
+    expect(shouldSendAutomaticDocumentRequestReminder({
+      status: 'open',
+      dueDate: '2026-02-16',
+      lastReminderSentAt: '2026-02-14T08:00:00Z',
+    }, now)).toBe(true);
   });
 
   it('enforces partner review lifecycle transitions', () => {

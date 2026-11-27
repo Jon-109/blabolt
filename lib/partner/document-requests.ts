@@ -20,6 +20,9 @@ export type PartnerDocumentRequest = {
   clientAccountId: string;
   loanRequestId: string | null;
   requirementKey: string | null;
+  evidenceDocumentId: string | null;
+  lastReminderSentAt: string | null;
+  reminderCount: number;
   title: string;
   description: string | null;
   dueDate: string | null;
@@ -68,6 +71,9 @@ export function serializeDocumentRequest(row: Record<string, unknown>): PartnerD
     clientAccountId: String(row.client_account_id ?? ''),
     loanRequestId: asNullableString(row.loan_request_id),
     requirementKey: asNullableString(row.requirement_key),
+    evidenceDocumentId: asNullableString(row.evidence_document_id),
+    lastReminderSentAt: asNullableString(row.last_reminder_sent_at),
+    reminderCount: typeof row.reminder_count === 'number' ? row.reminder_count : Number(row.reminder_count ?? 0),
     title: String(row.title ?? ''),
     description: asNullableString(row.description),
     dueDate: asNullableString(row.due_date),
@@ -131,6 +137,43 @@ export function canBorrowerStartRequest(status: PartnerDocumentRequestStatus): b
 
 export function canBorrowerSubmitRequest(status: PartnerDocumentRequestStatus): boolean {
   return status === 'open' || status === 'in_progress' || status === 'rejected';
+}
+
+export function shouldAutoSubmitRequestForEvidence(input: {
+  status: PartnerDocumentRequestStatus;
+  requirementKey: string | null;
+  loanRequestId: string | null;
+  uploadedRequirementKey: string;
+  uploadedLoanRequestId: string;
+}): boolean {
+  return (
+    canBorrowerSubmitRequest(input.status) &&
+    input.requirementKey === input.uploadedRequirementKey &&
+    (input.loanRequestId === null || input.loanRequestId === input.uploadedLoanRequestId)
+  );
+}
+
+export function shouldSendAutomaticDocumentRequestReminder(
+  request: Pick<PartnerDocumentRequest, 'status' | 'dueDate' | 'lastReminderSentAt'>,
+  now = new Date(),
+): boolean {
+  if (!['open', 'in_progress', 'rejected'].includes(request.status) || !request.dueDate) {
+    return false;
+  }
+
+  const due = new Date(`${request.dueDate}T23:59:59.999Z`);
+  if (!Number.isFinite(due.getTime())) return false;
+  const reminderWindowStart = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000);
+  if (due.getTime() > reminderWindowStart.getTime()) return false;
+
+  if (request.lastReminderSentAt) {
+    const lastReminder = new Date(request.lastReminderSentAt);
+    if (Number.isFinite(lastReminder.getTime()) && now.getTime() - lastReminder.getTime() < 20 * 60 * 60 * 1000) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function deriveDocumentRequestNextAction(

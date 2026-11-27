@@ -5,6 +5,8 @@ import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { resolvePartnerAccessForUser } from '@/lib/server/partner-access';
 import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
 import { getActiveClientLimitForPartnerPlan } from '@/lib/stripe/partner-billing';
+import { sendClientAddedEmail } from '@/lib/server/partner-notifications';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
 
 const addClientSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -20,6 +22,31 @@ const removeClientSchema = z.object({
 
 async function requireOrgMembership(userId: string, organizationId: string) {
   return getOrganizationMembershipRole(userId, organizationId);
+}
+
+async function notifyClientAdded(input: {
+  organizationId: string;
+  email: string;
+  fullName?: string | null;
+  businessName?: string | null;
+}): Promise<boolean> {
+  try {
+    const admin = getSupabaseAdmin();
+    const { data: organization } = await admin
+      .from('organizations')
+      .select('name')
+      .eq('id', input.organizationId)
+      .maybeSingle();
+    await sendClientAddedEmail({
+      email: input.email,
+      organizationName: String((organization as Record<string, unknown> | null)?.name ?? 'Your financing partner'),
+      fullName: input.fullName,
+      businessName: input.businessName,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -101,7 +128,25 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ error: 'Failed to link client' }, { status: 500 });
     }
-    return NextResponse.json({ client: updated, created: false }, { status: 200 });
+    await recordPartnerAuditEvent({
+      organizationId: parsed.data.organizationId,
+      actorUserId: auth.user.id,
+      actorRole: 'partner',
+      action: 'client_linked',
+      entityType: 'client_account',
+      entityId: String((updated as Record<string, unknown>).id ?? ''),
+      clientAccountId: String((updated as Record<string, unknown>).id ?? ''),
+      metadata: { email, created: false },
+    });
+    const emailSent = existing.organization_id === parsed.data.organizationId
+      ? false
+      : await notifyClientAdded({
+          organizationId: parsed.data.organizationId,
+          email,
+          fullName: typeof (updated as Record<string, unknown>).full_name === 'string' ? String((updated as Record<string, unknown>).full_name) : null,
+          businessName: typeof (updated as Record<string, unknown>).business_name === 'string' ? String((updated as Record<string, unknown>).business_name) : null,
+        });
+    return NextResponse.json({ client: updated, created: false, emailSent }, { status: 200 });
   }
 
   const { data: created, error } = await admin
@@ -119,7 +164,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to create client' }, { status: 500 });
   }
 
-  return NextResponse.json({ client: created, created: true }, { status: 201 });
+  await recordPartnerAuditEvent({
+    organizationId: parsed.data.organizationId,
+    actorUserId: auth.user.id,
+    actorRole: 'partner',
+    action: 'client_added',
+    entityType: 'client_account',
+    entityId: String((created as Record<string, unknown>).id ?? ''),
+    clientAccountId: String((created as Record<string, unknown>).id ?? ''),
+    metadata: { email, created: true },
+  });
+  const emailSent = await notifyClientAdded({
+    organizationId: parsed.data.organizationId,
+    email,
+    fullName: parsed.data.fullName ?? null,
+    businessName: parsed.data.businessName ?? null,
+  });
+
+  return NextResponse.json({ client: created, created: true, emailSent }, { status: 201 });
 }
 
 export async function DELETE(req: NextRequest) {
@@ -155,6 +217,16 @@ export async function DELETE(req: NextRequest) {
   if (error) {
     return NextResponse.json({ error: 'Failed to remove client' }, { status: 500 });
   }
+
+  await recordPartnerAuditEvent({
+    organizationId: parsed.data.organizationId,
+    actorUserId: auth.user.id,
+    actorRole: 'partner',
+    action: 'client_removed',
+    entityType: 'client_account',
+    entityId: parsed.data.clientAccountId,
+    clientAccountId: parsed.data.clientAccountId,
+  });
 
   return NextResponse.json({ ok: true }, { status: 200 });
 }

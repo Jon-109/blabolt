@@ -6,6 +6,7 @@ import { PartnerDashboardClient } from './PartnerDashboardClient';
 import { PartnerDocumentRequestsPanel } from './PartnerDocumentRequestsPanel';
 import { PartnerTeamPanel } from './PartnerTeamPanel';
 import { PartnerBillingPanel } from './PartnerBillingPanel';
+import { PartnerAuditPanel } from './PartnerAuditPanel';
 import { PartnerOnboardingClient } from './PartnerOnboardingClient';
 
 export const dynamic = 'force-dynamic';
@@ -99,6 +100,7 @@ export default async function PartnerPage() {
           <PartnerTeamPanel organizationId={organization.id} canManage={access.canManageMembers} />
           <PartnerBillingPanel organizationId={organization.id} canManage={access.canManageMembers} />
         </div>
+        <PartnerAuditPanel organizationId={organization.id} />
       </div>
     </main>
   );

@@ -4,6 +4,7 @@ import { deriveInvitationEffectiveStatus, normalizeOrganizationEmail, serializeO
 import { hashToken } from '@/lib/email';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
 
 export const runtime = 'nodejs';
 
@@ -105,6 +106,16 @@ export async function POST(req: NextRequest) {
     .update({ status: 'accepted', accepted_by: auth.user.id, accepted_at: nowIso, updated_at: nowIso })
     .eq('id', invitation.id)
     .eq('status', 'pending');
+
+  await recordPartnerAuditEvent({
+    organizationId: invitation.organizationId,
+    actorUserId: auth.user.id,
+    actorRole: 'partner',
+    action: 'member_invitation_accepted',
+    entityType: 'organization_invitation',
+    entityId: invitation.id,
+    metadata: { email: invitation.email, role: invitation.role, alreadyMember: Boolean(existingMembership) },
+  });
 
   const { data: organization } = await admin
     .from('organizations')

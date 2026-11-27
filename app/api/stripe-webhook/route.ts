@@ -10,6 +10,7 @@ import {
   getStripeClient,
   getStripeId,
 } from '@/lib/server/partner-billing';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
 
 export const runtime = 'nodejs';
 
@@ -49,6 +50,22 @@ async function updateOrganizationFromSubscription(
     .from('organizations')
     .update(update)
     .eq('id', organizationId);
+
+  if (!error) {
+    await recordPartnerAuditEvent({
+      organizationId,
+      actorRole: 'system',
+      action: 'billing_subscription_synced',
+      entityType: 'organization',
+      entityId: organizationId,
+      metadata: {
+        stripeSubscriptionId: subscription.id,
+        stripeCustomerId: getStripeId(subscription.customer),
+        subscriptionStatus: subscription.status,
+        plan: update.plan,
+      },
+    });
+  }
 
   return { error };
 }

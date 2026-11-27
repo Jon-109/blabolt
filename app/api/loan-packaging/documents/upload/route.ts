@@ -4,6 +4,8 @@ import { documentRequirementMatchesLoanPurpose, normalizeLoanPurpose } from '@/l
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
+import { syncPartnerDocumentRequestsForUploadedDocument } from '@/lib/server/partner-document-requests';
+import { sendDocumentRequestSubmittedEmail } from '@/lib/server/partner-notifications';
 
 export const runtime = 'nodejs';
 
@@ -289,6 +291,25 @@ export async function POST(req: NextRequest) {
 
   if (loanRequestUpdate.error) {
     console.error('[loan-document-upload] Failed to invalidate existing package:', loanRequestUpdate.error);
+  }
+
+  try {
+    const syncedRequests = await syncPartnerDocumentRequestsForUploadedDocument({
+      admin,
+      userId: auth.user.id,
+      loanRequestId,
+      requirementKey,
+      evidenceDocumentId: String((documentResult.data as AnyRow).id ?? ''),
+    });
+    await Promise.all(syncedRequests.map(async (request) => {
+      try {
+        await sendDocumentRequestSubmittedEmail(request.id);
+      } catch (emailError) {
+        console.error('[loan-document-upload] Failed to send submission notification:', emailError);
+      }
+    }));
+  } catch (syncError) {
+    console.error('[loan-document-upload] Failed to sync partner document requests:', syncError);
   }
 
   const signedUrlResult = await admin.storage

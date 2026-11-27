@@ -41,6 +41,21 @@ async function authedPatch(requestId: string, payload: Record<string, string>) {
   return json.request;
 }
 
+async function authedAddNote(requestId: string, body: string) {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Your session has expired. Please sign in again.');
+
+  const response = await fetch(`/api/client/document-requests/${requestId}/notes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ body }),
+  });
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Failed to add note');
+  return json.event;
+}
+
 export function CustomerDocumentRequests({
   initialRequests,
   canInteract,
@@ -56,6 +71,24 @@ export function CustomerDocumentRequests({
   if (requests.length === 0) {
     return null;
   }
+
+  const sendNote = async (request: BorrowerDocumentRequestWithEvents) => {
+    const body = notes[request.id]?.trim() ?? '';
+    if (!body) return;
+    setActionId(request.id);
+    setError(null);
+    try {
+      const event = await authedAddNote(request.id, body);
+      setRequests((current) => current.map((entry) => (
+        entry.id === request.id ? { ...entry, events: [...entry.events, event] } : entry
+      )));
+      setNotes((current) => ({ ...current, [request.id]: '' }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add note');
+    } finally {
+      setActionId(null);
+    }
+  };
 
   const updateRequest = async (request: BorrowerDocumentRequestWithEvents, action: 'start' | 'submit') => {
     setActionId(request.id);
@@ -78,7 +111,7 @@ export function CustomerDocumentRequests({
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Requested Documents</p>
           <h2 className="mt-1 text-xl font-black text-slate-950">Items your financing partner is waiting on</h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-            Upload the evidence in your loan package, then mark the request submitted so your partner knows to review it.
+            Mapped checklist requests submit automatically after the matching evidence is uploaded in your loan package. Unmapped requests can be marked submitted with a note.
           </p>
         </div>
       </div>
@@ -97,6 +130,7 @@ export function CustomerDocumentRequests({
                     {overdue ? <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800">Overdue</span> : null}
                   </div>
                   <p className="mt-1 text-sm text-slate-600">Due {formatDate(request.dueDate)} · {deriveDocumentRequestNextAction(request, 'borrower')}</p>
+                  {request.requirementKey ? <p className="mt-1 text-xs font-semibold text-blue-700">Mapped package item: {request.requirementKey}</p> : null}
                   {request.description ? <p className="mt-2 text-sm leading-6 text-slate-700">{request.description}</p> : null}
                   {request.reviewNote && request.status === 'rejected' ? (
                     <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900"><span className="font-bold">Correction requested:</span> {request.reviewNote}</div>
@@ -119,6 +153,7 @@ export function CustomerDocumentRequests({
                           {actionId === request.id ? 'Saving...' : 'Mark Submitted'}
                         </button>
                       ) : null}
+                      <button type="button" disabled={actionId === request.id || !(notes[request.id] ?? '').trim()} onClick={() => sendNote(request)} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 disabled:opacity-50">Send Note</button>
                     </div>
                   </div>
                 ) : null}
