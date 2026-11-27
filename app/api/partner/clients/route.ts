@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { resolvePartnerAccessForUser } from '@/lib/server/partner-access';
+import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
+import { getActiveClientLimitForPartnerPlan } from '@/lib/stripe/partner-billing';
 
 const addClientSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -17,14 +19,7 @@ const removeClientSchema = z.object({
 });
 
 async function requireOrgMembership(userId: string, organizationId: string) {
-  const admin = getSupabaseAdmin();
-  const { data } = await admin
-    .from('organization_members')
-    .select('role')
-    .eq('organization_id', organizationId)
-    .eq('user_id', userId)
-    .maybeSingle();
-  return data?.role ? String(data.role) : null;
+  return getOrganizationMembershipRole(userId, organizationId);
 }
 
 export async function POST(req: NextRequest) {
@@ -69,6 +64,27 @@ export async function POST(req: NextRequest) {
       { error: 'This client cannot be added to your organization. If you believe this is an error, contact support.' },
       { status: 409 },
     );
+  }
+
+  if (!existing || !existing.organization_id) {
+    const [{ data: organization }, { count: clientCount }] = await Promise.all([
+      admin.from('organizations').select('plan').eq('id', parsed.data.organizationId).maybeSingle(),
+      admin
+        .from('client_accounts')
+        .select('*', { count: 'exact', head: true })
+        .eq('organization_id', parsed.data.organizationId),
+    ]);
+    const clientLimit = getActiveClientLimitForPartnerPlan(
+      typeof (organization as Record<string, unknown> | null)?.plan === 'string'
+        ? String((organization as Record<string, unknown>).plan)
+        : 'trial',
+    );
+    if ((clientCount ?? 0) >= clientLimit) {
+      return NextResponse.json(
+        { error: `Your current plan supports up to ${clientLimit} active clients. Upgrade your subscription to add more.` },
+        { status: 409 },
+      );
+    }
   }
 
   if (existing) {

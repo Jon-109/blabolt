@@ -6,6 +6,8 @@ import { createClient } from '@/supabase/helpers/server';
 import { getAdminIdentityOrNull } from '@/lib/server/admin-access';
 import { buildCustomerDashboardPayload, type CustomerDashboardPayload, type CustomerDashboardService } from '@/lib/server/customer-dashboard';
 import { canPartnerPreviewClient } from '@/lib/server/partner-access';
+import { listBorrowerDocumentRequestsForClientAccount } from '@/lib/server/partner-document-requests';
+import { CustomerDocumentRequests } from './CustomerDocumentRequests';
 
 export const dynamic = 'force-dynamic';
 
@@ -159,6 +161,13 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
     redirect('/loan-services');
   }
 
+  let documentRequests: Awaited<ReturnType<typeof listBorrowerDocumentRequestsForClientAccount>> = [];
+  try {
+    documentRequests = await listBorrowerDocumentRequestsForClientAccount(payload.client.clientAccountId);
+  } catch {
+    documentRequests = [];
+  }
+
   const enabledServices = payload.services.filter((service) => service.enabled);
   const templatesEnabled = enabledServices.some((service) => service.key === 'templates');
   const packagingEnabled = enabledServices.some((service) => service.key === 'packaging' || service.key === 'brokering');
@@ -222,6 +231,8 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
             </div>
           </section>
         ) : null}
+
+        <CustomerDocumentRequests initialRequests={documentRequests} canInteract={!payload.isAdminPreview} />
 
         <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {payload.services.map((service) => <ServiceCard key={service.key} service={service} />)}

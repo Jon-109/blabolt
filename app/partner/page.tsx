@@ -3,6 +3,9 @@ import { createClient } from '@/supabase/helpers/server';
 import { resolvePartnerAccessForUser } from '@/lib/server/partner-access';
 import { listPartnerClients } from '@/lib/server/partner-clients';
 import { PartnerDashboardClient } from './PartnerDashboardClient';
+import { PartnerDocumentRequestsPanel } from './PartnerDocumentRequestsPanel';
+import { PartnerTeamPanel } from './PartnerTeamPanel';
+import { PartnerBillingPanel } from './PartnerBillingPanel';
 import { PartnerOnboardingClient } from './PartnerOnboardingClient';
 
 export const dynamic = 'force-dynamic';
@@ -91,6 +94,11 @@ export default async function PartnerPage() {
           organizationName={organization.name}
           initialClients={clients}
         />
+        <PartnerDocumentRequestsPanel organizationId={organization.id} clients={clients} />
+        <div className="mt-6 grid gap-6 xl:grid-cols-2">
+          <PartnerTeamPanel organizationId={organization.id} canManage={access.canManageMembers} />
+          <PartnerBillingPanel organizationId={organization.id} canManage={access.canManageMembers} />
+        </div>
       </div>
     </main>
   );

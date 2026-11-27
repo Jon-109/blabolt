@@ -30,3 +30,11 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
 - `npm run build` — production build; NOTE: intermittently fails in `next/font`
   due to build-time Google Fonts fetching (network flakiness, not code). Retry
   usually passes; `rm -rf .next` first if it persists.
+
+## Partner portal operations
+
+- Partner subscription checkout requires `STRIPE_PRICE_ID_PARTNER_SOLO`,
+  `STRIPE_PRICE_ID_PARTNER_TEAM`, and `STRIPE_PRICE_ID_PARTNER_OFFICE`.
+- The Stripe webhook must include `checkout.session.completed` plus
+  `customer.subscription.created`, `customer.subscription.updated`, and
+  `customer.subscription.deleted` so organization plan/seat state stays synchronized.

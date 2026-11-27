@@ -1,10 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   getCheckoutPurchasesFromMetadata,
   upsertCheckoutPurchases,
 } from '@/lib/stripe/checkout-session-purchases';
+import {
+  buildOrganizationSubscriptionUpdate,
+  getStripeClient,
+  getStripeId,
+} from '@/lib/server/partner-billing';
+
+export const runtime = 'nodejs';
+
+type UnknownRecord = Record<string, unknown>;
+
+async function updateOrganizationFromSubscription(
+  supabase: SupabaseClient,
+  subscription: Stripe.Subscription,
+  fallbackOrganizationId?: string | null,
+  fallbackEmail?: string | null,
+) {
+  const metadataOrgId = subscription.metadata?.organization_id;
+  let organizationId = typeof metadataOrgId === 'string' && metadataOrgId ? metadataOrgId : fallbackOrganizationId ?? null;
+
+  if (!organizationId) {
+    const customerId = getStripeId(subscription.customer);
+    const selectors = [`stripe_subscription_id.eq.${subscription.id}`];
+    if (customerId) selectors.push(`stripe_customer_id.eq.${customerId}`);
+    const { data } = await supabase
+      .from('organizations')
+      .select('id')
+      .or(selectors.join(','))
+      .maybeSingle();
+    organizationId = typeof (data as UnknownRecord | null)?.id === 'string' ? String((data as UnknownRecord).id) : null;
+  }
+
+  if (!organizationId) {
+    return { error: new Error('No organization found for Stripe subscription') };
+  }
+
+  const update = buildOrganizationSubscriptionUpdate(subscription);
+  if (fallbackEmail) {
+    update.billing_email = fallbackEmail;
+  }
+
+  const { error } = await supabase
+    .from('organizations')
+    .update(update)
+    .eq('id', organizationId);
+
+  return { error };
+}
+
+async function handlePartnerCheckoutSession(
+  supabase: SupabaseClient,
+  session: Stripe.Checkout.Session,
+) {
+  const organizationId = session.metadata?.organization_id ?? null;
+  const subscriptionId = getStripeId(session.subscription);
+  if (!subscriptionId) {
+    return { error: new Error('Missing subscription id in partner checkout session') };
+  }
+
+  const stripe = getStripeClient();
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+    expand: ['items.data.price'],
+  });
+
+  return updateOrganizationFromSubscription(
+    supabase,
+    subscription,
+    organizationId,
+    session.customer_details?.email ?? session.customer_email ?? null,
+  );
+}
 
 export async function POST(req: NextRequest) {
   const sig = req.headers.get('stripe-signature');
@@ -36,12 +106,37 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Webhook signature verification failed' }, { status: 400 });
   }
 
+  if (event.type === 'customer.subscription.created' || event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
+    const subscription = event.data.object as Stripe.Subscription;
+    const { error } = await updateOrganizationFromSubscription(supabase, subscription);
+    if (error) {
+      console.error('[WEBHOOK] Failed to sync partner subscription:', error.message);
+      return NextResponse.json({ error: 'Failed to sync partner subscription' }, { status: 500 });
+    }
+    return NextResponse.json({ received: true });
+  }
+
   if (event.type !== 'checkout.session.completed') {
     return NextResponse.json({ received: true });
   }
 
   const session = event.data.object as Stripe.Checkout.Session;
   const metadata = session.metadata || {};
+
+  if (metadata.kind === 'partner_subscription') {
+    try {
+      const { error } = await handlePartnerCheckoutSession(supabase, session);
+      if (error) {
+        console.error('[WEBHOOK] Failed to sync partner checkout:', error.message);
+        return NextResponse.json({ error: 'Failed to sync partner subscription' }, { status: 500 });
+      }
+      return NextResponse.json({ received: true });
+    } catch (error) {
+      console.error('[WEBHOOK] Partner checkout sync failed:', error);
+      return NextResponse.json({ error: 'Failed to sync partner subscription' }, { status: 500 });
+    }
+  }
+
   const user_id = metadata.user_id;
   const purchases = getCheckoutPurchasesFromMetadata(metadata);
 
