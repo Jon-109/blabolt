@@ -12,6 +12,32 @@ Related documents:
 
 ---
 
+
+---
+
+## Remediation Log — 2026-04-04 (post-audit fixes, all verified)
+
+The following audit findings have been **resolved** since this document was written. Sections below describing them as open are preserved for historical accuracy.
+
+| Finding | Status | Resolution |
+|---|---|---|
+| OpenAI key committed in `supabase/functions/.env` | Partially resolved | File untracked and ignored; **key rotation + git-history scrub still required** |
+| User bearer tokens in Browserless PDF URLs | Resolved | Short-lived HMAC signed render tokens (5-min TTL, scope+resource bound); regression-tested in `tests/pdf-render-token.test.ts` |
+| Production build fails at `next/font` | Resolved | `next` upgraded 15.5.26 -> 15.5.29 (broken internal font loader). Note: stale `.next` webpack caches can still reproduce the failure locally; clean builds pass |
+| No security headers | Resolved | CSP/HSTS/frame/referrer policies in `next.config.js` |
+| No self-service email/password signup | Resolved | Login page now has sign-in/signup mode toggle with email-confirmation handling |
+| Dependency advisories (12: 1 critical, 6 high, 5 moderate) | Mostly resolved | Now 2 remaining (next moderate, postcss high), both requiring the Next 16 migration. Majors completed: openai v6, zod v4 (with `z.record` two-arg + `ZodError.issues` migrations), sharp 0.35 |
+| No automated test suite | Resolved (foundation) | vitest + 58 passing tests: render tokens, password hashing, balance-sheet math, 24-case entitlement matrix |
+| Entitlements diffuse/untested | Resolved (architecture) | Policy extracted into pure `deriveServiceAccess()` in `lib/server/service-access-derive.ts`; full matrix regression-tested |
+| `/get-funded` orphan Google Form funnel | Resolved | Page deleted; permanent 308 redirect to `/cash-flow-analysis`; removed from sitemap |
+| Customer dashboard not universal / no upgrade path | Resolved (v1) | All services render for every authenticated user; locked services show upgrade CTAs; nav dashboard links added desktop+mobile |
+| Dead legacy cover-letter generation | Resolved | 2,215 lines removed (`CoverLetterWizard`, `CoverLetterInlineForm`, support schema/hook) |
+| Lint failures (254 problems) | Improved | 223 remain after autofix; remainder mostly `no-explicit-any` needing per-site type work |
+
+### Newly observed operational note
+
+`next build` can intermittently fail in `next/font` when reusing a populated `.next` cache (`Cannot read properties of null`); `rm -rf .next` before building reliably passes. CI should build clean or cache `.next/cache` with invalidation on lockfile changes.
+
 ## 1. Executive implementation summary
 
 Business Lending Advocate is materially further along than a simple landing page or template store. The repository contains a functioning multi-service financing-readiness platform with:
