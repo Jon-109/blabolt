@@ -79,7 +79,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
       paymentMode === "interest_only",
     );
     const monthlyRate = ratePercent / 100 / 12;
-    let amortizationTable = [];
+    const amortizationTable = [];
     let totalInterest = 0;
 
     if (paymentMode === "interest_only") {

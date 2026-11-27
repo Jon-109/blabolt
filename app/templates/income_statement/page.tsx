@@ -144,7 +144,7 @@ const defaultIncomeForm = (
   const yearStart = new Date(now.getFullYear(), 0, 1);
   const yearEnd = new Date(now.getFullYear(), 11, 31);
 
-  let periodStart = yearStart.toISOString().split('T')[0] as string;
+  const periodStart = yearStart.toISOString().split('T')[0] as string;
   let periodEnd = now.toISOString().split('T')[0] as string;
 
   if (statementType === 'annual') {
