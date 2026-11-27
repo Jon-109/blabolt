@@ -28,6 +28,7 @@ import {
 } from '@/lib/server/shared-profile';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { applyRequirementOverride, mergeWorkspaceSettings, type WorkspaceSettings } from '@/lib/partner/portfolio-os';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 
 export const runtime = 'nodejs';
@@ -459,12 +460,50 @@ function inferSecondaryLoanPurposesFromUseOfFunds(
   }).map((trigger) => ({ loanPurpose: trigger.loanPurpose, reason: trigger.reason }));
 }
 
+async function getPartnerWorkspaceSettingsForBorrower(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  borrowerUserId: string | null | undefined,
+): Promise<WorkspaceSettings | null> {
+  if (!borrowerUserId) return null;
+  const { data: account } = await admin
+    .from('client_accounts')
+    .select('id,organization_id')
+    .eq('user_id', borrowerUserId)
+    .not('organization_id', 'is', null)
+    .maybeSingle();
+  if (!account?.id || !account.organization_id) return null;
+  const { data: row } = await admin
+    .from('partner_client_workspace_settings')
+    .select('*')
+    .eq('organization_id', String(account.organization_id))
+    .eq('client_account_id', String(account.id))
+    .maybeSingle();
+  if (!row) return null;
+  const record = row as AnyRow;
+  return mergeWorkspaceSettings({
+    enabledTemplateTypes: Array.isArray(record.enabled_template_types) ? record.enabled_template_types as string[] : undefined,
+    cashFlowRequired: record.cash_flow_required !== false,
+    loanPackagingEnabled: record.loan_packaging_enabled !== false,
+    coverLetterEnabled: record.cover_letter_enabled !== false,
+    borrowerCanUpload: record.borrower_can_upload !== false,
+    partnerCanAssistTemplates: record.partner_can_assist_templates !== false,
+    documentRequirementOverrides:
+      record.document_requirement_overrides && typeof record.document_requirement_overrides === 'object'
+        ? record.document_requirement_overrides as WorkspaceSettings['documentRequirementOverrides']
+        : {},
+    financialPeriodConfig: record.financial_period_config as never,
+    portalMessage: typeof record.portal_message === 'string' ? record.portal_message : null,
+    internalNotes: typeof record.internal_notes === 'string' ? record.internal_notes : null,
+  });
+}
+
 async function fetchRequirements(
   admin: ReturnType<typeof getSupabaseAdmin>,
   serviceType: ServiceType,
   loanPurpose?: string | null,
   additionalLoanPurposes: Array<{ loanPurpose: string; reason: string }> = [],
   loanRequestId?: string | null,
+  borrowerUserId?: string | null,
 ): Promise<AnyRow[]> {
   await ensureRequirementSeed(admin);
 
@@ -532,10 +571,17 @@ async function fetchRequirements(
   const usedOverflowEvidenceKeys = new Set(
     ((overflowEvidenceRows ?? []) as AnyRow[]).map((row) => String(row.requirement_key ?? '')),
   );
-  const visibleFilteredRequirements = filteredRequirements.filter((requirement) => {
+  let visibleFilteredRequirements = filteredRequirements.filter((requirement) => {
     const requirementKey = String((requirement as AnyRow).requirement_key ?? '');
     return !PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS.has(requirementKey) || usedOverflowEvidenceKeys.has(requirementKey);
   });
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, borrowerUserId);
+  if (workspaceSettings) {
+    visibleFilteredRequirements = ((visibleFilteredRequirements as AnyRow[])
+      .map((requirement) => applyRequirementOverride(requirement, workspaceSettings.documentRequirementOverrides))
+      .filter(Boolean)) as unknown as typeof visibleFilteredRequirements;
+  }
 
   if (!loanRequestId) {
     return sortRequirementsByPriority(withSlotDisplay(visibleFilteredRequirements));
@@ -822,6 +868,7 @@ async function buildDashboardPayload(
       normalizeNullableText(normalizedLoanRequest?.loan_purpose),
     ),
     typeof normalizedLoanRequest?.id === 'string' ? normalizedLoanRequest.id : null,
+    userId,
   );
 
   const { data: cashFlowAnalysis } = await admin

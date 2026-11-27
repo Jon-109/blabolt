@@ -6,6 +6,7 @@ import {
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
 import { sendDocumentRequestReminderEmail } from '@/lib/server/partner-notifications';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { createPartnerNotification } from '@/lib/server/partner-portfolio';
 
 export const runtime = 'nodejs';
 
@@ -79,6 +80,21 @@ export async function GET(req: NextRequest) {
         clientAccountId: request.clientAccountId,
         metadata: { reminderCount, dueDate: request.dueDate },
       });
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const isOverdue = Boolean(request.dueDate && request.dueDate < todayIso);
+      await createPartnerNotification({
+        organizationId: request.organizationId,
+        clientAccountId: request.clientAccountId,
+        notificationType: 'request_overdue',
+        severity: isOverdue ? 'urgent' : 'warning',
+        title: `${isOverdue ? 'Overdue' : 'Due soon'}: ${request.title}`,
+        body: `Automatic borrower reminder ${reminderCount} was sent. Follow up if evidence is still missing.`,
+        actionUrl: `/partner/clients/${request.clientAccountId}`,
+        entityType: 'document_request',
+        entityId: request.id,
+        dedupeKey: `request-reminder:${request.id}:${request.dueDate ?? 'no-date'}:${reminderCount}`,
+        metadata: { dueDate: request.dueDate, reminderCount },
+      }).catch(() => undefined);
       results.push({ requestId: request.id, emailSent: true });
     } catch (reminderError) {
       results.push({

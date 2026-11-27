@@ -8,6 +8,7 @@ import {
   serializeDocumentRequest,
 } from '@/lib/partner/document-requests';
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
+import { createPartnerNotification } from '@/lib/server/partner-portfolio';
 import { syncPartnerDocumentRequestsForUploadedDocument } from '@/lib/server/partner-document-requests';
 import { sendDocumentRequestSubmittedEmail } from '@/lib/server/partner-notifications';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
@@ -337,6 +338,20 @@ export async function POST(
     clientAccountId: current.clientAccountId,
     metadata: { evidenceDocumentId, requirementKey, loanRequestId, fileSizeBytes: file.size },
   });
+
+  await createPartnerNotification({
+    organizationId: current.organizationId,
+    clientAccountId: current.clientAccountId,
+    notificationType: 'document_submitted',
+    severity: 'success',
+    title: `Evidence submitted: ${current.title}`,
+    body: 'A borrower uploaded evidence directly for this request. Review is now needed.',
+    actionUrl: `/partner/clients/${current.clientAccountId}`,
+    entityType: 'document_request',
+    entityId: requestId,
+    dedupeKey: `document-submitted:${requestId}:${evidenceDocumentId}`,
+    metadata: { requirementKey, loanRequestId },
+  }).catch(() => undefined);
 
   let emailSent = false;
   try {

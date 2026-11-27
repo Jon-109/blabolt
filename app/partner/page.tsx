@@ -2,12 +2,16 @@ import { cookies } from 'next/headers';
 import { createClient } from '@/supabase/helpers/server';
 import { resolvePartnerAccessForUser } from '@/lib/server/partner-access';
 import { listPartnerClients } from '@/lib/server/partner-clients';
-import { PartnerDashboardClient } from './PartnerDashboardClient';
+import { PartnerPortfolioDashboard } from './PartnerPortfolioDashboard';
 import { PartnerDocumentRequestsPanel } from './PartnerDocumentRequestsPanel';
 import { PartnerTeamPanel } from './PartnerTeamPanel';
 import { PartnerBillingPanel } from './PartnerBillingPanel';
 import { PartnerAuditPanel } from './PartnerAuditPanel';
 import { PartnerOnboardingClient } from './PartnerOnboardingClient';
+import { PartnerNotificationsPanel } from './PartnerNotificationsPanel';
+import { listClientLoans } from '@/lib/server/partner-portfolio';
+import { deriveLoanPortfolioMetrics, type PartnerClientLoan } from '@/lib/partner/portfolio-os';
+import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,18 +79,48 @@ export default async function PartnerPage() {
   }
 
   const organization = access.primaryOrganization;
-  const clients = await listPartnerClients(organization.id);
+  const [clients, loans] = await Promise.all([
+    listPartnerClients(organization.id),
+    listClientLoans(organization.id),
+  ]);
+  const admin = getSupabaseAdmin();
+  const { data: dashboardPreferenceRow } = await admin
+    .from('partner_dashboard_preferences')
+    .select('visible_columns,sort_key,sort_direction')
+    .eq('organization_id', organization.id)
+    .eq('user_id', user.id)
+    .maybeSingle();
+  const loansByClient = new Map<string, PartnerClientLoan[]>();
+  for (const loan of loans) {
+    const list = loansByClient.get(loan.clientAccountId) ?? [];
+    list.push(loan);
+    loansByClient.set(loan.clientAccountId, list);
+  }
+  const loanMetricsByClient = Object.fromEntries(
+    clients.map((client) => [client.clientAccountId, deriveLoanPortfolioMetrics(loansByClient.get(client.clientAccountId) ?? [])]),
+  );
+  const validColumns = ['client','exposure','dscr','package','requests','maturity','status','activity'];
+  const visibleColumns = Array.isArray(dashboardPreferenceRow?.visible_columns)
+    ? dashboardPreferenceRow.visible_columns.map(String).filter((column) => validColumns.includes(column))
+    : validColumns;
+  const sortKey = validColumns.includes(String(dashboardPreferenceRow?.sort_key ?? '')) ? String(dashboardPreferenceRow?.sort_key) : 'nextAction';
+  const normalizedSortKey = validColumns.includes(sortKey) ? sortKey : 'client';
+  const sortDirection = dashboardPreferenceRow?.sort_direction === 'desc' ? 'desc' : 'asc';
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,#dbeafe,transparent_32%),linear-gradient(180deg,#f8fafc,#eef2ff)] px-4 py-8">
-      <div className="mx-auto max-w-7xl">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="min-h-screen bg-slate-100 px-3 py-5 sm:px-5 lg:px-8">
+      <div className="mx-auto max-w-[1500px]">
+        <div className="flex flex-wrap items-end justify-between gap-4 rounded-[2rem] bg-[linear-gradient(135deg,#0f172a,#1d4ed8)] px-5 py-6 text-white shadow-sm">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Partner Portal</p>
-            <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">{organization.name}</h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-200">Portfolio operating system</p>
+            <h1 className="mt-1 text-3xl font-black tracking-tight">{organization.name}</h1>
+            <p className="mt-1 text-sm text-blue-100">
               {clients.length} client{clients.length === 1 ? '' : 's'} · {organization.plan} plan · your role: {access.primaryOrganization.role}
             </p>
+          </div>
+          <div className="text-right text-sm text-blue-100">
+            <p className="font-bold text-white">Banker workspace</p>
+            <p>Loans, evidence, financials, templates, and copilot in one place.</p>
           </div>
         </div>
 
@@ -105,17 +139,41 @@ export default async function PartnerPage() {
           </div>
         ) : null}
 
-        <PartnerDashboardClient
-          organizationId={organization.id}
-          organizationName={organization.name}
-          initialClients={clients}
-        />
-        <PartnerDocumentRequestsPanel organizationId={organization.id} clients={clients} />
-        <div className="mt-6 grid gap-6 xl:grid-cols-2">
-          <PartnerTeamPanel organizationId={organization.id} canManage={access.canManageMembers} />
-          <PartnerBillingPanel organizationId={organization.id} canManage={access.canManageMembers} />
+        <div className="mt-5 grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+          <aside className="h-fit rounded-3xl border border-slate-200 bg-white p-2 shadow-sm lg:sticky lg:top-4">
+            <nav className="flex overflow-x-auto lg:block">
+              {[
+                ['#portfolio', 'Portfolio'],
+                ['#notifications', 'Action Center'],
+                ['#requests', 'Document Requests'],
+                ['#team', 'Team'],
+                ['#billing', 'Billing'],
+                ['#audit', 'Audit'],
+              ].map(([href, label]) => (
+                <a key={href} href={href} className="min-w-max rounded-2xl px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 lg:block">
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </aside>
+          <div className="min-w-0 space-y-6">
+            <PartnerPortfolioDashboard
+              organizationId={organization.id}
+              initialClients={clients}
+              loanMetricsByClient={loanMetricsByClient}
+              initialVisibleColumns={visibleColumns as Array<'client' | 'exposure' | 'dscr' | 'package' | 'requests' | 'maturity' | 'status' | 'activity'>}
+              initialSortKey={normalizedSortKey as 'client' | 'exposure' | 'dscr' | 'package' | 'requests' | 'maturity' | 'status' | 'activity'}
+              initialSortDirection={sortDirection}
+            />
+            <PartnerNotificationsPanel organizationId={organization.id} />
+            <div id="requests"><PartnerDocumentRequestsPanel organizationId={organization.id} clients={clients} /></div>
+            <div className="grid gap-6 xl:grid-cols-2">
+              <div id="team"><PartnerTeamPanel organizationId={organization.id} canManage={access.canManageMembers} /></div>
+              <div id="billing"><PartnerBillingPanel organizationId={organization.id} canManage={access.canManageMembers} /></div>
+            </div>
+            <div id="audit"><PartnerAuditPanel organizationId={organization.id} /></div>
+          </div>
         </div>
-        <PartnerAuditPanel organizationId={organization.id} />
       </div>
     </main>
   );

@@ -71,6 +71,41 @@ The most important line in this audit:
 
 Not because it is finished—it is not—but because it already models the high-frequency user: the person managing many clients and many financing packages.
 
+### Partner Portfolio OS update — November 2026 implementation direction
+
+The partner portal is now being built explicitly as a **banker portfolio operating system**, not merely a borrower referral dashboard. The target product is a secure multi-client workspace where a banker can:
+
+- maintain current loans, lines of credit, pipeline facilities, maturities, collateral, guarantors, and historical loan records;
+- see portfolio exposure, DSCR, evidence status, package completion, stale files, and next actions in a customizable/sortable client table;
+- open a dedicated client workspace covering loans, assisted financials, document controls, borrower access, templates, and AI recommendations;
+- configure which templates and checklist requirements each borrower sees;
+- enter or verify financial periods using a banker-friendly prior-years-plus-YTD grid;
+- receive in-app action-center notifications for submitted evidence, maturities, overdue requests, and operational risk;
+- use a secure copilot grounded in curated workspace context rather than an unrestricted chatbot.
+
+This materially strengthens the exit narrative because it shifts BLA from episodic borrower services toward recurring lender/advisor workflow infrastructure. The strongest venture-scale positioning is:
+
+> BLA is the pre-underwriting operating layer for borrower readiness, evidence collection, financial spreading, and advisor/lender portfolio visibility.
+
+### Recommended monetization architecture
+
+Do not charge only “per client” in a way that discourages bankers from adding their full book. A better B2B pricing structure is:
+
+1. **Workspace platform fee** — monthly/annual fee per organization for the portal, portfolio CRM, document workflow, audit trail, and notifications.
+2. **Included active-client tier** — e.g. Solo includes 10 active borrower workspaces; Team includes 50; Office includes 200.
+3. **Overage per active client** — a small incremental monthly fee only above the included tier. Define “active” as a connected borrower workspace with activity or an open financing workflow, not every historical contact.
+4. **AI/usage add-on** — higher-volume copilot, document extraction, spreading assistance, and advanced anomaly detection packaged as a premium tier.
+5. **Enterprise bank pricing** — annual contract based on seats/branches/expected active files, with SSO, custom retention, security review, and implementation support.
+
+A practical initial market test:
+
+- Solo: **$79–$129/month**, 10 active clients
+- Team: **$249–$399/month**, 50 active clients
+- Office: **$799–$1,500/month**, 200 active clients
+- Enterprise: custom annual contract
+
+The important pricing principle is to charge for the high-frequency workflow and portfolio visibility, while keeping marginal client addition inexpensive enough to encourage network effects. Borrower-side template/packaging revenue can remain as validation and acquisition economics, but it should not be the core enterprise valuation story.
+
 ---
 
 ## 4. As-is audit by service

@@ -13,6 +13,7 @@ import {
 } from '@/lib/admin/client-dashboard';
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { applyRequirementOverride, mergeWorkspaceSettings } from '@/lib/partner/portfolio-os';
 
 export type CustomerDashboardService = {
   key: 'comprehensive' | 'templates' | 'packaging' | 'brokering';
@@ -126,6 +127,33 @@ export async function buildCustomerDashboardPayload(args: {
   const userId = user?.id ?? (typeof account?.user_id === 'string' ? account.user_id : null);
   const email = String(account?.email ?? user?.email ?? '').toLowerCase();
 
+  let workspaceSettings: ReturnType<typeof mergeWorkspaceSettings> | null = null;
+  if (account?.organization_id) {
+    const { data: workspaceRow } = await admin
+      .from('partner_client_workspace_settings')
+      .select('*')
+      .eq('organization_id', String(account.organization_id))
+      .eq('client_account_id', String(account.id))
+      .maybeSingle();
+    if (workspaceRow) {
+      workspaceSettings = mergeWorkspaceSettings({
+        enabledTemplateTypes: Array.isArray((workspaceRow as AnyRow).enabled_template_types) ? (workspaceRow as AnyRow).enabled_template_types as string[] : undefined,
+        cashFlowRequired: (workspaceRow as AnyRow).cash_flow_required !== false,
+        loanPackagingEnabled: (workspaceRow as AnyRow).loan_packaging_enabled !== false,
+        coverLetterEnabled: (workspaceRow as AnyRow).cover_letter_enabled !== false,
+        borrowerCanUpload: (workspaceRow as AnyRow).borrower_can_upload !== false,
+        partnerCanAssistTemplates: (workspaceRow as AnyRow).partner_can_assist_templates !== false,
+        documentRequirementOverrides:
+          (workspaceRow as AnyRow).document_requirement_overrides && typeof (workspaceRow as AnyRow).document_requirement_overrides === 'object'
+            ? (workspaceRow as AnyRow).document_requirement_overrides as never
+            : {},
+        financialPeriodConfig: (workspaceRow as AnyRow).financial_period_config as never,
+        portalMessage: typeof (workspaceRow as AnyRow).portal_message === 'string' ? (workspaceRow as AnyRow).portal_message as string : null,
+        internalNotes: typeof (workspaceRow as AnyRow).internal_notes === 'string' ? (workspaceRow as AnyRow).internal_notes as string : null,
+      });
+    }
+  }
+
   let latestLoanRequest: AnyRow | null = null;
   let latestCashFlowAnalysis: AnyRow | null = null;
   let templateRows: AnyRow[] = [];
@@ -197,6 +225,11 @@ export async function buildCustomerDashboardPayload(args: {
         String(latestLoanRequest.service_type ?? 'loan_packaging'),
         coerceString(latestLoanRequest.loan_purpose),
       );
+      if (workspaceSettings) {
+        requirementRows = requirementRows
+          .map((requirement) => applyRequirementOverride(requirement, workspaceSettings.documentRequirementOverrides))
+          .filter((requirement): requirement is AnyRow & { required: boolean } => Boolean(requirement));
+      }
     }
   }
 
@@ -213,9 +246,13 @@ export async function buildCustomerDashboardPayload(args: {
     purchaseTypes.has('templates_bundle') ||
     Boolean(account?.access_templates) ||
     ['templates', 'packaging', 'brokering'].includes(String(account?.service_level ?? ''));
-  const availableTemplateTypes = hasFullTemplateBundle
+  let availableTemplateTypes = hasFullTemplateBundle
     ? [...TEMPLATE_TYPES]
     : Array.from(new Set<TemplateType>([...purchasedTemplateTypes, ...grantedTemplateTypes]));
+  if (workspaceSettings) {
+    const partnerEnabled = new Set(workspaceSettings.enabledTemplateTypes);
+    availableTemplateTypes = availableTemplateTypes.filter((type) => partnerEnabled.has(type));
+  }
   const availableTemplateSet = new Set<TemplateType>(availableTemplateTypes);
 
   const activeTemplateRows = templateRows.filter((row) => !row.archived_at);
@@ -310,6 +347,23 @@ export async function buildCustomerDashboardPayload(args: {
     },
   ];
 
+  if (workspaceSettings) {
+    for (const service of services) {
+      if (service.key === 'packaging' || service.key === 'brokering') {
+        service.enabled = service.enabled && workspaceSettings.loanPackagingEnabled;
+        if (!workspaceSettings.loanPackagingEnabled) {
+          service.status = 'Not Assigned';
+          service.nextStep = 'Your partner has not enabled loan packaging for this workspace';
+        }
+      }
+      if (service.key === 'templates' && workspaceSettings.enabledTemplateTypes.length === 0) {
+        service.enabled = false;
+        service.status = 'Not Assigned';
+        service.nextStep = 'No templates are currently assigned';
+      }
+    }
+  }
+
   return {
     client: {
       id: userId ?? String(account?.id ?? ''),
@@ -318,7 +372,7 @@ export async function buildCustomerDashboardPayload(args: {
       fullName: String(account?.full_name ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? ''),
       businessName: String(account?.business_name ?? latestCashFlowAnalysis?.business_name ?? latestLoanRequest?.business_name ?? ''),
       email,
-      portalMessage: coerceString(account?.portal_message),
+      portalMessage: coerceString(workspaceSettings?.portalMessage) ?? coerceString(account?.portal_message),
       portalEnabled: account?.client_portal_enabled !== false,
     },
     isAdminPreview: Boolean(args.isAdminPreview),

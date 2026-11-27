@@ -7,6 +7,7 @@ import {
 } from '@/lib/partner/document-requests';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
+import { createPartnerNotification } from '@/lib/server/partner-portfolio';
 
 type AnyRow = Record<string, unknown>;
 
@@ -153,16 +154,31 @@ export async function syncPartnerDocumentRequestsForUploadedDocument(input: {
     })),
   );
 
-  await Promise.all(matching.map((request) => recordPartnerAuditEvent({
-    organizationId: request.organizationId,
-    actorUserId: input.userId,
-    actorRole: 'borrower',
-    action: 'document_request_auto_submitted',
-    entityType: 'document_request',
-    entityId: request.id,
-    clientAccountId: request.clientAccountId,
-    metadata: { evidenceDocumentId: input.evidenceDocumentId, requirementKey: input.requirementKey },
-  })));
+  await Promise.all(matching.map(async (request) => {
+    await recordPartnerAuditEvent({
+      organizationId: request.organizationId,
+      actorUserId: input.userId,
+      actorRole: 'borrower',
+      action: 'document_request_auto_submitted',
+      entityType: 'document_request',
+      entityId: request.id,
+      clientAccountId: request.clientAccountId,
+      metadata: { evidenceDocumentId: input.evidenceDocumentId, requirementKey: input.requirementKey },
+    });
+    await createPartnerNotification({
+      organizationId: request.organizationId,
+      clientAccountId: request.clientAccountId,
+      notificationType: 'document_submitted',
+      severity: 'success',
+      title: `Evidence submitted: ${request.title}`,
+      body: 'A borrower uploaded matching evidence. Review is now needed.',
+      actionUrl: `/partner/clients/${request.clientAccountId}`,
+      entityType: 'document_request',
+      entityId: request.id,
+      dedupeKey: `document-submitted:${request.id}:${input.evidenceDocumentId}`,
+      metadata: { requirementKey: input.requirementKey },
+    }).catch(() => undefined);
+  }));
 
   return ((updatedRows ?? []) as AnyRow[]).map((row) => ({ ...serializeDocumentRequest(row), events: [] }));
 }

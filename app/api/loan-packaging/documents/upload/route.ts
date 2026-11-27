@@ -152,6 +152,41 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
   }
 
+  const { data: partnerAccount } = await admin
+    .from('client_accounts')
+    .select('id,organization_id')
+    .eq('user_id', auth.user.id)
+    .not('organization_id', 'is', null)
+    .maybeSingle();
+  let workspaceSettings: AnyRow | null = null;
+  if (partnerAccount?.id && partnerAccount.organization_id) {
+    const { data } = await admin
+      .from('partner_client_workspace_settings')
+      .select('borrower_can_upload,document_requirement_overrides')
+      .eq('organization_id', String(partnerAccount.organization_id))
+      .eq('client_account_id', String(partnerAccount.id))
+      .maybeSingle();
+    workspaceSettings = (data as AnyRow | null) ?? null;
+  }
+
+  if (workspaceSettings?.borrower_can_upload === false) {
+    return NextResponse.json(
+      { error: 'Your partner has paused borrower uploads for this workspace. Contact them for assistance.' },
+      { status: 403 },
+    );
+  }
+
+  const overrides = workspaceSettings?.document_requirement_overrides;
+  const requirementOverride = overrides && typeof overrides === 'object' && !Array.isArray(overrides)
+    ? (overrides as Record<string, { hidden?: boolean }>)[requirementKey]
+    : undefined;
+  if (requirementOverride?.hidden) {
+    return NextResponse.json(
+      { error: 'This document requirement is not currently enabled for your workspace.' },
+      { status: 400 },
+    );
+  }
+
   const serviceTypes = String(loanRequest.service_type) === 'loan_brokering'
     ? ['loan_packaging', 'loan_brokering']
     : [String(loanRequest.service_type)];
