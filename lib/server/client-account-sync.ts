@@ -159,6 +159,12 @@ export async function syncClientAccountForAuthUser(
     return null;
   }
 
+  const alreadyLinkedToUser = String(matchedAccount.user_id ?? '') === user.id;
+  const isUnclaimedPartnerAccount = Boolean(matchedAccount.organization_id) && !matchedAccount.claimed_at;
+  if (!alreadyLinkedToUser && isUnclaimedPartnerAccount) {
+    return null;
+  }
+
   const accountUpdates: AnyRow = {};
   const accountName = asTrimmedString(matchedAccount.full_name);
   const userName = asTrimmedString(user.user_metadata?.full_name) ?? asTrimmedString(user.user_metadata?.name);

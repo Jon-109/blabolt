@@ -5,7 +5,7 @@ import {
   serializeDocumentRequestEvent,
   deriveDocumentRequestSummary,
 } from '@/lib/partner/document-requests';
-import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
+import { getOrganizationMembershipRole, getPartnerOrganizationEntitlement, partnerWorkspaceReadOnlyError } from '@/lib/server/partner-organization';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
@@ -114,6 +114,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Not a member of this organization' }, { status: 403 });
   }
 
+  const entitlement = await getPartnerOrganizationEntitlement(parsed.data.organizationId);
+  if (!entitlement) {
+    return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+  }
+  if (!entitlement.canWrite) {
+    return NextResponse.json(partnerWorkspaceReadOnlyError(entitlement), { status: 402 });
+  }
+
   const admin = getSupabaseAdmin();
   const { data: client } = await admin
     .from('client_accounts')
@@ -138,6 +146,19 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
     if (!loanRequest) {
       return NextResponse.json({ error: 'Loan request not found for this client' }, { status: 404 });
+    }
+  }
+
+  if (parsed.data.requirementKey) {
+    const { data: requirement } = await admin
+      .from('document_requirements')
+      .select('requirement_key')
+      .eq('requirement_key', parsed.data.requirementKey)
+      .in('service_type', ['loan_packaging', 'loan_brokering'])
+      .eq('is_active', true)
+      .maybeSingle();
+    if (!requirement) {
+      return NextResponse.json({ error: 'Requirement key does not match an active loan-package checklist item' }, { status: 400 });
     }
   }
 

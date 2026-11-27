@@ -92,6 +92,49 @@ export async function sendClientAddedEmail(input: {
   });
 }
 
+export async function sendClientInvitationEmail(input: {
+  email: string;
+  organizationName: string;
+  invitationUrl: string;
+  fullName?: string | null;
+  businessName?: string | null;
+}) {
+  const org = escapeEmailHtml(input.organizationName);
+  const business = input.businessName ? `<p><strong>Business:</strong> ${escapeEmailHtml(input.businessName)}</p>` : '';
+
+  await sendEmail({
+    to: input.email,
+    subject: `${input.organizationName} invited you to their secure financing workspace`,
+    html: emailShell(`
+      <h2 style="color:#1d4ed8">${org} invited you to collaborate securely</h2>
+      <p>They are using Business Lending Advocate to organize loan-readiness documents and financing evidence.</p>
+      ${business}
+      <p>For your security, this invitation must be explicitly accepted while signed in with this email address. The link expires in 14 days.</p>
+      ${button(input.invitationUrl, 'Accept Secure Invitation')}
+    `),
+  });
+}
+
+export async function sendClientInvitationAcceptedEmail(input: {
+  inviterEmail: string;
+  clientEmail: string;
+  clientName?: string | null;
+  organizationName: string;
+}) {
+  const org = escapeEmailHtml(input.organizationName);
+  const client = escapeEmailHtml(input.clientName || input.clientEmail);
+  await sendEmail({
+    to: input.inviterEmail,
+    subject: `${client} accepted your workspace invitation`,
+    html: emailShell(`
+      <h2 style="color:#047857">Client invitation accepted</h2>
+      <p>${client} securely connected their workspace to ${org}.</p>
+      <p>You can now create document requests, track evidence, and review submissions from the Partner Portal.</p>
+      ${button(`${getPublicSiteUrl()}/partner`, 'Open Partner Portal')}
+    `),
+  });
+}
+
 export async function sendDocumentRequestSubmittedEmail(requestId: string) {
   const context = await loadRequestNotificationContext(requestId);
   if (!context) return false;

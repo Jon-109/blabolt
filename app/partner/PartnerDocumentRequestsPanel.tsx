@@ -237,7 +237,7 @@ export function PartnerDocumentRequestsPanel({
             <label className="block text-sm font-semibold text-slate-700" htmlFor="request-client">Client *</label>
             <select id="request-client" value={clientAccountId} onChange={(event) => setClientAccountId(event.target.value)} required className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-950">
               <option value="">Select client</option>
-              {clients.map((client) => <option key={client.clientAccountId} value={client.clientAccountId}>{client.fullName || client.email}</option>)}
+              {clients.filter((client) => client.workspaceConnected).map((client) => <option key={client.clientAccountId} value={client.clientAccountId}>{client.fullName || client.email}</option>)}
             </select>
           </div>
           <div className="lg:col-span-2">

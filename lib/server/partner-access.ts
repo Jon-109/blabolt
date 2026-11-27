@@ -1,4 +1,5 @@
 import type { User } from '@supabase/supabase-js';
+import { derivePartnerWorkspaceEntitlement, type PartnerWorkspaceEntitlement } from '@/lib/stripe/partner-billing';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 
 export type OrgRole = 'owner' | 'admin' | 'member';
@@ -11,6 +12,9 @@ export type PartnerOrganization = {
   plan: string;
   status: string;
   seats: number;
+  subscriptionStatus: string | null;
+  createdAt: string | null;
+  entitlement: PartnerWorkspaceEntitlement;
   role: OrgRole;
 };
 
@@ -33,6 +37,8 @@ export type DerivePartnerAccessInput = {
       plan: string;
       status: string;
       seats: number;
+      subscription_status?: string | null;
+      created_at?: string | null;
     } | null;
   }>;
 };
@@ -52,6 +58,13 @@ export function derivePartnerAccess(input: DerivePartnerAccessInput): PartnerAcc
         plan: org.plan,
         status: org.status,
         seats: org.seats,
+        subscriptionStatus: typeof org.subscription_status === 'string' ? org.subscription_status : null,
+        createdAt: typeof org.created_at === 'string' ? org.created_at : null,
+        entitlement: derivePartnerWorkspaceEntitlement({
+          plan: org.plan,
+          subscriptionStatus: typeof org.subscription_status === 'string' ? org.subscription_status : null,
+          organizationCreatedAt: typeof org.created_at === 'string' ? org.created_at : null,
+        }),
         role: (VALID_ROLES.has(membership.role as OrgRole) ? membership.role : 'member') as OrgRole,
       };
     });
@@ -95,7 +108,7 @@ export async function resolvePartnerAccessForUser(
   const admin = getSupabaseAdmin();
   const { data } = await admin
     .from('organization_members')
-    .select('role, organization:organizations(id,name,slug,type,plan,status,seats)')
+    .select('role, organization:organizations(id,name,slug,type,plan,status,seats,subscription_status,created_at)')
     .eq('user_id', user.id)
     .limit(25);
 

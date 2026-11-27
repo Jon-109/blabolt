@@ -1,3 +1,4 @@
+import { derivePartnerWorkspaceEntitlement, type PartnerWorkspaceEntitlement } from '@/lib/stripe/partner-billing';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 
 export async function getOrganizationMembershipRole(userId: string, organizationId: string): Promise<string | null> {
@@ -25,4 +26,27 @@ export async function isOrganizationMember(userId: string, organizationId: strin
 export async function isOrganizationAdmin(userId: string, organizationId: string): Promise<boolean> {
   const role = await getOrganizationMembershipRole(userId, organizationId);
   return role === 'owner' || role === 'admin';
+}
+export async function getPartnerOrganizationEntitlement(organizationId: string): Promise<PartnerWorkspaceEntitlement | null> {
+  const admin = getSupabaseAdmin();
+  const { data } = await admin
+    .from('organizations')
+    .select('plan,subscription_status,created_at')
+    .eq('id', organizationId)
+    .maybeSingle();
+
+  if (!data) return null;
+  return derivePartnerWorkspaceEntitlement({
+    plan: typeof data.plan === 'string' ? data.plan : 'trial',
+    subscriptionStatus: typeof data.subscription_status === 'string' ? data.subscription_status : null,
+    organizationCreatedAt: typeof data.created_at === 'string' ? data.created_at : null,
+  });
+}
+
+export function partnerWorkspaceReadOnlyError(entitlement: PartnerWorkspaceEntitlement) {
+  return {
+    error: `${entitlement.reason}. Partner workspace changes are read-only until billing is updated.`,
+    code: 'partner_workspace_read_only',
+    entitlement,
+  };
 }

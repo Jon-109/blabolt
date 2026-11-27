@@ -85,12 +85,12 @@ export async function PATCH(
         loanRequestId: current.loanRequestId,
         requirementKey: current.requirementKey,
       });
-      if (!evidenceDocumentId) {
-        return NextResponse.json(
-          { error: 'Upload the matching document in your loan package before submitting this request' },
-          { status: 409 },
-        );
-      }
+    }
+    if (!evidenceDocumentId) {
+      return NextResponse.json(
+        { error: 'Upload evidence for this request before marking it submitted' },
+        { status: 409 },
+      );
     }
 
     updates = {

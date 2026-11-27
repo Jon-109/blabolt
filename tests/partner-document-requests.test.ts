@@ -10,7 +10,30 @@ import {
   serializeDocumentRequest,
   shouldAutoSubmitRequestForEvidence,
   shouldSendAutomaticDocumentRequestReminder,
+  selectAdhocSupportingDocumentRequirementKey,
 } from '@/lib/partner/document-requests';
+
+describe('ad-hoc evidence requirement allocation', () => {
+  it('uses the first available supporting-document slot', () => {
+    expect(selectAdhocSupportingDocumentRequirementKey([])).toBe('additional_supporting_documents');
+    expect(selectAdhocSupportingDocumentRequirementKey(['additional_supporting_documents'])).toBe('additional_supporting_documents_2');
+  });
+
+  it('returns null when every ad-hoc slot is used', () => {
+    expect(selectAdhocSupportingDocumentRequirementKey([
+      'additional_supporting_documents',
+      'additional_supporting_documents_2',
+      'additional_supporting_documents_3',
+      'additional_supporting_documents_4',
+      'additional_supporting_documents_5',
+      'additional_supporting_documents_6',
+      'additional_supporting_documents_7',
+      'additional_supporting_documents_8',
+      'additional_supporting_documents_9',
+      'additional_supporting_documents_10',
+    ])).toBeNull();
+  });
+});
 
 describe('partner document request derivation', () => {
   it('serializes snake_case rows and normalizes unknown values', () => {

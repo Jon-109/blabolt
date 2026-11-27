@@ -110,6 +110,90 @@ export function derivePartnerBillingState(input: {
   };
 }
 
+
+export const PARTNER_TRIAL_DAYS = 14;
+
+export type PartnerWorkspaceEntitlement = {
+  accessLevel: 'full' | 'read_only';
+  canWrite: boolean;
+  reason: string;
+  trialEndsAt: string | null;
+  trialDaysRemaining: number | null;
+};
+
+export function derivePartnerWorkspaceEntitlement(input: {
+  plan: string | null | undefined;
+  subscriptionStatus?: string | null;
+  organizationCreatedAt?: string | null;
+}, now = new Date()): PartnerWorkspaceEntitlement {
+  const plan = input.plan ?? 'trial';
+  const subscriptionStatus = input.subscriptionStatus ?? null;
+
+  if (plan === 'enterprise') {
+    return {
+      accessLevel: 'full',
+      canWrite: true,
+      reason: 'Enterprise access is managed manually',
+      trialEndsAt: null,
+      trialDaysRemaining: null,
+    };
+  }
+
+  if (isUsableSubscriptionStatus(subscriptionStatus)) {
+    return {
+      accessLevel: 'full',
+      canWrite: true,
+      reason: 'Subscription is active',
+      trialEndsAt: null,
+      trialDaysRemaining: null,
+    };
+  }
+
+  if (plan === 'trial') {
+    const createdAt = input.organizationCreatedAt ? new Date(input.organizationCreatedAt) : null;
+    const trialEndsAt = createdAt && Number.isFinite(createdAt.getTime())
+      ? new Date(createdAt.getTime() + PARTNER_TRIAL_DAYS * 24 * 60 * 60 * 1000)
+      : null;
+
+    if (trialEndsAt && trialEndsAt.getTime() > now.getTime()) {
+      const trialDaysRemaining = Math.ceil((trialEndsAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+      return {
+        accessLevel: 'full',
+        canWrite: true,
+        reason: 'Trial is active',
+        trialEndsAt: trialEndsAt.toISOString(),
+        trialDaysRemaining,
+      };
+    }
+
+    return {
+      accessLevel: 'read_only',
+      canWrite: false,
+      reason: 'Trial has expired',
+      trialEndsAt: trialEndsAt?.toISOString() ?? null,
+      trialDaysRemaining: 0,
+    };
+  }
+
+  if (subscriptionNeedsAttention(subscriptionStatus)) {
+    return {
+      accessLevel: 'read_only',
+      canWrite: false,
+      reason: 'Subscription payment needs attention',
+      trialEndsAt: null,
+      trialDaysRemaining: null,
+    };
+  }
+
+  return {
+    accessLevel: 'read_only',
+    canWrite: false,
+    reason: subscriptionStatus === 'canceled' ? 'Subscription is canceled' : 'No active subscription',
+    trialEndsAt: null,
+    trialDaysRemaining: null,
+  };
+}
+
 export function getSeatsForPartnerPlan(plan: string | null | undefined): number {
   if (isPartnerSelfServePlan(plan)) return PARTNER_BILLING_PLANS[plan].seats;
   if (plan === 'enterprise') return 100;

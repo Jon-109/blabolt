@@ -10,6 +10,8 @@ export type PartnerClientSummary = {
   businessName: string;
   serviceLevel: string;
   hasSignedUp: boolean;
+  invitationPending: boolean;
+  workspaceConnected: boolean;
   dscr: number | null;
   packageStatus: string | null;
   packageProgressPct: number | null;
@@ -91,6 +93,35 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
     }
   }
 
+  const { data: pendingInvitationRows } = await admin
+    .from('client_invitations')
+    .select('client_account_id,email,created_at,expires_at')
+    .eq('organization_id', organizationId)
+    .eq('status', 'pending')
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  const pendingInvitations = (pendingInvitationRows ?? []) as AnyRow[];
+  const existingClientIds = new Set(clients.map((row) => String(row.id ?? '')));
+  const pendingInvitationClientIds = new Set(
+    pendingInvitations.map((row) => String(row.client_account_id ?? '')).filter(Boolean),
+  );
+  const pendingClientIds = pendingInvitations
+    .map((row) => String(row.client_account_id ?? ''))
+    .filter((id) => id && !existingClientIds.has(id));
+  const pendingAccountsById = new Map<string, AnyRow>();
+  if (pendingClientIds.length > 0) {
+    const { data: pendingAccountRows } = await admin
+      .from('client_accounts')
+      .select('id,email,updated_at')
+      .in('id', pendingClientIds)
+      .limit(200);
+    for (const row of (pendingAccountRows ?? []) as AnyRow[]) {
+      pendingAccountsById.set(String(row.id ?? ''), row);
+    }
+  }
+
   const clientIds = clients.map((row) => String(row.id ?? '')).filter(Boolean);
   const requestsByClient = new Map<string, Array<{ status: PartnerDocumentRequestStatus; dueDate: string | null }>>();
   const latestRequestActivityByClient = new Map<string, string>();
@@ -119,7 +150,7 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
     }
   }
 
-  return clients.map((row) => {
+  const connectedClients = clients.map((row) => {
     const userId = row.user_id ? String(row.user_id) : null;
     const cashFlow = userId ? cashFlowByUser.get(userId) : undefined;
     const loanRequest = userId ? loanRequestByUser.get(userId) : undefined;
@@ -142,6 +173,8 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       businessName: String(row.business_name ?? ''),
       serviceLevel: String(row.service_level ?? 'none'),
       hasSignedUp: Boolean(userId),
+      invitationPending: pendingInvitationClientIds.has(clientAccountId),
+      workspaceConnected: true,
       dscr: cashFlow ? extractCurrentDscr(cashFlow.dscr) : null,
       packageStatus: loanRequest ? String(loanRequest.status ?? '') : null,
       packageProgressPct: null,
@@ -153,4 +186,33 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       nextAction: insight.nextAction,
     };
   });
+
+  const pendingClients = pendingInvitations.flatMap((invitation) => {
+    const clientAccountId = String(invitation.client_account_id ?? '');
+    if (!clientAccountId || existingClientIds.has(clientAccountId)) return [];
+    const account = pendingAccountsById.get(clientAccountId);
+    if (!account) return [];
+    return [{
+      clientAccountId,
+      userId: null,
+      email: String(account.email ?? invitation.email ?? ''),
+      fullName: '',
+      businessName: '',
+      serviceLevel: 'none',
+      hasSignedUp: false,
+      invitationPending: true,
+      workspaceConnected: false,
+      dscr: null,
+      packageStatus: null,
+      packageProgressPct: null,
+      lastActivityAt: typeof invitation.created_at === 'string' ? invitation.created_at : null,
+      waitingRequestCount: 0,
+      submittedRequestCount: 0,
+      overdueRequestCount: 0,
+      isStale: false,
+      nextAction: 'Awaiting secure invitation acceptance',
+    }];
+  });
+
+  return [...connectedClients, ...pendingClients];
 }

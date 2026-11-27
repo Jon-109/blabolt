@@ -10,7 +10,7 @@ import {
   type OrganizationMemberSummary,
 } from '@/lib/partner/invitations';
 import { createUnsubscribeToken, escapeEmailHtml, getEmailConfig, getPublicSiteUrl, getResendClient } from '@/lib/email';
-import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
+import { getOrganizationMembershipRole, getPartnerOrganizationEntitlement, partnerWorkspaceReadOnlyError } from '@/lib/server/partner-organization';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
@@ -150,6 +150,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Owner or admin access is required' }, { status: 403 });
   }
 
+  const entitlement = await getPartnerOrganizationEntitlement(parsed.data.organizationId);
+  if (!entitlement) {
+    return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+  }
+  if (!entitlement.canWrite) {
+    return NextResponse.json(partnerWorkspaceReadOnlyError(entitlement), { status: 402 });
+  }
+
   const admin = getSupabaseAdmin();
   const email = normalizeOrganizationEmail(parsed.data.email);
   const nowIso = new Date().toISOString();
@@ -255,6 +263,14 @@ export async function DELETE(req: NextRequest) {
   const actorRole = await getOrganizationMembershipRole(auth.user.id, parsed.data.organizationId);
   if (!canInviteMembers(actorRole)) {
     return NextResponse.json({ error: 'Owner or admin access is required' }, { status: 403 });
+  }
+
+  const entitlement = await getPartnerOrganizationEntitlement(parsed.data.organizationId);
+  if (!entitlement) {
+    return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+  }
+  if (!entitlement.canWrite) {
+    return NextResponse.json(partnerWorkspaceReadOnlyError(entitlement), { status: 402 });
   }
 
   const admin = getSupabaseAdmin();

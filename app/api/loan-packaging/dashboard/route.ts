@@ -35,6 +35,16 @@ export const runtime = 'nodejs';
 type AnyRow = Record<string, unknown>;
 type SlotPeriodKind = 'annual' | 'ytd' | null;
 
+const PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS = new Set([
+  'additional_supporting_documents_4',
+  'additional_supporting_documents_5',
+  'additional_supporting_documents_6',
+  'additional_supporting_documents_7',
+  'additional_supporting_documents_8',
+  'additional_supporting_documents_9',
+  'additional_supporting_documents_10',
+]);
+
 type CashFlowSummaryYear = {
   label: string;
   revenue: number | null;
@@ -511,8 +521,24 @@ async function fetchRequirements(
     }];
   });
 
+  const { data: overflowEvidenceRows } = loanRequestId
+    ? await admin
+        .from('loan_request_documents')
+        .select('requirement_key')
+        .eq('loan_request_id', loanRequestId)
+        .in('requirement_key', [...PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS])
+        .limit(20)
+    : { data: [] };
+  const usedOverflowEvidenceKeys = new Set(
+    ((overflowEvidenceRows ?? []) as AnyRow[]).map((row) => String(row.requirement_key ?? '')),
+  );
+  const visibleFilteredRequirements = filteredRequirements.filter((requirement) => {
+    const requirementKey = String((requirement as AnyRow).requirement_key ?? '');
+    return !PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS.has(requirementKey) || usedOverflowEvidenceKeys.has(requirementKey);
+  });
+
   if (!loanRequestId) {
-    return sortRequirementsByPriority(withSlotDisplay(filteredRequirements));
+    return sortRequirementsByPriority(withSlotDisplay(visibleFilteredRequirements));
   }
 
   const { data: customRequirements } = await admin
@@ -533,7 +559,7 @@ async function fetchRequirements(
     custom_requirement: true,
   }));
 
-  return sortRequirementsByPriority(withSlotDisplay([...filteredRequirements, ...customRows]));
+  return sortRequirementsByPriority(withSlotDisplay([...visibleFilteredRequirements, ...customRows]));
 }
 
 function isIncomeStatementRequirementKey(value: string): value is IncomeStatementRequirementKey {

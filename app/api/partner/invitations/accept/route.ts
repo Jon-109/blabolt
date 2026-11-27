@@ -5,6 +5,7 @@ import { hashToken } from '@/lib/email';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
+import { getPartnerOrganizationEntitlement, partnerWorkspaceReadOnlyError } from '@/lib/server/partner-organization';
 
 export const runtime = 'nodejs';
 
@@ -54,6 +55,14 @@ export async function POST(req: NextRequest) {
       { error: `Sign in with ${invitation.email} to accept this invitation` },
       { status: 403 },
     );
+  }
+
+  const entitlement = await getPartnerOrganizationEntitlement(invitation.organizationId);
+  if (!entitlement) {
+    return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+  }
+  if (!entitlement.canWrite) {
+    return NextResponse.json(partnerWorkspaceReadOnlyError(entitlement), { status: 402 });
   }
 
   const { data: existingMembership } = await admin

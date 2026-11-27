@@ -12,6 +12,25 @@ export type PartnerDocumentRequestStatus = (typeof PARTNER_DOCUMENT_REQUEST_STAT
 export const PARTNER_DOCUMENT_REQUEST_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type PartnerDocumentRequestPriority = (typeof PARTNER_DOCUMENT_REQUEST_PRIORITIES)[number];
 
+
+export const ADHOC_SUPPORTING_DOCUMENT_REQUIREMENT_KEYS = [
+  'additional_supporting_documents',
+  'additional_supporting_documents_2',
+  'additional_supporting_documents_3',
+  'additional_supporting_documents_4',
+  'additional_supporting_documents_5',
+  'additional_supporting_documents_6',
+  'additional_supporting_documents_7',
+  'additional_supporting_documents_8',
+  'additional_supporting_documents_9',
+  'additional_supporting_documents_10',
+] as const;
+
+export function selectAdhocSupportingDocumentRequirementKey(usedRequirementKeys: Iterable<string>): string | null {
+  const used = new Set(Array.from(usedRequirementKeys));
+  return ADHOC_SUPPORTING_DOCUMENT_REQUIREMENT_KEYS.find((key) => !used.has(key)) ?? null;
+}
+
 export type PartnerDocumentRequestEventType = 'created' | 'status_changed' | 'note' | 'reviewed';
 
 export type PartnerDocumentRequest = {

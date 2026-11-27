@@ -90,6 +90,21 @@ export default async function PartnerPage() {
           </div>
         </div>
 
+        {organization.entitlement.accessLevel === 'read_only' ? (
+          <div className="mt-5 rounded-3xl border border-amber-300 bg-amber-50 p-4 shadow-sm">
+            <p className="font-bold text-amber-950">Partner workspace is read-only</p>
+            <p className="mt-1 text-sm leading-6 text-amber-900">
+              {organization.entitlement.reason}. Existing clients and evidence remain visible, but new client and document-request changes are paused until billing is updated.
+            </p>
+          </div>
+        ) : organization.entitlement.trialDaysRemaining != null ? (
+          <div className="mt-5 rounded-3xl border border-blue-200 bg-blue-50 p-4 shadow-sm">
+            <p className="text-sm font-semibold text-blue-950">
+              Trial active · {organization.entitlement.trialDaysRemaining} day{organization.entitlement.trialDaysRemaining === 1 ? '' : 's'} remaining
+            </p>
+          </div>
+        ) : null}
+
         <PartnerDashboardClient
           organizationId={organization.id}
           organizationName={organization.name}

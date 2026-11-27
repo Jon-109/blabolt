@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   derivePartnerBillingState,
+  derivePartnerWorkspaceEntitlement,
   getPartnerPlanForPriceId,
   getActiveClientLimitForPartnerPlan,
   getPartnerPlanPriceId,
@@ -62,6 +63,40 @@ describe('partner billing derivation', () => {
     expect(derivePartnerBillingState({ plan: 'team', subscriptionStatus: 'active', cancelAtPeriodEnd: true }).label).toBe('Cancels at period end');
     expect(derivePartnerBillingState({ plan: 'team', subscriptionStatus: 'past_due' }).label).toBe('Payment attention needed');
     expect(derivePartnerBillingState({ plan: 'trial' }).label).toBe('Trial');
+  });
+
+  it('keeps trials writable before the 14-day trial ends', () => {
+    const entitlement = derivePartnerWorkspaceEntitlement({
+      plan: 'trial',
+      organizationCreatedAt: '2026-02-01T00:00:00Z',
+    }, new Date('2026-02-10T00:00:00Z'));
+
+    expect(entitlement.accessLevel).toBe('full');
+    expect(entitlement.canWrite).toBe(true);
+    expect(entitlement.trialDaysRemaining).toBe(5);
+  });
+
+  it('makes expired trials read-only', () => {
+    const entitlement = derivePartnerWorkspaceEntitlement({
+      plan: 'trial',
+      organizationCreatedAt: '2026-02-01T00:00:00Z',
+    }, new Date('2026-02-16T00:00:00Z'));
+
+    expect(entitlement.accessLevel).toBe('read_only');
+    expect(entitlement.canWrite).toBe(false);
+    expect(entitlement.reason).toBe('Trial has expired');
+  });
+
+  it('keeps active subscriptions and enterprise organizations writable', () => {
+    expect(derivePartnerWorkspaceEntitlement({ plan: 'team', subscriptionStatus: 'active' }).canWrite).toBe(true);
+    expect(derivePartnerWorkspaceEntitlement({ plan: 'solo', subscriptionStatus: 'trialing' }).canWrite).toBe(true);
+    expect(derivePartnerWorkspaceEntitlement({ plan: 'enterprise' }).canWrite).toBe(true);
+  });
+
+  it('makes paid plans without usable billing read-only', () => {
+    expect(derivePartnerWorkspaceEntitlement({ plan: 'team', subscriptionStatus: 'past_due' }).canWrite).toBe(false);
+    expect(derivePartnerWorkspaceEntitlement({ plan: 'team', subscriptionStatus: 'canceled' }).canWrite).toBe(false);
+    expect(derivePartnerWorkspaceEntitlement({ plan: 'team' }).canWrite).toBe(false);
   });
 
   it('allocates seats by plan', () => {

@@ -5,7 +5,7 @@ import {
   canPartnerReviewRequest,
   serializeDocumentRequest,
 } from '@/lib/partner/document-requests';
-import { getOrganizationMembershipRole } from '@/lib/server/partner-organization';
+import { getOrganizationMembershipRole, getPartnerOrganizationEntitlement, partnerWorkspaceReadOnlyError } from '@/lib/server/partner-organization';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
@@ -41,6 +41,14 @@ export async function PATCH(
   const role = await getOrganizationMembershipRole(auth.user.id, parsed.data.organizationId);
   if (!role) {
     return NextResponse.json({ error: 'Not a member of this organization' }, { status: 403 });
+  }
+
+  const entitlement = await getPartnerOrganizationEntitlement(parsed.data.organizationId);
+  if (!entitlement) {
+    return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+  }
+  if (!entitlement.canWrite) {
+    return NextResponse.json(partnerWorkspaceReadOnlyError(entitlement), { status: 402 });
   }
 
   const admin = getSupabaseAdmin();

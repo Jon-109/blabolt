@@ -87,8 +87,8 @@ export function PartnerDashboardClient({
 
       setNotice(
         json.created
-          ? `${email} added. They can sign up at any time and their workspace will be linked automatically.`
-          : `${email} linked to your organization.`,
+          ? `${email} added. A secure invitation email has been sent for them to accept.`
+          : `${email} already exists. A secure invitation has been sent or re-sent for them to connect to your organization.`,
       );
       setEmail('');
       setFullName('');
@@ -104,6 +104,8 @@ export function PartnerDashboardClient({
           businessName,
           serviceLevel: 'none',
           hasSignedUp: false,
+          invitationPending: true,
+          workspaceConnected: Boolean(json.client?.organization_id),
           dscr: null,
           packageStatus: null,
           packageProgressPct: null,
@@ -272,12 +274,16 @@ export function PartnerDashboardClient({
               clients.map((client) => (
                 <tr key={client.clientAccountId} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60">
                   <td className="px-4 py-3">
-                    <Link
-                      href={`/customer-dashboard?clientId=${encodeURIComponent(client.clientAccountId)}`}
-                      className="font-bold text-slate-950 transition hover:text-blue-700 hover:underline"
-                    >
-                      {client.fullName || client.email}
-                    </Link>
+                    {!client.workspaceConnected ? (
+                      <span className="font-bold text-slate-950">{client.fullName || client.email}</span>
+                    ) : (
+                      <Link
+                        href={`/customer-dashboard?clientId=${encodeURIComponent(client.clientAccountId)}`}
+                        className="font-bold text-slate-950 transition hover:text-blue-700 hover:underline"
+                      >
+                        {client.fullName || client.email}
+                      </Link>
+                    )}
                     <p className="text-xs text-slate-500">
                       {client.businessName ? `${client.businessName} · ` : ''}
                       {client.email}
@@ -296,7 +302,7 @@ export function PartnerDashboardClient({
                     {client.hasSignedUp ? (
                       <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">Active</span>
                     ) : (
-                      <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Invited</span>
+                      <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">{client.invitationPending ? 'Invitation Pending' : 'Invited'}</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-slate-600">{formatDate(client.lastActivityAt)}</td>
