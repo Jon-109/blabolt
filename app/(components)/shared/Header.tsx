@@ -420,6 +420,13 @@ const Header = () => {
               >
                 SBA 7(a)
               </Link>
+              <Link
+                href="/partner"
+                className="rounded-full px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                id="header-link-partner-portal"
+              >
+                Partners
+              </Link>
               {hasLoanPackagingAccess ? (
                 <Link
                   href={loanPackagingNavHref}
@@ -572,6 +579,12 @@ const Header = () => {
                       label="SBA 7(a) Loans"
                       onClick={() => setIsMobileMenuOpen(false)}
                       id="header-mobile-link-sba-loans"
+                    />
+                    <MenuItem
+                      href="/partner"
+                      label="Partner Portal"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      id="header-mobile-link-partner-portal"
                     />
                     {hasLoanPackagingAccess ? (
                       <MenuItem
