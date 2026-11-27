@@ -327,7 +327,6 @@ async function handleTemplatesPdfGeneration(req: NextRequest, body: Record<strin
     const result = await generateAndStoreTemplatePdf({
       req,
       admin: serviceSupabase,
-      accessToken: authContext.accessToken,
       userId: authContext.user.id,
       submissionId,
       templateType: templateType as TemplateType,

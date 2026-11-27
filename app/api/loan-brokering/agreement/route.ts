@@ -1,3 +1,4 @@
+import { createScopedRenderToken } from '@/lib/server/pdf-render-token';
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -277,7 +278,8 @@ export async function POST(req: NextRequest) {
   }
 
   const origin = getOrigin(req);
-  const printUrl = `${origin}/report/loan-packaging/broker-fee-agreement/${String(loanRequest.id)}?token=${encodeURIComponent(auth.accessToken)}`;
+  const renderToken = createScopedRenderToken('broker-agreement-print', String(loanRequest.id));
+  const printUrl = `${origin}/report/loan-packaging/broker-fee-agreement/${String(loanRequest.id)}?renderToken=${encodeURIComponent(renderToken)}`;
 
   let pdfBuffer: Buffer;
   try {

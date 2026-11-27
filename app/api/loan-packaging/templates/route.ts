@@ -277,7 +277,6 @@ export async function POST(req: NextRequest) {
       const generatedPdf = await generateAndStoreTemplatePdf({
         req,
         admin,
-        accessToken: auth.accessToken,
         userId: auth.user.id,
         submissionId: legacySubmissionId,
         templateType: templateKey as TemplateType,

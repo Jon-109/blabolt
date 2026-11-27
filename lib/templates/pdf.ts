@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { TemplateType } from './types';
+import { createScopedRenderToken } from '@/lib/server/pdf-render-token';
 
 const PDF_REQUEST_TIMEOUT_MS = 60_000;
 
@@ -81,7 +82,6 @@ async function generatePdfBuffer(printUrl: string): Promise<Buffer> {
 interface GenerateTemplatePdfParams {
   req: NextRequest;
   admin: SupabaseClient;
-  accessToken: string;
   userId: string;
   submissionId: string;
   templateType: TemplateType;
@@ -98,7 +98,6 @@ export interface GeneratedTemplatePdfResult {
 export async function generateAndStoreTemplatePdf({
   req,
   admin,
-  accessToken,
   userId,
   submissionId,
   templateType,
@@ -106,7 +105,8 @@ export async function generateAndStoreTemplatePdf({
   bucket = 'pdfs',
 }: GenerateTemplatePdfParams): Promise<GeneratedTemplatePdfResult> {
   const origin = getOrigin(req);
-  const printUrl = `${origin}/report/template/${submissionId}/${templateType}?token=${encodeURIComponent(accessToken)}`;
+  const renderToken = createScopedRenderToken('template-print', submissionId);
+  const printUrl = `${origin}/report/template/${submissionId}/${templateType}?renderToken=${encodeURIComponent(renderToken)}`;
   const pdfBuffer = await generatePdfBuffer(printUrl);
 
   const sanitizedPrefix = fileNamePrefix

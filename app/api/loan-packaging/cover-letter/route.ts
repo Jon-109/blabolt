@@ -1,3 +1,4 @@
+import { createScopedRenderToken } from '@/lib/server/pdf-render-token';
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
@@ -1039,7 +1040,8 @@ export async function PATCH(req: NextRequest) {
   }
 
   const origin = getOrigin(req);
-  const printUrl = `${origin}/report/loan-packaging/cover-letter/${payload.loanRequestId}?token=${encodeURIComponent(auth.accessToken)}`;
+  const renderToken = createScopedRenderToken('cover-letter-print', payload.loanRequestId);
+  const printUrl = `${origin}/report/loan-packaging/cover-letter/${payload.loanRequestId}?renderToken=${encodeURIComponent(renderToken)}`;
   const pdfBuffer = await generatePdfBuffer(printUrl);
   const pdfPath = `${auth.user.id}/loan-packaging/cover-letter/cover-letter-${payload.loanRequestId}-${randomUUID()}.pdf`;
 

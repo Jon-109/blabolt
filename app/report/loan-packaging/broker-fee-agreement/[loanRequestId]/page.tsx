@@ -1,37 +1,19 @@
-import { createClient } from '@supabase/supabase-js';
 import { notFound } from 'next/navigation';
 import { renderBrokerFeeAgreementSvg } from '@/lib/loan-packaging/broker-fee-agreement-svg';
+import { verifyScopedRenderToken } from '@/lib/server/pdf-render-token';
+import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 
 export const dynamic = 'force-dynamic';
 
-async function getAgreement(loanRequestId: string, accessToken?: string) {
-  if (!accessToken) {
+async function getAgreement(loanRequestId: string, renderToken?: string) {
+  if (!renderToken || !verifyScopedRenderToken(renderToken, 'broker-agreement-print', loanRequestId)) {
     return null;
   }
 
-  const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY } = process.env;
-  if (!NEXT_PUBLIC_SUPABASE_URL || !NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    return null;
-  }
-
-  const tokenClient = createClient(
-    NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    {
-      auth: { persistSession: false },
-      global: { headers: { Authorization: `Bearer ${accessToken}` } },
-    },
-  );
-
-  const { data: { user }, error } = await tokenClient.auth.getUser(accessToken);
-  if (error || !user) {
-    return null;
-  }
-
-  const { data } = await tokenClient
+  const admin = getSupabaseAdmin();
+  const { data } = await admin
     .from('broker_fee_agreements')
     .select('id,user_id,loan_request_id,status,business_name,signer_name,agreed_to_terms,signed_at')
-    .eq('user_id', user.id)
     .eq('loan_request_id', loanRequestId)
     .maybeSingle();
 
@@ -43,12 +25,12 @@ export default async function BrokerFeeAgreementPrintPage({
   searchParams,
 }: {
   params: Promise<{ loanRequestId: string }>;
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ renderToken?: string }>;
 }) {
   const { loanRequestId } = await params;
-  const { token } = await searchParams;
+  const { renderToken } = await searchParams;
 
-  const agreement = await getAgreement(loanRequestId, token);
+  const agreement = await getAgreement(loanRequestId, renderToken);
   if (
     !agreement ||
     typeof agreement.business_name !== 'string' ||
