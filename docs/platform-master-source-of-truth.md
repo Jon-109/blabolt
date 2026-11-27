@@ -1,8 +1,8 @@
 # Business Lending Advocate: Platform Master Source of Truth
 
 **Status:** Canonical product, business, and technical reference  
-**Last verified:** September 23, 2026  
-**Verified against repository:** `main` at `721e38f`  
+**Last verified:** April 27, 2026  
+**Verified against repository:** local working tree based on `28c27f0`  
 **Legal entity shown in current Terms:** Lending Advocate, LLC  
 **Public brand:** Business Lending Advocate (BLA)
 
@@ -16,6 +16,11 @@ When sources disagree, use this precedence order:
 2. Current customer-facing product pages
 3. This document
 4. Older PRDs and implementation notes
+
+Current implementation-audit companions:
+
+- `docs/service-implementation-audit.md` — exact as-built service behavior and engineering/security verification as of April 27, 2026
+- `docs/vc-exit-readiness-audit.md` — investor-style as-is/to-be audit, monetization recommendations, and exit-readiness roadmap
 
 The following files remain useful historical references but are not canonical:
 
@@ -275,12 +280,12 @@ Outputs include:
 - Multi-period financial interpretation
 - PDF reports for inclusion in a loan package
 
-Canonical current price: **Free with an account**
+Canonical current price: **Free**
 
 Both cash-flow tools are permanently free:
 
-- The quick calculator provides an immediate high-level DSCR estimate without documents or a credit pull.
-- The comprehensive workflow provides the deeper multi-period, debt-adjusted analysis and both lender-ready PDF reports after account creation.
+- The quick calculator provides an immediate high-level DSCR estimate without documents, an account, or a credit pull.
+- The comprehensive workflow provides the deeper multi-period, debt-adjusted analysis without requiring an account. Anonymous progress is stored in browser local storage. Signing in is optional and enables account autosave/resume across devices.
 
 The paid `cash_flow_analysis` checkout product has been retired. Legacy purchase records remain recognized for backward compatibility but are no longer required for access.
 
