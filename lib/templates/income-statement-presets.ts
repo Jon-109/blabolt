@@ -4,6 +4,7 @@ import { deriveIncomeStatementLabel, normalizeIncomeStatementType } from '@/lib/
 export const INCOME_STATEMENT_REQUIREMENT_KEYS = [
   'income_statement_annual_year_1',
   'income_statement_annual_year_2',
+  'income_statement_annual_year_3',
   'income_statement_ytd',
 ] as const;
 
@@ -50,6 +51,17 @@ export function buildIncomeStatementPresets(now = new Date()): IncomeStatementPr
       statementLabel: deriveIncomeStatementLabel({
         statementType: 'annual',
         periodEnd: toIsoDate(currentYear - 2, 12, 31),
+      }),
+    },
+    {
+      requirementKey: 'income_statement_annual_year_3',
+      templateSlot: 4,
+      statementType: 'annual',
+      periodStart: toIsoDate(currentYear - 3, 1, 1),
+      periodEnd: toIsoDate(currentYear - 3, 12, 31),
+      statementLabel: deriveIncomeStatementLabel({
+        statementType: 'annual',
+        periodEnd: toIsoDate(currentYear - 3, 12, 31),
       }),
     },
     {

@@ -4,6 +4,7 @@ import { requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
 import { getOrganizationClient, partnerApiErrorResponse, requirePartnerOrganizationWriteAccess } from '@/lib/server/partner-portfolio';
+import { getPartnerWorkspaceSettingsForClient } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
 
@@ -46,6 +47,10 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
 
     const admin = getSupabaseAdmin();
+    const workspaceSettings = await getPartnerWorkspaceSettingsForClient(admin, parsed.data.organizationId, clientId);
+    if (workspaceSettings && !workspaceSettings.partnerCanAssistTemplates) {
+      return NextResponse.json({ error: 'Partner-assisted borrower data entry is disabled for this workspace.' }, { status: 403 });
+    }
     const { data: existing } = await admin
       .from('loan_requests')
       .select('id')

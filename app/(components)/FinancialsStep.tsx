@@ -60,10 +60,18 @@ export type NumericFinancialData = {
 };
 
 // --- Refactor FinancialsPayload to avoid type conflicts and ensure type safety ---
+export type FinancialYearPayload = {
+  input: FullFinancialData;
+  summary: NumericFinancialData;
+  skip?: boolean;
+  ytdMonth?: string;
+  aiExtraction?: Record<string, unknown>;
+};
+
 export type FinancialsPayload = {
-  year2024: { input: FullFinancialData; summary: NumericFinancialData; skip?: boolean };
-  year2025: { input: FullFinancialData; summary: NumericFinancialData };
-  year2026YTD: { input: FullFinancialData; summary: NumericFinancialData; ytdMonth?: string; skip?: boolean };
+  year2024: FinancialYearPayload;
+  year2025: FinancialYearPayload;
+  year2026YTD: FinancialYearPayload;
 };
 
 interface FinancialsStepProps {
@@ -121,7 +129,7 @@ const financialFieldsInfo: Record<keyof FullFinancialData, FinancialFieldInfo> =
     whereToFind: 'Income statement or business tax return. Often listed as "Cost of Goods Sold" or similar.'
   },
   operatingExpenses: {
-    shortDescription: `All regular business expenses.\nExamples:\n• rent\n• payroll\n• marketing\n• software\n• utilities\n• insurance`,
+    shortDescription: `All regular business expenses, excluding depreciation, amortization, interest, income taxes, and one-time items.\nExamples:\n• rent\n• payroll\n• marketing\n• software\n• utilities\n• insurance`,
     whereToFind: 'Income statement below gross profit, or business tax return under expenses/deductions.'
   },
   otherIncome: {

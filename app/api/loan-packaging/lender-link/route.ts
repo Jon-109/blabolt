@@ -5,6 +5,7 @@ import { hashPassword } from '@/lib/server/password-hash';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
+import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
 
@@ -45,6 +46,10 @@ export async function GET(req: NextRequest) {
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
   }
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
+  }
 
   const loanRequestId = req.nextUrl.searchParams.get('loanRequestId');
   if (!loanRequestId) {
@@ -81,6 +86,10 @@ export async function POST(req: NextRequest) {
   }
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
+  }
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
 
   const parsed = createLinkSchema.safeParse(await req.json().catch(() => null));
@@ -141,6 +150,10 @@ export async function PATCH(req: NextRequest) {
   }
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
+  }
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
 
   const parsed = updateLinkSchema.safeParse(await req.json().catch(() => null));

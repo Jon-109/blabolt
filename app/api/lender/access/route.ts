@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isDocumentCompleted, isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { verifyPassword } from '@/lib/server/password-hash';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
 
@@ -97,6 +98,11 @@ export async function POST(req: NextRequest) {
   const loanRequest = (loanRequestResult.data as AnyRow | null) ?? null;
   if (!loanRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
+  }
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, typeof loanRequest.user_id === 'string' ? loanRequest.user_id : null);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Access link is expired or revoked' }, { status: 403 });
   }
 
   const requirements = (requirementResult.data ?? []) as AnyRow[];

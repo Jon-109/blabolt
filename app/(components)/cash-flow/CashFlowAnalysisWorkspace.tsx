@@ -58,7 +58,7 @@ const monthOptions = [
 const coreFields: Array<{ key: keyof FullFinancialData; label: string; description: string; source: string }> = [
   { key: 'revenue', label: 'Revenue', description: 'Total sales or income before expenses.', source: 'Income statement, profit and loss statement, tax return, or gross receipts.' },
   { key: 'cogs', label: 'Cost of goods sold', description: 'Direct costs required to produce your product or deliver your service.', source: 'Income statement or tax return, often labeled COGS or cost of sales.' },
-  { key: 'operatingExpenses', label: 'Operating expenses', description: 'Regular overhead such as payroll, rent, insurance, utilities, marketing, and software.', source: 'Income statement below gross profit, or tax-return deductions.' },
+  { key: 'operatingExpenses', label: 'Operating expenses', description: 'Regular overhead such as payroll, rent, insurance, utilities, marketing, and software. Do not include depreciation, amortization, interest, income taxes, or one-time items here.', source: 'Income statement below gross profit, or tax-return deductions.' },
   { key: 'otherIncome', label: 'Other recurring income', description: 'Normal, repeatable business income outside primary sales.', source: 'Income statement under other income. Do not include one-time items here.' },
   { key: 'interestIncome', label: 'Interest income', description: 'Interest earned on deposits, investments, or loans to others.', source: 'Income statement or tax return, usually labeled interest income.' },
   { key: 'depreciation', label: 'Depreciation', description: 'Non-cash expense for equipment, vehicles, buildings, and other tangible assets.', source: 'Income statement, tax return, depreciation schedule, or accountant-prepared statements.' },

@@ -8,6 +8,7 @@ import { generateAndStoreTemplatePdf } from '@/lib/templates/pdf';
 import type { TemplateType } from '@/lib/templates/types';
 import { TEMPLATE_REQUIREMENT_KEY_BY_TEMPLATE, type TemplateKey } from '@/lib/loan-packaging/constants';
 import { createPdfRenderToken } from '@/lib/server/pdf-render-token';
+import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
 const PDF_REQUEST_TIMEOUT_MS = 60000;
@@ -305,6 +306,11 @@ async function handleTemplatesPdfGeneration(req: NextRequest, body: Record<strin
 
   if (submission.template_type !== templateType) {
     return NextResponse.json({ error: 'Template type mismatch' }, { status: 400 });
+  }
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(serviceSupabase, authContext.user.id);
+  if (workspaceSettings && !workspaceSettings.enabledTemplateTypes.includes(templateType)) {
+    return NextResponse.json({ error: 'Your partner has not enabled this template for your workspace.' }, { status: 403 });
   }
 
   if (templateType === 'personal_financial_statement') {

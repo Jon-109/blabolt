@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   ADHOC_SUPPORTING_DOCUMENT_REQUIREMENT_KEYS,
@@ -13,6 +13,8 @@ import { syncPartnerDocumentRequestsForUploadedDocument } from '@/lib/server/par
 import { sendDocumentRequestSubmittedEmail } from '@/lib/server/partner-notifications';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { isFinancialExtractionFile, isFinancialExtractionRequirementKey, runPartnerFinancialExtraction } from '@/lib/server/partner-financial-extraction';
+import { getPartnerWorkspaceSettingsForClient } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
 
@@ -51,7 +53,7 @@ async function getOwnedRequest(userId: string, requestId: string) {
 
   const { data: account } = await admin
     .from('client_accounts')
-    .select('id,user_id,business_name')
+    .select('id,user_id,business_name,organization_id')
     .eq('id', String((requestRow as AnyRow).client_account_id ?? ''))
     .eq('user_id', userId)
     .maybeSingle();
@@ -135,6 +137,23 @@ async function resolveRequirementKey(input: {
   return selectAdhocSupportingDocumentRequirementKey(usedKeys);
 }
 
+function buildFinancialRequirementMetadata(requirementKey: string) {
+  const nowYear = new Date().getFullYear();
+  if (requirementKey === 'business_tax_return_year_1' || requirementKey === 'income_statement_annual_year_1') {
+    return { target_year: nowYear - 1, period_kind: 'annual' };
+  }
+  if (requirementKey === 'business_tax_return_year_2' || requirementKey === 'income_statement_annual_year_2') {
+    return { target_year: nowYear - 2, period_kind: 'annual' };
+  }
+  if (requirementKey === 'business_tax_return_year_3' || requirementKey === 'income_statement_annual_year_3') {
+    return { target_year: nowYear - 3, period_kind: 'annual' };
+  }
+  if (requirementKey === 'income_statement_ytd') {
+    return { target_year: nowYear, period_kind: 'ytd' };
+  }
+  return {};
+}
+
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ requestId: string }> },
@@ -155,6 +174,14 @@ export async function POST(
   const current = serializeDocumentRequest(owned.request);
   if (!canBorrowerSubmitRequest(current.status)) {
     return NextResponse.json({ error: 'This request cannot accept evidence in its current state' }, { status: 409 });
+  }
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForClient(getSupabaseAdmin(), current.organizationId, current.clientAccountId);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
+  }
+  if (workspaceSettings && !workspaceSettings.borrowerCanUpload) {
+    return NextResponse.json({ error: 'Your partner has paused borrower uploads for this workspace. Contact them for assistance.' }, { status: 403 });
   }
 
   const formData = await req.formData();
@@ -221,6 +248,10 @@ export async function POST(
   }
 
   const requirement = requirementRow as AnyRow;
+  const requirementOverride = workspaceSettings?.documentRequirementOverrides?.[requirementKey];
+  if (requirementOverride?.hidden) {
+    return NextResponse.json({ error: 'This document requirement is not currently enabled for your workspace.' }, { status: 400 });
+  }
   const allowedMimeTypes = Array.isArray(requirement.allowed_mime_types) ? requirement.allowed_mime_types as string[] : [];
   const effectiveMimeType = getEffectiveMimeType(file);
   if (allowedMimeTypes.length > 0 && !allowedMimeTypes.includes(effectiveMimeType)) {
@@ -273,6 +304,7 @@ export async function POST(
         bucket: 'loan-package-documents',
         original_file_name: file.name,
         partner_document_request_id: requestId,
+        ...buildFinancialRequirementMetadata(requirementKey),
       },
     }, { onConflict: 'loan_request_id,requirement_key' })
     .select('*')
@@ -379,9 +411,38 @@ export async function POST(
     console.error('[partner-evidence-upload] Failed to sync related document requests:', syncError);
   }
 
+  const canAutoExtract = Boolean(
+    evidenceDocumentId
+    && typeof owned.account.organization_id === 'string'
+    && isFinancialExtractionFile(effectiveMimeType)
+    && workspaceSettings?.aiExtractionEnabled === true
+    && isFinancialExtractionRequirementKey(requirementKey),
+  );
+  if (canAutoExtract) {
+    const organizationId = String(owned.account.organization_id);
+    after(async () => {
+      try {
+        await runPartnerFinancialExtraction({
+          organizationId,
+          clientAccountId: current.clientAccountId,
+          borrowerUserId: auth.user.id,
+          actorUserId: auth.user.id,
+          actorRole: 'borrower',
+          overwriteManual: false,
+          limit: 1,
+          documentIds: [evidenceDocumentId],
+          trigger: 'borrower_upload',
+        });
+      } catch (extractionError) {
+        console.error('[partner-evidence-upload] Automatic financial extraction failed:', extractionError);
+      }
+    });
+  }
+
   return NextResponse.json({
     request: serializeDocumentRequest(updatedRequest as AnyRow),
     document: documentRow,
     emailSent,
+    aiExtractionQueued: canAutoExtract,
   });
 }

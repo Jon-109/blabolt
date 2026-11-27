@@ -38,8 +38,10 @@ const REQUIREMENT_PRIORITY: Record<string, number> = {
   income_statement_ytd: 50,
   income_statement_annual_year_1: 51,
   income_statement_annual_year_2: 52,
+  income_statement_annual_year_3: 53,
   business_tax_return_year_1: 60,
   business_tax_return_year_2: 61,
+  business_tax_return_year_3: 62,
   cover_letter: 70,
 };
 
@@ -102,10 +104,12 @@ export function formatRequirementDisplayName(requirementKey: string, fallback?: 
 
   if (requirementKey === 'business_tax_return_year_1') return `Business Tax Return (${nowYear - 1})`;
   if (requirementKey === 'business_tax_return_year_2') return `Business Tax Return (${nowYear - 2})`;
+  if (requirementKey === 'business_tax_return_year_3') return `Business Tax Return (${nowYear - 3})`;
   if (requirementKey === 'personal_tax_return_year_1') return `Personal Tax Return (${nowYear - 1})`;
   if (requirementKey === 'personal_tax_return_year_2') return `Personal Tax Return (${nowYear - 2})`;
   if (requirementKey === 'income_statement_annual_year_1') return `Income Statement (${nowYear - 1} Annual)`;
   if (requirementKey === 'income_statement_annual_year_2') return `Income Statement (${nowYear - 2} Annual)`;
+  if (requirementKey === 'income_statement_annual_year_3') return `Income Statement (${nowYear - 3} Annual)`;
   if (requirementKey === 'income_statement_ytd') return `Income Statement (${nowYear} YTD)`;
 
   return fallback || requirementKey.replaceAll('_', ' ').replace(/\b\w/g, (char) => char.toUpperCase());

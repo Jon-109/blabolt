@@ -30,6 +30,7 @@ const patchSchema = z.object({
   coverLetterEnabled: z.boolean().optional(),
   borrowerCanUpload: z.boolean().optional(),
   partnerCanAssistTemplates: z.boolean().optional(),
+  aiExtractionEnabled: z.boolean().optional(),
   documentRequirementOverrides: overrideSchema.optional(),
   financialPeriodConfig: z.object({
     annualYears: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -75,6 +76,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     if (parsed.data.coverLetterEnabled !== undefined) update.cover_letter_enabled = parsed.data.coverLetterEnabled;
     if (parsed.data.borrowerCanUpload !== undefined) update.borrower_can_upload = parsed.data.borrowerCanUpload;
     if (parsed.data.partnerCanAssistTemplates !== undefined) update.partner_can_assist_templates = parsed.data.partnerCanAssistTemplates;
+    if (parsed.data.aiExtractionEnabled !== undefined) update.ai_extraction_enabled = parsed.data.aiExtractionEnabled;
     if (parsed.data.documentRequirementOverrides) update.document_requirement_overrides = parsed.data.documentRequirementOverrides;
     if (parsed.data.financialPeriodConfig) update.financial_period_config = parsed.data.financialPeriodConfig;
     if (parsed.data.portalMessage !== undefined) update.portal_message = parsed.data.portalMessage;

@@ -1,11 +1,13 @@
 import { randomUUID } from 'crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { documentRequirementMatchesLoanPurpose, normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { syncPartnerDocumentRequestsForUploadedDocument } from '@/lib/server/partner-document-requests';
 import { sendDocumentRequestSubmittedEmail } from '@/lib/server/partner-notifications';
+import { isFinancialExtractionFile, isFinancialExtractionRequirementKey, runPartnerFinancialExtraction } from '@/lib/server/partner-financial-extraction';
+import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
 
@@ -62,6 +64,15 @@ function buildRequirementSlotMetadata(requirementKey: string) {
     };
   }
 
+  if (requirementKey === 'business_tax_return_year_3') {
+    return {
+      slot_type: 'tax_return',
+      slot_label: `Business Tax Return (${nowYear - 3})`,
+      target_year: nowYear - 3,
+      period_kind: 'annual',
+    };
+  }
+
   if (requirementKey === 'personal_tax_return_year_1') {
     return {
       slot_type: 'tax_return',
@@ -94,6 +105,15 @@ function buildRequirementSlotMetadata(requirementKey: string) {
       slot_type: 'income_statement',
       slot_label: `Income Statement (${nowYear - 2} Annual)`,
       target_year: nowYear - 2,
+      period_kind: 'annual',
+    };
+  }
+
+  if (requirementKey === 'income_statement_annual_year_3') {
+    return {
+      slot_type: 'income_statement',
+      slot_label: `Income Statement (${nowYear - 3} Annual)`,
+      target_year: nowYear - 3,
       period_kind: 'annual',
     };
   }
@@ -157,16 +177,23 @@ export async function POST(req: NextRequest) {
     .select('id,organization_id')
     .eq('user_id', auth.user.id)
     .not('organization_id', 'is', null)
+    .order('updated_at', { ascending: false })
+    .limit(1)
     .maybeSingle();
   let workspaceSettings: AnyRow | null = null;
   if (partnerAccount?.id && partnerAccount.organization_id) {
     const { data } = await admin
       .from('partner_client_workspace_settings')
-      .select('borrower_can_upload,document_requirement_overrides')
+      .select('borrower_can_upload,document_requirement_overrides,ai_extraction_enabled,loan_packaging_enabled')
       .eq('organization_id', String(partnerAccount.organization_id))
       .eq('client_account_id', String(partnerAccount.id))
       .maybeSingle();
     workspaceSettings = (data as AnyRow | null) ?? null;
+  }
+
+  const borrowerWorkspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  if ((borrowerWorkspaceSettings && !borrowerWorkspaceSettings.loanPackagingEnabled) || workspaceSettings?.loan_packaging_enabled === false) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
 
   if (workspaceSettings?.borrower_can_upload === false) {
@@ -347,6 +374,40 @@ export async function POST(req: NextRequest) {
     console.error('[loan-document-upload] Failed to sync partner document requests:', syncError);
   }
 
+  const evidenceDocumentId = String((documentResult.data as AnyRow).id ?? '');
+  const partnerOrganizationId = typeof partnerAccount?.organization_id === 'string' ? partnerAccount.organization_id : null;
+  const partnerClientAccountId = typeof partnerAccount?.id === 'string' ? partnerAccount.id : null;
+  const canAutoExtract = Boolean(
+    evidenceDocumentId
+    && partnerOrganizationId
+    && partnerClientAccountId
+    && isFinancialExtractionFile(effectiveMimeType)
+    && workspaceSettings?.ai_extraction_enabled === true
+    && isFinancialExtractionRequirementKey(requirementKey),
+  );
+
+  if (canAutoExtract && partnerOrganizationId && partnerClientAccountId) {
+    const organizationId = partnerOrganizationId;
+    const clientAccountId = partnerClientAccountId;
+    after(async () => {
+      try {
+        await runPartnerFinancialExtraction({
+          organizationId,
+          clientAccountId,
+          borrowerUserId: auth.user.id,
+          actorUserId: auth.user.id,
+          actorRole: 'borrower',
+          overwriteManual: false,
+          limit: 1,
+          documentIds: [evidenceDocumentId],
+          trigger: 'borrower_upload',
+        });
+      } catch (extractionError) {
+        console.error('[loan-document-upload] Automatic financial extraction failed:', extractionError);
+      }
+    });
+  }
+
   const signedUrlResult = await admin.storage
     .from('loan-package-documents')
     .createSignedUrl(objectPath, 60 * 60 * 24 * 7);
@@ -354,5 +415,6 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     document: documentResult.data,
     signedUrl: signedUrlResult.data?.signedUrl ?? null,
+    aiExtractionQueued: canAutoExtract,
   });
 }

@@ -31,6 +31,11 @@ const periodSchema = z.object({
   revenue: nullableNumber,
   costOfGoodsSold: nullableNumber,
   operatingExpenses: nullableNumber,
+  otherIncome: nullableNumber,
+  interestIncome: nullableNumber,
+  nonRecurringIncome: nullableNumber,
+  nonRecurringExpenses: nullableNumber,
+  taxes: nullableNumber,
   rentExpense: nullableNumber,
   payrollExpense: nullableNumber,
   depreciation: nullableNumber,
@@ -80,17 +85,24 @@ export async function PUT(req: NextRequest, context: RouteContext) {
       const derived = calculateFinancialMetrics({
         periodKind: period.periodKind,
         periodYear: period.periodYear,
+        periodEndDate: period.periodEndDate ?? null,
         revenue: period.revenue ?? null,
         costOfGoodsSold: period.costOfGoodsSold ?? null,
         operatingExpenses: period.operatingExpenses ?? null,
+        otherIncome: period.otherIncome ?? null,
+        interestIncome: period.interestIncome ?? null,
+        nonRecurringIncome: period.nonRecurringIncome ?? null,
+        nonRecurringExpenses: period.nonRecurringExpenses ?? null,
+        taxes: period.taxes ?? null,
         depreciation: period.depreciation ?? null,
         amortization: period.amortization ?? null,
         interestExpense: period.interestExpense ?? null,
         ownerCompensation: period.ownerCompensation ?? null,
         netIncome: period.netIncome ?? null,
         annualDebtService: period.annualDebtService ?? null,
-        ebitda: period.ebitda ?? null,
-        dscr: period.dscr ?? null,
+        ebitda: null,
+        adjustedEbitda: null,
+        dscr: null,
       });
       return {
         organization_id: parsed.data.organizationId,
@@ -101,6 +113,11 @@ export async function PUT(req: NextRequest, context: RouteContext) {
         revenue: period.revenue ?? null,
         cost_of_goods_sold: period.costOfGoodsSold ?? null,
         operating_expenses: period.operatingExpenses ?? null,
+        other_income: period.otherIncome ?? null,
+        interest_income: period.interestIncome ?? null,
+        non_recurring_income: period.nonRecurringIncome ?? null,
+        non_recurring_expenses: period.nonRecurringExpenses ?? null,
+        taxes: period.taxes ?? null,
         rent_expense: period.rentExpense ?? null,
         payroll_expense: period.payrollExpense ?? null,
         depreciation: period.depreciation ?? null,
@@ -110,8 +127,12 @@ export async function PUT(req: NextRequest, context: RouteContext) {
         net_income: period.netIncome ?? null,
         annual_debt_service: period.annualDebtService ?? null,
         ebitda: derived.ebitda,
+        adjusted_ebitda: derived.adjustedEbitda,
         dscr: derived.dscr,
         source: 'manual',
+        source_document_id: null,
+        confidence: null,
+        data: {},
         updated_by: auth.user.id,
         notes: period.notes ?? null,
         updated_at: new Date().toISOString(),
@@ -123,6 +144,14 @@ export async function PUT(req: NextRequest, context: RouteContext) {
       .from('partner_client_financial_periods')
       .upsert(rows, { onConflict: 'client_account_id,period_kind,period_year' });
     if (error) return NextResponse.json({ error: 'Failed to save financial periods' }, { status: 500 });
+
+    await Promise.all(rows.map((row) => admin
+      .from('partner_ai_insights')
+      .update({ status: 'resolved', updated_at: new Date().toISOString() })
+      .eq('organization_id', parsed.data.organizationId)
+      .eq('client_account_id', clientId)
+      .eq('status', 'active')
+      .like('dedupe_key', `financial-extraction:${row.period_kind}:${row.period_year}:%`)));
 
     await recordPartnerAuditEvent({
       organizationId: parsed.data.organizationId,

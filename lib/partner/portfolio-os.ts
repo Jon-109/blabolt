@@ -52,9 +52,15 @@ export type FinancialPeriodConfig = {
 export type FinancialPeriodInput = {
   periodKind: 'annual' | 'ytd';
   periodYear: number;
+  periodEndDate?: string | null;
   revenue: number | null;
   costOfGoodsSold: number | null;
   operatingExpenses: number | null;
+  otherIncome?: number | null;
+  interestIncome?: number | null;
+  nonRecurringIncome?: number | null;
+  nonRecurringExpenses?: number | null;
+  taxes?: number | null;
   depreciation: number | null;
   amortization: number | null;
   interestExpense: number | null;
@@ -62,6 +68,7 @@ export type FinancialPeriodInput = {
   netIncome: number | null;
   annualDebtService: number | null;
   ebitda: number | null;
+  adjustedEbitda?: number | null;
   dscr: number | null;
 };
 
@@ -79,6 +86,7 @@ export type WorkspaceSettings = {
   coverLetterEnabled: boolean;
   borrowerCanUpload: boolean;
   partnerCanAssistTemplates: boolean;
+  aiExtractionEnabled: boolean;
   documentRequirementOverrides: Record<string, RequirementOverride>;
   financialPeriodConfig: FinancialPeriodConfig;
   portalMessage: string | null;
@@ -112,6 +120,7 @@ export function defaultWorkspaceSettings(): WorkspaceSettings {
     coverLetterEnabled: true,
     borrowerCanUpload: true,
     partnerCanAssistTemplates: true,
+    aiExtractionEnabled: false,
     documentRequirementOverrides: {},
     financialPeriodConfig: { annualYears: 3, includeYtd: true },
     portalMessage: null,
@@ -132,24 +141,61 @@ export function buildFinancialPeriodPlan(config: FinancialPeriodConfig, now = ne
   return periods;
 }
 
-function positiveOrZero(value: number | null): number {
+function positiveOrZero(value: number | null | undefined): number {
   return value != null && Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
-export function calculateFinancialMetrics(input: FinancialPeriodInput): Pick<FinancialPeriodInput, 'ebitda' | 'dscr'> {
+export function derivePeriodDebtService(input: Pick<FinancialPeriodInput, 'periodKind' | 'periodYear' | 'periodEndDate' | 'annualDebtService'>, now = new Date()): number | null {
+  const annualDebtService = input.annualDebtService;
+  if (annualDebtService == null || !Number.isFinite(annualDebtService)) return null;
+  if (input.periodKind !== 'ytd') return Math.round(annualDebtService * 100) / 100;
+
+  let elapsedMonths = 0;
+  if (typeof input.periodEndDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.periodEndDate)) {
+    elapsedMonths = Number(input.periodEndDate.slice(5, 7));
+  } else if (input.periodYear === now.getFullYear()) {
+    elapsedMonths = now.getMonth() + 1;
+  } else {
+    elapsedMonths = 12;
+  }
+  elapsedMonths = Math.max(1, Math.min(12, Math.trunc(elapsedMonths)));
+  return Math.round((annualDebtService * elapsedMonths / 12) * 100) / 100;
+}
+
+export function calculateFinancialMetrics(input: FinancialPeriodInput): Pick<FinancialPeriodInput, 'ebitda' | 'adjustedEbitda' | 'dscr'> {
   const netIncome = input.netIncome ?? (
     input.revenue != null || input.costOfGoodsSold != null || input.operatingExpenses != null
-      ? positiveOrZero(input.revenue) - positiveOrZero(input.costOfGoodsSold) - positiveOrZero(input.operatingExpenses)
+      ? positiveOrZero(input.revenue)
+        - positiveOrZero(input.costOfGoodsSold)
+        - positiveOrZero(input.operatingExpenses)
+        + positiveOrZero(input.otherIncome)
+        + positiveOrZero(input.interestIncome)
+        + positiveOrZero(input.nonRecurringIncome)
+        - positiveOrZero(input.nonRecurringExpenses)
+        - positiveOrZero(input.depreciation)
+        - positiveOrZero(input.amortization)
+        - positiveOrZero(input.interestExpense)
+        - positiveOrZero(input.taxes)
       : null
   );
   const ebitda = input.ebitda ?? (netIncome != null
-    ? netIncome + positiveOrZero(input.depreciation) + positiveOrZero(input.amortization) + positiveOrZero(input.interestExpense)
+    ? netIncome
+      + positiveOrZero(input.depreciation)
+      + positiveOrZero(input.amortization)
+      + positiveOrZero(input.interestExpense)
+      + positiveOrZero(input.taxes)
     : null);
-  const debtService = input.annualDebtService;
-  const dscr = input.dscr ?? (ebitda != null && debtService != null && debtService > 0 ? ebitda / debtService : null);
+  const adjustedEbitda = input.adjustedEbitda ?? (ebitda != null
+    ? ebitda
+      + positiveOrZero(input.nonRecurringExpenses)
+      - positiveOrZero(input.nonRecurringIncome)
+    : null);
+  const debtService = derivePeriodDebtService(input);
+  const dscr = input.dscr ?? (adjustedEbitda != null && debtService != null && debtService > 0 ? adjustedEbitda / debtService : null);
 
   return {
     ebitda: ebitda != null && Number.isFinite(ebitda) ? Math.round(ebitda * 100) / 100 : null,
+    adjustedEbitda: adjustedEbitda != null && Number.isFinite(adjustedEbitda) ? Math.round(adjustedEbitda * 100) / 100 : null,
     dscr: dscr != null && Number.isFinite(dscr) ? Math.round(dscr * 1000) / 1000 : null,
   };
 }
@@ -216,6 +262,134 @@ export function applyRequirementOverride<T extends { requirement_key?: unknown; 
     description: override.description?.trim() || requirement.description,
     required: override.required ?? requirement.required !== false,
   };
+}
+
+
+export type ExtractionReviewFinding = {
+  type: 'financial_analysis' | 'data_quality' | 'next_action';
+  severity: 'info' | 'positive' | 'warning' | 'urgent';
+  title: string;
+  body: string;
+  recommendation: string;
+  dedupeKey: string;
+};
+
+export function deriveAnnualizedDebtService(loans: Array<Pick<PartnerClientLoan, 'status' | 'paymentAmount' | 'paymentFrequency'>>): number | null {
+  const activeStatuses = new Set<PartnerLoanStatus>(['active', 'watch', 'renewed', 'closing', 'approved']);
+  const multipliers: Record<string, number> = {
+    weekly: 52,
+    biweekly: 26,
+    monthly: 12,
+    quarterly: 4,
+    annually: 1,
+    interest_only: 12,
+    other: 12,
+  };
+  let foundPayment = false;
+  const total = loans.reduce((sum, loan) => {
+    if (!activeStatuses.has(loan.status as PartnerLoanStatus)) return sum;
+    const payment = positiveOrZero(loan.paymentAmount);
+    if (payment <= 0) return sum;
+    foundPayment = true;
+    return sum + payment * (multipliers[loan.paymentFrequency] ?? 12);
+  }, 0);
+  return foundPayment ? Math.round(total * 100) / 100 : null;
+}
+
+export function deriveExtractionReviewFindings(period: FinancialPeriodInput, confidence: number | null, portfolioDebtService: number | null): ExtractionReviewFinding[] {
+  const findings: ExtractionReviewFinding[] = [];
+  const label = `${period.periodYear} ${period.periodKind.toUpperCase()}`;
+  const prefix = `financial-extraction:${period.periodKind}:${period.periodYear}`;
+  const missingAddbacks = [
+    period.depreciation == null ? 'depreciation' : null,
+    period.amortization == null ? 'amortization' : null,
+    period.interestExpense == null ? 'interest expense' : null,
+    period.taxes == null ? 'income taxes' : null,
+  ].filter(Boolean);
+
+  if (confidence != null && confidence < 0.75) {
+    findings.push({
+      type: 'data_quality',
+      severity: 'warning',
+      title: `Low extraction confidence for ${label}`,
+      body: `The extraction confidence for this period is ${Math.round(confidence * 100)}%, so some figures may need closer review.`,
+      recommendation: 'Open the source document and verify revenue, net income, depreciation, amortization, and interest before using the calculated EBITDA or DSCR in a lender package.',
+      dedupeKey: `${prefix}:low-confidence`,
+    });
+  }
+
+  if (missingAddbacks.length > 0) {
+    findings.push({
+      type: 'financial_analysis',
+      severity: 'info',
+      title: `Potential missing add-backs for ${label}`,
+      body: `The extracted statement did not clearly identify ${missingAddbacks.join(', ')}.`,
+      recommendation: 'Ask the borrower or accountant whether depreciation, amortization, interest, owner compensation, rent adjustments, or one-time expenses should be added back for cash-flow analysis.',
+      dedupeKey: `${prefix}:missing-addbacks`,
+    });
+  }
+
+  if (period.ownerCompensation == null) {
+    findings.push({
+      type: 'financial_analysis',
+      severity: 'info',
+      title: `Owner compensation not identified for ${label}`,
+      body: 'Owner compensation is often a material normalization or add-back item in small-business cash-flow review.',
+      recommendation: 'Ask the borrower whether owner compensation, distributions, or guaranteed payments should be separately normalized in the cash-flow analysis.',
+      dedupeKey: `${prefix}:owner-compensation`,
+    });
+  }
+
+  const computedNetIncome = period.revenue != null || period.costOfGoodsSold != null || period.operatingExpenses != null
+    ? positiveOrZero(period.revenue)
+      - positiveOrZero(period.costOfGoodsSold)
+      - positiveOrZero(period.operatingExpenses)
+      + positiveOrZero(period.otherIncome)
+      + positiveOrZero(period.interestIncome)
+      + positiveOrZero(period.nonRecurringIncome)
+      - positiveOrZero(period.nonRecurringExpenses)
+      - positiveOrZero(period.depreciation)
+      - positiveOrZero(period.amortization)
+      - positiveOrZero(period.interestExpense)
+      - positiveOrZero(period.taxes)
+    : null;
+  if (computedNetIncome != null && period.netIncome != null) {
+    const tolerance = Math.max(1000, positiveOrZero(period.revenue) * 0.01);
+    if (Math.abs(computedNetIncome - period.netIncome) > tolerance) {
+      findings.push({
+        type: 'data_quality',
+        severity: 'warning',
+        title: `Statement figures may not reconcile for ${label}`,
+        body: `Revenue less cost of goods sold and operating expenses differs materially from extracted net income.`,
+        recommendation: 'Verify whether operating expenses were extracted as total expenses or whether taxes, other income, non-recurring items, or cost categories need manual adjustment.',
+        dedupeKey: `${prefix}:reconciliation`,
+      });
+    }
+  }
+
+  if (portfolioDebtService == null || portfolioDebtService <= 0) {
+    findings.push({
+      type: 'next_action',
+      severity: 'info',
+      title: `Debt service needed for ${label} DSCR`,
+      body: 'No annualized payment amount could be derived from the client’s active facilities.',
+      recommendation: 'Add current loan payment amounts and frequencies in Loans & Facilities, or enter annual debt service manually in the fast-entry table.',
+      dedupeKey: `${prefix}:debt-service`,
+    });
+  }
+  const periodDebtService = derivePeriodDebtService({ ...period, annualDebtService: portfolioDebtService });
+  if (portfolioDebtService != null && portfolioDebtService > 0 && periodDebtService != null && periodDebtService > 0 && (period.adjustedEbitda ?? period.ebitda) != null && positiveOrZero(period.adjustedEbitda ?? period.ebitda) / periodDebtService < 1) {
+    findings.push({
+      type: 'financial_analysis',
+      severity: 'urgent',
+      title: `Extracted cash flow may not cover debt service for ${label}`,
+      body: `Using current facility payments, implied DSCR is approximately ${(positiveOrZero(period.adjustedEbitda ?? period.ebitda) / periodDebtService).toFixed(2)}x.`,
+      recommendation: 'Before treating this as a credit concern, verify statement accuracy, missing add-backs, owner compensation, one-time expenses, and whether all facility payments are correctly entered.',
+      dedupeKey: `${prefix}:coverage`,
+    });
+  }
+
+  return findings;
 }
 
 export function deriveRuleBasedInsights(args: {

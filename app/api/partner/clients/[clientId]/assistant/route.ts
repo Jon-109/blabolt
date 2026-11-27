@@ -178,7 +178,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const clientName = String(client.business_name ?? client.full_name ?? client.email ?? 'this client');
     const packageProgressPct = null;
 
-    const insights = await refreshRuleInsights({
+    const refreshedInsights = await refreshRuleInsights({
       organizationId: parsed.data.organizationId,
       clientAccountId: clientId,
       clientName,
@@ -190,6 +190,24 @@ export async function POST(req: NextRequest, context: RouteContext) {
       missingFinancialPeriods: Math.max(0, periodPlanCount - populatedPeriods),
       generatedBy: auth.user.id,
     });
+    const { data: persistedInsightRows } = await admin
+      .from('partner_ai_insights')
+      .select('*')
+      .eq('organization_id', parsed.data.organizationId)
+      .eq('client_account_id', clientId)
+      .eq('status', 'active')
+      .order('updated_at', { ascending: false })
+      .limit(25);
+    const insightsByKey = new Map<string, AnyRow>();
+    for (const row of persistedInsightRows ?? []) {
+      const record = row as AnyRow;
+      insightsByKey.set(String(record.dedupe_key ?? record.id), record);
+    }
+    for (const row of refreshedInsights) {
+      const record = row as AnyRow;
+      insightsByKey.set(String(record.dedupe_key ?? record.id), record);
+    }
+    const insights = Array.from(insightsByKey.values());
 
     const assistantContext = {
       securityBoundary: 'Curated structured data only. No raw document file contents, credentials, or unrelated client data are included.',

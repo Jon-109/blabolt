@@ -73,7 +73,7 @@ Not because it is finished—it is not—but because it already models the high-
 
 ### Partner Portfolio OS update — November 2026 implementation direction
 
-The partner portal is now being built explicitly as a **banker portfolio operating system**, not merely a borrower referral dashboard. The target product is a secure multi-client workspace where a banker can:
+The partner portal has been implemented as a **banker portfolio operating system**, not merely a borrower referral dashboard. The product is a secure multi-client workspace where a banker can:
 
 - maintain current loans, lines of credit, pipeline facilities, maturities, collateral, guarantors, and historical loan records;
 - see portfolio exposure, DSCR, evidence status, package completion, stale files, and next actions in a customizable/sortable client table;
@@ -81,7 +81,9 @@ The partner portal is now being built explicitly as a **banker portfolio operati
 - configure which templates and checklist requirements each borrower sees;
 - enter or verify financial periods using a banker-friendly prior-years-plus-YTD grid;
 - receive in-app action-center notifications for submitted evidence, maturities, overdue requests, and operational risk;
-- use a secure copilot grounded in curated workspace context rather than an unrestricted chatbot.
+- use a secure copilot grounded in curated workspace context rather than an unrestricted chatbot;
+- opt each client workspace into server-side AI extraction that scans uploaded income-statement/tax-return files, writes structured financial periods with confidence metadata, calculates EBITDA/adjusted EBITDA/DSCR, syncs available periods into the borrower cash-flow workspace, and creates reviewable add-back/reconciliation recommendations;
+- enforce borrower template access at both the application and database layers so partner controls cannot be bypassed merely by using legacy template routes.
 
 This materially strengthens the exit narrative because it shifts BLA from episodic borrower services toward recurring lender/advisor workflow infrastructure. The strongest venture-scale positioning is:
 
@@ -232,7 +234,7 @@ This is the core product. It is real and much more complete than expected. It is
 
 - It is borrower-facing and single-workspace oriented rather than partner/client-portfolio oriented.
 - Document requests are mostly static checklist items rather than collaborative workflows with comments, statuses, due dates, reminders, versioning, and reviewer notes.
-- There is no strong evidence/extraction layer: OCR, tax return parsing, statement parsing, cross-document consistency checks, or missing-evidence reasoning.
+- The first evidence/extraction layer now exists for PDF, spreadsheet, document, text, and image-based income statements or business tax returns, including confidence metadata, debt-service-aware DSCR calculation, add-back prompts, and cash-flow synchronization. It still needs production validation across real lender document variance, broader file-type support, extraction accuracy benchmarking, and deeper cross-document consistency checks.
 - There is no formal lender-fit score or route-to-market workflow.
 - Package quality depends heavily on user diligence; the system does not yet act like an underwriting analyst.
 - Entitlement and lifecycle state are technically diffuse.

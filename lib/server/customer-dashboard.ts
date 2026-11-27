@@ -143,6 +143,7 @@ export async function buildCustomerDashboardPayload(args: {
         coverLetterEnabled: (workspaceRow as AnyRow).cover_letter_enabled !== false,
         borrowerCanUpload: (workspaceRow as AnyRow).borrower_can_upload !== false,
         partnerCanAssistTemplates: (workspaceRow as AnyRow).partner_can_assist_templates !== false,
+        aiExtractionEnabled: (workspaceRow as AnyRow).ai_extraction_enabled === true,
         documentRequirementOverrides:
           (workspaceRow as AnyRow).document_requirement_overrides && typeof (workspaceRow as AnyRow).document_requirement_overrides === 'object'
             ? (workspaceRow as AnyRow).document_requirement_overrides as never
@@ -229,6 +230,9 @@ export async function buildCustomerDashboardPayload(args: {
         requirementRows = requirementRows
           .map((requirement) => applyRequirementOverride(requirement, workspaceSettings.documentRequirementOverrides))
           .filter((requirement): requirement is AnyRow & { required: boolean } => Boolean(requirement));
+        if (!workspaceSettings.coverLetterEnabled) {
+          requirementRows = requirementRows.filter((requirement) => String(requirement.requirement_key ?? '') !== 'cover_letter');
+        }
       }
     }
   }
@@ -360,6 +364,16 @@ export async function buildCustomerDashboardPayload(args: {
         service.enabled = false;
         service.status = 'Not Assigned';
         service.nextStep = 'No templates are currently assigned';
+      }
+      if (service.key === 'comprehensive') {
+        if (!workspaceSettings.cashFlowRequired) {
+          service.status = latestReportId || hasInlineCashFlowReport ? service.status : 'Optional';
+          service.nextStep = latestReportId || hasInlineCashFlowReport
+            ? service.nextStep
+            : 'Optional for this partner workspace — available if you want a free cash-flow analysis';
+        } else if (!latestReportId && !hasInlineCashFlowReport) {
+          service.nextStep = 'Required by your partner — complete your cash-flow analysis';
+        }
       }
     }
   }

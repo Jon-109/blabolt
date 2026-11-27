@@ -186,10 +186,22 @@ export function calculateNetIncome(
   const operatingIncome = calculateOperatingIncome(raw);
   const otherIncome = parseCurrencyLike(raw?.otherIncome);
   const interestIncome = parseCurrencyLike(raw?.interestIncome);
+  const nonRecurringIncome = parseCurrencyLike(raw?.nonRecurringIncome);
+  const nonRecurringExpenses = parseCurrencyLike(raw?.nonRecurringExpenses);
+  const depreciation = parseCurrencyLike(raw?.depreciation);
+  const amortization = parseCurrencyLike(raw?.amortization);
   const interestExpense = parseCurrencyLike(raw?.interest);
   const taxes = parseCurrencyLike(raw?.taxes);
-  
-  return operatingIncome + otherIncome + interestIncome - interestExpense - taxes;
+
+  return operatingIncome
+    + otherIncome
+    + interestIncome
+    + nonRecurringIncome
+    - nonRecurringExpenses
+    - depreciation
+    - amortization
+    - interestExpense
+    - taxes;
 }
 
 // Stage 2: Calculate EBITDA from Net Income
@@ -263,41 +275,50 @@ function hasAnyFinancialInput(input: FullFinancialData): boolean {
   return FINANCIAL_FIELDS.some((field) => input[field].trim() !== '');
 }
 
+type StoredFinancialYear = Record<string, unknown>;
+
 export function normalizeFinancialsPayload(rawFinancials: unknown): FinancialsPayload {
-  let source: Record<string, any> = {};
+  let source: Record<string, unknown> = {};
   if (typeof rawFinancials === 'string') {
     try {
-      source = JSON.parse(rawFinancials) as Record<string, any>;
+      source = JSON.parse(rawFinancials) as Record<string, unknown>;
     } catch {
       source = {};
     }
   } else if (rawFinancials && typeof rawFinancials === 'object') {
-    source = rawFinancials as Record<string, any>;
+    source = rawFinancials as Record<string, unknown>;
   }
 
   const normalizeYear = (
-    rawYear: Record<string, any> | undefined,
-    fallbackYear: Record<string, any> | undefined,
+    rawYear: StoredFinancialYear | undefined,
+    fallbackYear: StoredFinancialYear | undefined,
   ) => {
     const candidate = rawYear ?? fallbackYear ?? {};
-    const input = normalizeFullFinancialInput(candidate.input ?? candidate);
+    const input = normalizeFullFinancialInput((candidate.input ?? candidate) as Partial<FullFinancialData>);
     const summarySource =
       hasAnyFinancialInput(input)
         ? input
-        : candidate.summary ?? {};
+        : (candidate.summary ?? {}) as Partial<NumericFinancialData>;
 
     return {
       input,
       summary: calculateFinancialSummary(summarySource),
       ...(candidate.skip != null ? { skip: Boolean(candidate.skip) } : {}),
       ...(candidate.ytdMonth != null ? { ytdMonth: toStringValue(candidate.ytdMonth) } : {}),
+      ...(candidate.aiExtraction && typeof candidate.aiExtraction === 'object' && !Array.isArray(candidate.aiExtraction)
+        ? { aiExtraction: candidate.aiExtraction as Record<string, unknown> }
+        : {}),
     };
   };
 
+  const asStoredYear = (value: unknown): StoredFinancialYear | undefined => (
+    value && typeof value === 'object' && !Array.isArray(value) ? value as StoredFinancialYear : undefined
+  );
+
   return {
-    year2024: normalizeYear(source.year2024, source.year2023),
-    year2025: normalizeYear(source.year2025, source.year2024),
-    year2026YTD: normalizeYear(source.year2026YTD, source.year2025YTD),
+    year2024: normalizeYear(asStoredYear(source.year2024), asStoredYear(source.year2023)),
+    year2025: normalizeYear(asStoredYear(source.year2025), asStoredYear(source.year2024)),
+    year2026YTD: normalizeYear(asStoredYear(source.year2026YTD), asStoredYear(source.year2025YTD)),
   };
 }
 

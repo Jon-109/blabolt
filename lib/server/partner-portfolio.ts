@@ -63,6 +63,7 @@ export function mapWorkspaceSettings(row: AnyRow | null | undefined): WorkspaceS
     coverLetterEnabled: row?.cover_letter_enabled !== false,
     borrowerCanUpload: row?.borrower_can_upload !== false,
     partnerCanAssistTemplates: row?.partner_can_assist_templates !== false,
+    aiExtractionEnabled: row?.ai_extraction_enabled === true,
     documentRequirementOverrides:
       row?.document_requirement_overrides && typeof row.document_requirement_overrides === 'object' && !Array.isArray(row.document_requirement_overrides)
         ? row.document_requirement_overrides as WorkspaceSettings['documentRequirementOverrides']
@@ -165,6 +166,11 @@ export function mapFinancialPeriodRow(row: AnyRow) {
     revenue: numberOrNull(row.revenue),
     costOfGoodsSold: numberOrNull(row.cost_of_goods_sold),
     operatingExpenses: numberOrNull(row.operating_expenses),
+    otherIncome: numberOrNull(row.other_income),
+    interestIncome: numberOrNull(row.interest_income),
+    nonRecurringIncome: numberOrNull(row.non_recurring_income),
+    nonRecurringExpenses: numberOrNull(row.non_recurring_expenses),
+    taxes: numberOrNull(row.taxes),
     rentExpense: numberOrNull(row.rent_expense),
     payrollExpense: numberOrNull(row.payroll_expense),
     depreciation: numberOrNull(row.depreciation),
@@ -174,8 +180,10 @@ export function mapFinancialPeriodRow(row: AnyRow) {
     netIncome: numberOrNull(row.net_income),
     annualDebtService: numberOrNull(row.annual_debt_service),
     ebitda: numberOrNull(row.ebitda),
+    adjustedEbitda: numberOrNull(row.adjusted_ebitda),
     dscr: numberOrNull(row.dscr),
     source: String(row.source ?? 'manual'),
+    sourceDocumentId: typeof row.source_document_id === 'string' ? row.source_document_id : null,
     confidence: numberOrNull(row.confidence),
     notes: typeof row.notes === 'string' ? row.notes : null,
     data: row.data && typeof row.data === 'object' ? row.data : {},

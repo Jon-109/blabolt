@@ -28,13 +28,19 @@ import {
 } from '@/lib/server/shared-profile';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
-import { applyRequirementOverride, mergeWorkspaceSettings, type WorkspaceSettings } from '@/lib/partner/portfolio-os';
+import { applyRequirementOverride } from '@/lib/partner/portfolio-os';
+import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 
 export const runtime = 'nodejs';
 
 type AnyRow = Record<string, unknown>;
 type SlotPeriodKind = 'annual' | 'ytd' | null;
+
+const OPTIONAL_THIRD_YEAR_REQUIREMENT_KEYS = new Set([
+  'income_statement_annual_year_3',
+  'business_tax_return_year_3',
+]);
 
 const PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS = new Set([
   'additional_supporting_documents_4',
@@ -97,8 +103,10 @@ const REQUIREMENT_PRIORITY: Record<string, number> = {
   income_statement_ytd: 50,
   income_statement_annual_year_1: 51,
   income_statement_annual_year_2: 52,
+  income_statement_annual_year_3: 53,
   business_tax_return_year_1: 60,
   business_tax_return_year_2: 61,
+  business_tax_return_year_3: 62,
   cover_letter: 70,
 };
 
@@ -200,6 +208,15 @@ function buildSlotContext(requirementKey: string): SlotContext {
     };
   }
 
+  if (requirementKey === 'business_tax_return_year_3') {
+    return {
+      slot_type: 'tax_return',
+      slot_label: `Business Tax Return (${nowYear - 3})`,
+      target_year: nowYear - 3,
+      period_kind: 'annual',
+    };
+  }
+
   if (requirementKey === 'personal_tax_return_year_1') {
     return {
       slot_type: 'tax_return',
@@ -232,6 +249,15 @@ function buildSlotContext(requirementKey: string): SlotContext {
       slot_type: 'income_statement',
       slot_label: `Income Statement (${nowYear - 2} Annual)`,
       target_year: nowYear - 2,
+      period_kind: 'annual',
+    };
+  }
+
+  if (requirementKey === 'income_statement_annual_year_3') {
+    return {
+      slot_type: 'income_statement',
+      slot_label: `Income Statement (${nowYear - 3} Annual)`,
+      target_year: nowYear - 3,
       period_kind: 'annual',
     };
   }
@@ -460,43 +486,6 @@ function inferSecondaryLoanPurposesFromUseOfFunds(
   }).map((trigger) => ({ loanPurpose: trigger.loanPurpose, reason: trigger.reason }));
 }
 
-async function getPartnerWorkspaceSettingsForBorrower(
-  admin: ReturnType<typeof getSupabaseAdmin>,
-  borrowerUserId: string | null | undefined,
-): Promise<WorkspaceSettings | null> {
-  if (!borrowerUserId) return null;
-  const { data: account } = await admin
-    .from('client_accounts')
-    .select('id,organization_id')
-    .eq('user_id', borrowerUserId)
-    .not('organization_id', 'is', null)
-    .maybeSingle();
-  if (!account?.id || !account.organization_id) return null;
-  const { data: row } = await admin
-    .from('partner_client_workspace_settings')
-    .select('*')
-    .eq('organization_id', String(account.organization_id))
-    .eq('client_account_id', String(account.id))
-    .maybeSingle();
-  if (!row) return null;
-  const record = row as AnyRow;
-  return mergeWorkspaceSettings({
-    enabledTemplateTypes: Array.isArray(record.enabled_template_types) ? record.enabled_template_types as string[] : undefined,
-    cashFlowRequired: record.cash_flow_required !== false,
-    loanPackagingEnabled: record.loan_packaging_enabled !== false,
-    coverLetterEnabled: record.cover_letter_enabled !== false,
-    borrowerCanUpload: record.borrower_can_upload !== false,
-    partnerCanAssistTemplates: record.partner_can_assist_templates !== false,
-    documentRequirementOverrides:
-      record.document_requirement_overrides && typeof record.document_requirement_overrides === 'object'
-        ? record.document_requirement_overrides as WorkspaceSettings['documentRequirementOverrides']
-        : {},
-    financialPeriodConfig: record.financial_period_config as never,
-    portalMessage: typeof record.portal_message === 'string' ? record.portal_message : null,
-    internalNotes: typeof record.internal_notes === 'string' ? record.internal_notes : null,
-  });
-}
-
 async function fetchRequirements(
   admin: ReturnType<typeof getSupabaseAdmin>,
   serviceType: ServiceType,
@@ -565,15 +554,15 @@ async function fetchRequirements(
         .from('loan_request_documents')
         .select('requirement_key')
         .eq('loan_request_id', loanRequestId)
-        .in('requirement_key', [...PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS])
+        .in('requirement_key', [...PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS, ...OPTIONAL_THIRD_YEAR_REQUIREMENT_KEYS])
         .limit(20)
     : { data: [] };
-  const usedOverflowEvidenceKeys = new Set(
+  const usedOnDemandEvidenceKeys = new Set(
     ((overflowEvidenceRows ?? []) as AnyRow[]).map((row) => String(row.requirement_key ?? '')),
   );
   let visibleFilteredRequirements = filteredRequirements.filter((requirement) => {
     const requirementKey = String((requirement as AnyRow).requirement_key ?? '');
-    return !PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS.has(requirementKey) || usedOverflowEvidenceKeys.has(requirementKey);
+    return !PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS.has(requirementKey) || usedOnDemandEvidenceKeys.has(requirementKey);
   });
 
   const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, borrowerUserId);
@@ -581,7 +570,18 @@ async function fetchRequirements(
     visibleFilteredRequirements = ((visibleFilteredRequirements as AnyRow[])
       .map((requirement) => applyRequirementOverride(requirement, workspaceSettings.documentRequirementOverrides))
       .filter(Boolean)) as unknown as typeof visibleFilteredRequirements;
+    if (!workspaceSettings.coverLetterEnabled) {
+      visibleFilteredRequirements = visibleFilteredRequirements.filter((requirement) => String((requirement as AnyRow).requirement_key ?? '') !== 'cover_letter');
+    }
   }
+
+  visibleFilteredRequirements = visibleFilteredRequirements.filter((requirement) => {
+    const row = requirement as AnyRow;
+    const requirementKey = String(row.requirement_key ?? '');
+    return !OPTIONAL_THIRD_YEAR_REQUIREMENT_KEYS.has(requirementKey)
+      || row.required === true
+      || usedOnDemandEvidenceKeys.has(requirementKey);
+  });
 
   if (!loanRequestId) {
     return sortRequirementsByPriority(withSlotDisplay(visibleFilteredRequirements));
@@ -626,8 +626,13 @@ async function ensureIncomeStatementTemplateBindings(
     return [] as LegacyTemplateSubmissionRow[];
   }
 
+  const requiredRequirementKeys = new Set(
+    requirements
+      .filter((requirement) => requirement.required !== false)
+      .map((requirement) => String(requirement.requirement_key ?? '')),
+  );
   const presets = buildIncomeStatementPresets()
-    .filter((preset) => requirementKeys.includes(preset.requirementKey));
+    .filter((preset) => requirementKeys.includes(preset.requirementKey) && requiredRequirementKeys.has(preset.requirementKey));
 
   const [existingSubmissionResult, existingDocumentsResult] = await Promise.all([
     admin
@@ -994,6 +999,10 @@ export async function GET(req: NextRequest) {
   }
 
   const admin = getSupabaseAdmin();
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
+  }
   const requestedLoanRequestId = req.nextUrl.searchParams.get('loanRequestId');
 
   let loanRequest: AnyRow | null = null;
@@ -1031,6 +1040,11 @@ export async function POST(req: NextRequest) {
   }
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
+  }
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
 
   const parsed = upsertLoanRequestSchema.safeParse(await req.json().catch(() => null));
@@ -1199,6 +1213,11 @@ export async function PATCH(req: NextRequest) {
   }
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
+  }
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
 
   const parsed = patchLoanRequestSchema.safeParse(await req.json().catch(() => null));

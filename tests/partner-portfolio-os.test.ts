@@ -64,7 +64,68 @@ describe('partner portfolio operating system derivations', () => {
       annualDebtService: 120000,
       ebitda: null,
       dscr: null,
-    })).toEqual({ ebitda: 190000, dscr: 1.583 });
+    })).toEqual({ ebitda: 150000, adjustedEbitda: 150000, dscr: 1.25 });
+  });
+
+  it('includes taxes and non-recurring normalization in lender EBITDA', () => {
+    expect(calculateFinancialMetrics({
+      periodKind: 'annual',
+      periodYear: 2025,
+      revenue: 1000000,
+      costOfGoodsSold: 400000,
+      operatingExpenses: 450000,
+      taxes: 30000,
+      nonRecurringExpenses: 10000,
+      nonRecurringIncome: 5000,
+      depreciation: 20000,
+      amortization: 5000,
+      interestExpense: 15000,
+      ownerCompensation: null,
+      netIncome: null,
+      annualDebtService: null,
+      ebitda: null,
+      dscr: null,
+    }).adjustedEbitda).toBe(150000);
+  });
+
+  it('prorates annual debt service when calculating DSCR for a YTD period', () => {
+    expect(calculateFinancialMetrics({
+      periodKind: 'ytd',
+      periodYear: 2026,
+      periodEndDate: '2026-06-30',
+      revenue: null,
+      costOfGoodsSold: null,
+      operatingExpenses: null,
+      depreciation: null,
+      amortization: null,
+      interestExpense: null,
+      ownerCompensation: null,
+      netIncome: 60000,
+      annualDebtService: 120000,
+      ebitda: null,
+      dscr: null,
+    }).dscr).toBe(1);
+  });
+
+  it('separates reported EBITDA from lender adjusted EBITDA and uses adjusted EBITDA for DSCR', () => {
+    expect(calculateFinancialMetrics({
+      periodKind: 'annual',
+      periodYear: 2025,
+      revenue: null,
+      costOfGoodsSold: null,
+      operatingExpenses: null,
+      nonRecurringExpenses: 40000,
+      nonRecurringIncome: 10000,
+      depreciation: 5000,
+      amortization: 2000,
+      interestExpense: 3000,
+      taxes: 4000,
+      ownerCompensation: null,
+      netIncome: 100000,
+      annualDebtService: 100000,
+      ebitda: null,
+      dscr: null,
+    })).toEqual({ ebitda: 114000, adjustedEbitda: 144000, dscr: 1.44 });
   });
 
   it('summarizes active exposure, pipeline, watch items, and upcoming maturities', () => {
@@ -115,5 +176,105 @@ describe('partner portfolio operating system derivations', () => {
     });
     expect(settings.enabledTemplateTypes).toEqual(['income_statement']);
     expect(settings.financialPeriodConfig).toEqual({ annualYears: 3, includeYtd: false });
+  });
+});
+
+describe('AI extraction review derivations', () => {
+  it('annualizes active facility payments and ignores historical facilities', async () => {
+    const { deriveAnnualizedDebtService } = await import('@/lib/partner/portfolio-os');
+    expect(deriveAnnualizedDebtService([
+      loan({ status: 'active', paymentAmount: 2500, paymentFrequency: 'monthly' }),
+      loan({ status: 'watch', paymentAmount: 1000, paymentFrequency: 'quarterly' }),
+      loan({ status: 'paid_off', paymentAmount: 5000, paymentFrequency: 'monthly' }),
+    ])).toBe(34000);
+    expect(deriveAnnualizedDebtService([loan({ status: 'active', paymentAmount: null })])).toBeNull();
+  });
+
+  it('flags low confidence, missing add-backs, reconciliation, and coverage risk conservatively', async () => {
+    const { deriveExtractionReviewFindings } = await import('@/lib/partner/portfolio-os');
+    const findings = deriveExtractionReviewFindings({
+      periodKind: 'annual',
+      periodYear: 2025,
+      revenue: 1000000,
+      costOfGoodsSold: 500000,
+      operatingExpenses: 300000,
+      depreciation: null,
+      amortization: null,
+      interestExpense: null,
+      ownerCompensation: null,
+      netIncome: 10000,
+      annualDebtService: 120000,
+      ebitda: 10000,
+      dscr: 0.083,
+    }, 0.62, 120000);
+    expect(findings.map((finding) => finding.dedupeKey)).toEqual(expect.arrayContaining([
+      'financial-extraction:annual:2025:low-confidence',
+      'financial-extraction:annual:2025:missing-addbacks',
+      'financial-extraction:annual:2025:owner-compensation',
+      'financial-extraction:annual:2025:reconciliation',
+      'financial-extraction:annual:2025:coverage',
+    ]));
+    expect(findings.every((finding) => finding.recommendation.length > 40)).toBe(true);
+  });
+});
+
+
+describe('cash-flow extraction merge safety', () => {
+  it('preserves borrower/manual edits while allowing unchanged AI values to refresh', async () => {
+    const { mergeExtractedCashFlowInput } = await import('@/lib/partner/extraction-merge');
+    const input = {
+      periodKind: 'annual' as const,
+      periodYear: 2025,
+      revenue: 120000,
+      costOfGoodsSold: 50000,
+      operatingExpenses: 40000,
+      depreciation: 5000,
+      amortization: null,
+      interestExpense: 3000,
+      ownerCompensation: null,
+      netIncome: 30000,
+      annualDebtService: null,
+      ebitda: null,
+      dscr: null,
+    };
+    const first = mergeExtractedCashFlowInput({}, input, {});
+    expect(first.merged.revenue).toBe('120000');
+    expect(first.aiValues.revenue).toBe('120000');
+
+    const manuallyEdited = { ...first.merged, revenue: '125000' };
+    const second = mergeExtractedCashFlowInput(manuallyEdited, { ...input, revenue: 130000 }, first.aiValues);
+    expect(second.merged.revenue).toBe('125000');
+    expect(second.aiValues.revenue).toBeUndefined();
+    expect(second.merged.cogs).toBe('50000');
+
+    const untouched = mergeExtractedCashFlowInput(first.merged, { ...input, revenue: 130000 }, first.aiValues);
+    expect(untouched.merged.revenue).toBe('130000');
+    expect(untouched.aiValues.revenue).toBe('130000');
+
+    const intentionallyCleared = { ...first.merged, revenue: '' };
+    const cleared = mergeExtractedCashFlowInput(intentionallyCleared, { ...input, revenue: 130000 }, first.aiValues);
+    expect(cleared.merged.revenue).toBe('');
+    expect(cleared.aiValues.revenue).toBeUndefined();
+
+    const clearedByNewExtraction = mergeExtractedCashFlowInput(first.merged, { ...input, revenue: null }, first.aiValues);
+    expect(clearedByNewExtraction.merged.revenue).toBe('');
+    expect(clearedByNewExtraction.aiValues.revenue).toBeNull();
+  });
+});
+
+
+describe('cash-flow extraction metadata persistence', () => {
+  it('preserves AI extraction ownership metadata through financial payload normalization', async () => {
+    const { normalizeFinancialsPayload } = await import('@/lib/financial/calculations');
+    const normalized = normalizeFinancialsPayload({
+      year2025: {
+        input: { revenue: '120000' },
+        aiExtraction: {
+          values: { revenue: '120000' },
+          syncedAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    });
+    expect((normalized.year2025 as { aiExtraction?: { values?: Record<string, string> } }).aiExtraction?.values?.revenue).toBe('120000');
   });
 });

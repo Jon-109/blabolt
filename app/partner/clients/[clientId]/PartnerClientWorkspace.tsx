@@ -94,7 +94,12 @@ function blankLoanForm() {
 const financialRows = [
   ['revenue', 'Revenue'],
   ['costOfGoodsSold', 'Cost of goods sold'],
-  ['operatingExpenses', 'Operating expenses'],
+  ['operatingExpenses', 'Operating expenses (excl. D&A, interest, taxes, one-time)'],
+  ['otherIncome', 'Other income'],
+  ['interestIncome', 'Interest income'],
+  ['nonRecurringIncome', 'Non-recurring income'],
+  ['nonRecurringExpenses', 'Non-recurring expenses'],
+  ['taxes', 'Income taxes'],
   ['rentExpense', 'Rent expense'],
   ['payrollExpense', 'Payroll expense'],
   ['depreciation', 'Depreciation'],
@@ -154,6 +159,7 @@ export function PartnerClientWorkspace({
   const [loanForm, setLoanForm] = useState(blankLoanForm());
   const [showLoanForm, setShowLoanForm] = useState(false);
   const [showFinancialModal, setShowFinancialModal] = useState(false);
+  const [overwriteManualPeriods, setOverwriteManualPeriods] = useState(false);
   const [financialDraft, setFinancialDraft] = useState<FinancialDraft>({});
   const [copilotQuestion, setCopilotQuestion] = useState('What should I focus on for this client this week?');
   const [copilotAnswer, setCopilotAnswer] = useState('');
@@ -295,6 +301,41 @@ export function PartnerClientWorkspace({
     setShowFinancialModal(true);
   };
 
+  const openSourceDocument = async (documentId: string) => {
+    setBusy(`source-${documentId}`);
+    setError(null);
+    try {
+      const json = await api(`/api/partner/clients/${client.id}/documents/${documentId}?organizationId=${organizationId}`);
+      if (json.signedUrl) window.open(String(json.signedUrl), '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open source document');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runAiExtraction = async () => {
+    setBusy('extract');
+    setError(null);
+    setNotice(null);
+    try {
+      const json = await api(`/api/partner/clients/${client.id}/financials/extract`, {
+        method: 'POST',
+        body: JSON.stringify({ organizationId, limit: 4, overwriteManual: overwriteManualPeriods }),
+      });
+      const extractedCount = Array.isArray(json.extracted) ? json.extracted.length : 0;
+      const extractionErrors = Array.isArray(json.errors) ? json.errors.filter(Boolean) : [];
+      const refreshed = await api(`/api/partner/clients/${client.id}/financials?organizationId=${organizationId}`);
+      setFinancialPeriods((refreshed.periods ?? []) as AnyRow[]);
+      setNotice(extractedCount > 0 ? `AI extraction completed for ${extractedCount} document${extractedCount === 1 ? '' : 's'}. Review values before relying on them.` : 'AI extraction finished, but no periods were saved.');
+      if (extractionErrors.length) setError(extractionErrors.join(' '));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI extraction failed');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const saveFinancials = async () => {
     setBusy('financials');
     setError(null);
@@ -308,6 +349,11 @@ export function PartnerClientWorkspace({
           revenue: numberValue('revenue'),
           costOfGoodsSold: numberValue('costOfGoodsSold'),
           operatingExpenses: numberValue('operatingExpenses'),
+          otherIncome: numberValue('otherIncome'),
+          interestIncome: numberValue('interestIncome'),
+          nonRecurringIncome: numberValue('nonRecurringIncome'),
+          nonRecurringExpenses: numberValue('nonRecurringExpenses'),
+          taxes: numberValue('taxes'),
           rentExpense: numberValue('rentExpense'),
           payrollExpense: numberValue('payrollExpense'),
           depreciation: numberValue('depreciation'),
@@ -454,9 +500,10 @@ export function PartnerClientWorkspace({
                 <div className="mt-6 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div><h3 className="font-black">Partner-assisted loan request</h3><p className="mt-1 text-xs text-slate-600">Prefill the borrower’s packaging and cover-letter source data without making them start from a blank form.</p></div>
-                    <button type="button" disabled={organizationReadOnly || busy === 'assisted-loan'} onClick={() => void saveAssistedLoanRequest()} className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === 'assisted-loan' ? 'Saving…' : 'Save assisted inputs'}</button>
+                    <button type="button" disabled={organizationReadOnly || !settings.partnerCanAssistTemplates || busy === 'assisted-loan'} onClick={() => void saveAssistedLoanRequest()} className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === 'assisted-loan' ? 'Saving…' : 'Save assisted inputs'}</button>
                   </div>
-                  <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {!settings.partnerCanAssistTemplates ? <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Partner-assisted borrower data entry is disabled in Templates &amp; Access for this workspace.</p> : null}
+                  <fieldset disabled={organizationReadOnly || !settings.partnerCanAssistTemplates} className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     <label><span className={labelClass}>Business name</span><input className={inputClass} value={assistedLoanForm.businessName} onChange={(e) => setAssistedLoanForm({ ...assistedLoanForm, businessName: e.target.value })} /></label>
                     <label><span className={labelClass}>Loan purpose</span><input className={inputClass} value={assistedLoanForm.loanPurpose} onChange={(e) => setAssistedLoanForm({ ...assistedLoanForm, loanPurpose: e.target.value })} placeholder="Working capital, acquisition, refinance…" /></label>
                     <label><span className={labelClass}>Requested amount</span><input className={inputClass} inputMode="decimal" value={assistedLoanForm.loanAmount} onChange={(e) => setAssistedLoanForm({ ...assistedLoanForm, loanAmount: e.target.value })} /></label>
@@ -464,7 +511,7 @@ export function PartnerClientWorkspace({
                     <label><span className={labelClass}>Years in business</span><input className={inputClass} inputMode="decimal" value={assistedLoanForm.yearsInBusiness} onChange={(e) => setAssistedLoanForm({ ...assistedLoanForm, yearsInBusiness: e.target.value })} /></label>
                     <label><span className={labelClass}>Key strengths</span><input className={inputClass} value={assistedLoanForm.strengths} onChange={(e) => setAssistedLoanForm({ ...assistedLoanForm, strengths: e.target.value })} /></label>
                     <label className="md:col-span-2 xl:col-span-3"><span className={labelClass}>Business description</span><textarea rows={3} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" value={assistedLoanForm.businessDescription} onChange={(e) => setAssistedLoanForm({ ...assistedLoanForm, businessDescription: e.target.value })} /></label>
-                  </div>
+                  </fieldset>
                 </div>
                 <h3 className="mt-6 font-black">Open document workflow</h3>
                 <div className="mt-3 space-y-2">
@@ -547,21 +594,24 @@ export function PartnerClientWorkspace({
           {activeTab === 'financials' ? (
             <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><h2 className="text-xl font-black">Assisted financials</h2><p className="mt-1 text-sm text-slate-600">Enter or verify the financial periods needed for cash-flow analysis. EBITDA and DSCR are derived automatically.</p></div>
-                <button type="button" disabled={organizationReadOnly} onClick={openFinancialModal} className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Open fast entry table</button>
+                <div><h2 className="text-xl font-black">Assisted financials</h2><p className="mt-1 text-sm text-slate-600">Enter or verify the financial periods needed for cash-flow analysis. EBITDA, adjusted EBITDA, and DSCR are derived automatically; YTD DSCR uses prorated debt service.</p></div>
+                <div className="flex gap-2"><button type="button" disabled={organizationReadOnly || busy === 'extract'} onClick={() => void runAiExtraction()} className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === 'extract' ? 'Extracting…' : 'Run AI extraction'}</button><button type="button" disabled={organizationReadOnly} onClick={openFinancialModal} className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Open fast entry table</button></div>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-4 text-sm">
                 <span className="font-bold">Period configuration:</span>
                 <select value={settings.financialPeriodConfig.annualYears} disabled={organizationReadOnly} onChange={(e) => void saveSettings({ financialPeriodConfig: { ...settings.financialPeriodConfig, annualYears: Number(e.target.value) as FinancialPeriodConfig['annualYears'] } })} className="rounded-lg border border-slate-300 px-2 py-1 font-semibold"><option value={1}>1 year</option><option value={2}>2 years</option><option value={3}>3 years</option></select>
                 <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={settings.financialPeriodConfig.includeYtd} disabled={organizationReadOnly} onChange={(e) => void saveSettings({ financialPeriodConfig: { ...settings.financialPeriodConfig, includeYtd: e.target.checked } })} /> Include YTD</label>
+                <label className="flex items-center gap-2 font-semibold" title="Automatic borrower-upload extraction never overwrites manual periods; this only applies when you intentionally run extraction here."><input type="checkbox" checked={overwriteManualPeriods} disabled={organizationReadOnly} onChange={(e) => setOverwriteManualPeriods(e.target.checked)} /> Allow manual extraction run to replace manual periods</label>
               </div>
+              {!settings.aiExtractionEnabled ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold leading-5 text-slate-700"><span>AI extraction is opt-in for this client. Enable it before uploaded financial documents are scanned.</span><button type="button" disabled={organizationReadOnly || busy === 'settings'} onClick={() => void saveSettings({ aiExtractionEnabled: true })} className="rounded-lg bg-slate-950 px-3 py-1.5 font-black text-white disabled:opacity-50">Enable AI extraction</button></div> : null}
+              <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">AI-extracted figures are lender-review aids, not verified accounting data. Always compare them to the source tax return or statement before relying on EBITDA or DSCR.</p>
               <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
-                <table className="w-full min-w-[780px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Period</th><th className="px-3 py-2">Revenue</th><th className="px-3 py-2">Net income</th><th className="px-3 py-2">EBITDA</th><th className="px-3 py-2">Debt service</th><th className="px-3 py-2">DSCR</th><th className="px-3 py-2">Source</th></tr></thead>
+                <table className="w-full min-w-[920px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Period</th><th className="px-3 py-2">Revenue</th><th className="px-3 py-2">Net income</th><th className="px-3 py-2">EBITDA</th><th className="px-3 py-2">Adjusted EBITDA</th><th className="px-3 py-2">Debt service</th><th className="px-3 py-2">DSCR</th><th className="px-3 py-2">Source / confidence</th></tr></thead>
                   <tbody>
                     {periodPlan.map((period) => {
                       const row = financialPeriods.find((candidate) => String(candidate.periodKind) === period.periodKind && Number(candidate.periodYear) === period.periodYear);
-                      return <tr key={period.label} className="border-t border-slate-100"><td className="px-3 py-3 font-bold">{period.label}</td><td className="px-3 py-3">{money(numericValue(row?.revenue))}</td><td className="px-3 py-3">{money(numericValue(row?.netIncome))}</td><td className="px-3 py-3 font-bold">{money(numericValue(row?.ebitda))}</td><td className="px-3 py-3">{money(numericValue(row?.annualDebtService))}</td><td className="px-3 py-3 font-black">{dscr(numericValue(row?.dscr))}</td><td className="px-3 py-3 text-xs text-slate-500">{text(row?.source, 'missing')}</td></tr>;
+                      return <tr key={period.label} className="border-t border-slate-100"><td className="px-3 py-3 font-bold">{period.label}</td><td className="px-3 py-3">{money(numericValue(row?.revenue))}</td><td className="px-3 py-3">{money(numericValue(row?.netIncome))}</td><td className="px-3 py-3">{money(numericValue(row?.ebitda))}</td><td className="px-3 py-3 font-bold">{money(numericValue(row?.adjustedEbitda ?? row?.adjusted_ebitda ?? row?.ebitda))}</td><td className="px-3 py-3">{money(numericValue(row?.annualDebtService))}</td><td className="px-3 py-3 font-black">{dscr(numericValue(row?.dscr))}</td><td className="px-3 py-3 text-xs text-slate-500"><div>{text(row?.source, 'missing')}</div>{row?.source === 'ai_extraction' && numericValue(row.confidence) != null ? <div className={`mt-1 inline-flex rounded-full px-2 py-0.5 font-black ${Number(row.confidence) < 0.75 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{Math.round(Number(row.confidence) * 100)}% confidence</div> : null}{row?.sourceDocumentId ? <button type="button" onClick={() => void openSourceDocument(String(row.sourceDocumentId))} className="mt-1 block font-black text-blue-700 underline decoration-blue-300 underline-offset-2">Review source document</button> : null}</td></tr>;
                     })}
                   </tbody>
                 </table>
@@ -608,6 +658,7 @@ export function PartnerClientWorkspace({
                   ['coverLetterEnabled', 'Cover letter generator', 'Allow the lender narrative/cover letter workflow.'],
                   ['borrowerCanUpload', 'Borrower can upload evidence', 'Turn off only when your team is collecting evidence outside the portal.'],
                   ['partnerCanAssistTemplates', 'Banker-assisted template entry', 'Allow your team to pre-fill template/financial data for the borrower.'],
+                  ['aiExtractionEnabled', 'AI document extraction', 'Opt in to secure server-side extraction. Uploaded PDF, DOCX, XLSX, CSV, TXT, PNG, or JPEG contents are sent to the configured AI provider with storage disabled, then converted into structured financial periods.'],
                 ] as const).map(([key, label, description]) => (
                   <label key={key} className="flex items-start gap-3 rounded-2xl border border-slate-200 p-4">
                     <input type="checkbox" className="mt-1" checked={Boolean(settings[key as keyof WorkspaceSettings])} disabled={organizationReadOnly} onChange={(e) => setSettings((current) => ({ ...current, [key]: e.target.checked }))} />

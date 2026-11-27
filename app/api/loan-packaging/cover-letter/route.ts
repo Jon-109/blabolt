@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
+import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
 
@@ -869,6 +870,14 @@ export async function POST(req: NextRequest) {
   const loanRequest = await ensureLoanRequestAccess(admin, payload.loanRequestId, auth.user.id);
   if (!loanRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
+  }
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
+  }
+  if (workspaceSettings && !workspaceSettings.coverLetterEnabled) {
+    return NextResponse.json({ error: 'Cover letter generation is not currently enabled for this workspace.' }, { status: 403 });
   }
 
   const existingInputs = asRecord(loanRequest.cover_letter_inputs);

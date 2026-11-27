@@ -22,6 +22,7 @@ import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { generateAndStoreTemplatePdf } from '@/lib/templates/pdf';
 import type { TemplateType } from '@/lib/templates/types';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 
 export const runtime = 'nodejs';
@@ -110,6 +111,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
   }
 
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
+  }
+
   const { data: submissions, error } = await admin
     .from('guided_template_submissions')
     .select('*')
@@ -121,9 +127,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const definitions = workspaceSettings
+    ? getTemplateDefinitions().filter((definition) => workspaceSettings.enabledTemplateTypes.includes(definition.key))
+    : getTemplateDefinitions();
+
   return NextResponse.json({
-    definitions: getTemplateDefinitions(),
+    definitions,
     submissions: submissions ?? [],
+    workspaceTemplateAccess: workspaceSettings ? workspaceSettings.enabledTemplateTypes : null,
   });
 }
 
@@ -151,6 +162,14 @@ export async function POST(req: NextRequest) {
   const loanRequest = await ensureLoanRequestAccess(admin, loanRequestId, auth.user.id);
   if (!loanRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
+  }
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
+  }
+  if (workspaceSettings && !workspaceSettings.enabledTemplateTypes.includes(templateKey)) {
+    return NextResponse.json({ error: 'Your partner has not enabled this template for your workspace.' }, { status: 403 });
   }
 
   const completionPct = getTemplateCompletionPercentage(templateKey, templateValues);

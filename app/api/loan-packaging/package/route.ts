@@ -13,6 +13,7 @@ import { createZipArchive } from '@/lib/loan-packaging/zip';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
+import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
 
@@ -130,6 +131,10 @@ export async function POST(req: NextRequest) {
 
   const { loanRequestId } = parsed.data;
   const admin = getSupabaseAdmin();
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
+  }
 
   const loanRequestResult = await admin
     .from('loan_requests')
