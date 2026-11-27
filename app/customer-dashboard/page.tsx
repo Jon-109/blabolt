@@ -5,6 +5,7 @@ import { ArrowRight, CheckCircle2, ClipboardList, FileText, MessageSquareText, S
 import { createClient } from '@/supabase/helpers/server';
 import { getAdminIdentityOrNull } from '@/lib/server/admin-access';
 import { buildCustomerDashboardPayload, type CustomerDashboardPayload, type CustomerDashboardService } from '@/lib/server/customer-dashboard';
+import { canPartnerPreviewClient } from '@/lib/server/partner-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -131,14 +132,17 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
   }
 
   const adminIdentity = await getAdminIdentityOrNull();
-  if (previewClientId && !adminIdentity) {
+  const isPartnerPreview = Boolean(
+    previewClientId && !adminIdentity && (await canPartnerPreviewClient(user, previewClientId)),
+  );
+  if (previewClientId && !adminIdentity && !isPartnerPreview) {
     redirect('/customer-dashboard');
   }
 
   const payload = await buildCustomerDashboardPayload({
     user,
     clientId: previewClientId,
-    isAdminPreview: Boolean(previewClientId && adminIdentity),
+    isAdminPreview: Boolean(previewClientId && (adminIdentity || isPartnerPreview)),
   });
 
   if (!payload) {
@@ -158,7 +162,7 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
       <div className="mx-auto max-w-7xl">
         {payload.isAdminPreview ? (
           <div className="mb-4 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-900">
-            Admin preview mode: you are viewing exactly what this client dashboard will show based on current access settings.
+            Preview mode: you are viewing exactly what this client dashboard shows based on current access settings.
           </div>
         ) : null}
 

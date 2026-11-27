@@ -110,3 +110,33 @@ export async function resolvePartnerAccessForUser(
 
   return derivePartnerAccess({ memberships });
 }
+
+export async function canPartnerPreviewClient(
+  user: Pick<User, 'id' | 'email'> | null,
+  clientAccountId: string,
+): Promise<boolean> {
+  if (!user?.id || !clientAccountId) {
+    return false;
+  }
+
+  const admin = getSupabaseAdmin();
+  const { data: clientRow } = await admin
+    .from('client_accounts')
+    .select('organization_id')
+    .or(`id.eq.${clientAccountId},user_id.eq.${clientAccountId}`)
+    .maybeSingle();
+
+  const organizationId = (clientRow as { organization_id?: unknown } | null)?.organization_id;
+  if (!organizationId || typeof organizationId !== 'string') {
+    return false;
+  }
+
+  const { data: membership } = await admin
+    .from('organization_members')
+    .select('role')
+    .eq('organization_id', organizationId)
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  return Boolean(membership);
+}
