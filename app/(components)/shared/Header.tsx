@@ -454,6 +454,13 @@ const Header = () => {
             <div className="ml-2 h-10 w-28 animate-pulse rounded-full bg-slate-100" />
           ) : isLoggedIn ? (
             <div className="ml-2 flex items-center gap-2 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-sm">
+              <Link
+                href="/customer-dashboard"
+                className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800 transition hover:bg-blue-100"
+                id="header-link-customer-dashboard"
+              >
+                Dashboard
+              </Link>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">{greeting}</span>
               <button
                 onClick={handleSignOut}
@@ -582,6 +589,14 @@ const Header = () => {
                 {isLoggedIn ? (
                   <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <p className="text-sm font-semibold text-slate-700">{greeting}</p>
+                    <Link
+                      href="/customer-dashboard"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-800"
+                      id="header-mobile-link-customer-dashboard"
+                    >
+                      My Dashboard
+                    </Link>
                     <button
                       onClick={handleSignOut}
                       className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"

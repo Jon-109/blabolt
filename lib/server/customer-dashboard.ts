@@ -24,6 +24,8 @@ export type CustomerDashboardService = {
   nextStep: string;
   enabled: boolean;
   accent: 'blue' | 'emerald' | 'amber' | 'purple';
+  upgradeHref: string | null;
+  upgradeLabel: string | null;
 };
 
 export type CustomerDashboardPayload = {
@@ -264,39 +266,47 @@ export async function buildCustomerDashboardPayload(args: {
       nextStep: latestReportId || hasInlineCashFlowReport ? 'View or download your completed report' : 'Complete your free cash flow analysis',
       enabled: true,
       accent: 'blue',
+      upgradeHref: null,
+      upgradeLabel: null,
     },
     {
       key: 'templates',
       title: 'Lender-Ready Templates',
-      description: 'Fill out the templates your broker/admin assigned to your account.',
+      description: 'Fill out lender-ready financial templates with guided inputs, validation, and PDF export.',
       href: '/templates',
       status: access.hasTemplateAccess ? `${templateSummary.progressPct}% Complete` : 'Not Available',
       progressPct: access.hasTemplateAccess ? templateSummary.progressPct : 0,
-      nextStep: access.hasTemplateAccess ? templateSummary.nextStep : 'Ask your admin for template access',
+      nextStep: access.hasTemplateAccess ? templateSummary.nextStep : 'Unlock the template library to start',
       enabled: access.hasTemplateAccess,
       accent: 'emerald',
+      upgradeHref: '/services/templates-bundle',
+      upgradeLabel: 'Unlock All Templates',
     },
     {
       key: 'packaging',
       title: 'Loan Packaging Workspace',
-      description: 'Build a complete lender package with documents, templates, and loan details.',
+      description: 'Build a complete lender-ready package: documents, templates, cover letter, and secure lender sharing.',
       href: '/loan-packaging',
       status: access.hasLoanPackaging ? `${packagingProgress?.percentage ?? 0}% Complete` : 'Not Available',
       progressPct: access.hasLoanPackaging ? packagingProgress?.percentage ?? 0 : 0,
       nextStep: packagingProgress?.nextRequirement?.displayName ?? 'Start your loan package',
       enabled: access.hasLoanPackaging,
       accent: 'amber',
+      upgradeHref: '/loan-services',
+      upgradeLabel: 'Explore Loan Packaging',
     },
     {
       key: 'brokering',
       title: 'Loan Brokering',
-      description: 'Let Business Lending Advocate help match your lender-ready package with lender interest.',
+      description: 'Have Business Lending Advocate match your lender-ready package with lender interest — success-fee based.',
       href: signedBrokerAgreement ? '/loan-packaging' : '/loan-brokering/agreement',
       status: access.hasLoanBrokering ? signedBrokerAgreement ? 'Agreement Signed' : 'Agreement Needed' : 'Not Available',
       progressPct: access.hasLoanBrokering ? signedBrokerAgreement ? 40 : 10 : 0,
       nextStep: signedBrokerAgreement ? 'Continue packaging for lender outreach' : 'Review and sign broker agreement',
       enabled: access.hasLoanBrokering,
       accent: 'purple',
+      upgradeHref: '/loan-services',
+      upgradeLabel: 'Explore Loan Brokering',
     },
   ];
 

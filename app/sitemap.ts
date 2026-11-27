@@ -14,7 +14,6 @@ const routes: Array<{
   { path: '/loan-services', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/loan-packaging', changeFrequency: 'weekly', priority: 0.85 },
   { path: '/loan-payment-calculator', changeFrequency: 'monthly', priority: 0.8 },
-  { path: '/get-funded', changeFrequency: 'weekly', priority: 0.8 },
   { path: '/sba-7a-loans', changeFrequency: 'monthly', priority: 0.75 },
   { path: '/templates', changeFrequency: 'monthly', priority: 0.7 },
   { path: '/sba-413', changeFrequency: 'monthly', priority: 0.7 },

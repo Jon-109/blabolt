@@ -42,6 +42,11 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        source: '/get-funded',
+        destination: '/cash-flow-analysis',
+        permanent: true,
+      },
+      {
         source: '/sba-413',
         destination: '/templates/personal_financial_statement?source=sba-413',
         permanent: false,

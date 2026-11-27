@@ -68,6 +68,10 @@ function ServiceCard({ service }: { service: CustomerDashboardService }) {
         <Link href={service.href} className={`mt-5 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${classes.button}`}>
           Open Service <ArrowRight className="h-4 w-4" />
         </Link>
+      ) : service.upgradeHref ? (
+        <Link href={service.upgradeHref} className="mt-5 inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-blue-300 hover:text-blue-800">
+          {service.upgradeLabel ?? 'Learn More'} <ArrowRight className="h-4 w-4" />
+        </Link>
       ) : (
         <div className="mt-5 inline-flex rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-bold text-slate-400">Not assigned yet</div>
       )}
@@ -210,7 +214,7 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
         ) : null}
 
         <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {enabledServices.map((service) => <ServiceCard key={service.key} service={service} />)}
+          {payload.services.map((service) => <ServiceCard key={service.key} service={service} />)}
         </section>
 
         {templatesEnabled || packagingEnabled ? (
