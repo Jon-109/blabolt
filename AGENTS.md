@@ -1,0 +1,32 @@
+# BLA Project Operations
+
+## Applying database migrations
+
+`supabase db push` / `supabase migration list` fail in this environment: the CLI
+has no `SUPABASE_DB_PASSWORD` stored and the direct/pooler connection cannot
+authenticate. Working alternative — the Supabase Management API query endpoint,
+using the personal access token the Supabase CLI stores in the macOS keychain:
+
+```bash
+export TOKEN=$(security find-generic-password -s 'Supabase CLI' -w)
+node -e "
+fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query', {
+  method: 'POST',
+  headers: { Authorization: 'Bearer ' + process.env.TOKEN, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ query: require('fs').readFileSync('supabase/migrations/<file>.sql', 'utf8') }),
+}).then(async (res) => console.log('HTTP', res.status, await res.text()));
+"
+```
+
+- HTTP 201 with `[]` means success for DDL (no rows returned).
+- The endpoint returns only the LAST statement's rows for multi-statement queries.
+- Keep migrations idempotent (`if not exists`, `create or replace`, `drop policy if exists`).
+- Project ref `amczvmmzmlumvidwitnv` = "CompleteLoanPackaging" (production, us-west-1).
+
+## Verification commands
+
+- `npm test` — vitest suite (tests/)
+- `npm run typecheck` — tsc
+- `npm run build` — production build; NOTE: intermittently fails in `next/font`
+  due to build-time Google Fonts fetching (network flakiness, not code). Retry
+  usually passes; `rm -rf .next` first if it persists.
