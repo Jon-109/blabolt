@@ -31,7 +31,7 @@ type AnyRow = Record<string, unknown>;
 const templateUpsertSchema = z.object({
   loanRequestId: z.string().uuid(),
   templateKey: z.enum(TEMPLATE_KEYS),
-  formData: z.record(z.unknown()).default({}),
+  formData: z.record(z.string(), z.unknown()).default({}),
   markCompleted: z.boolean().default(false),
 });
 

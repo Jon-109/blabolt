@@ -586,7 +586,7 @@ export default function BalanceSheetFormPage() {
     } catch (error: unknown) {
       const newErrors: Record<string, string> = {};
       if (error instanceof ZodError) {
-        error.errors.forEach((err) => {
+        error.issues.forEach((err: { path: (string | number | symbol)[]; message: string }) => {
           const path = err.path.join('.');
           newErrors[path] = err.message;
         });

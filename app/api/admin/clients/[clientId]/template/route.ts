@@ -61,7 +61,7 @@ export async function GET(
 
 const updateSchema = z.object({
   submissionId: z.string().uuid(),
-  formData: z.record(z.unknown()),
+  formData: z.record(z.string(), z.unknown()),
 });
 
 export async function PATCH(
