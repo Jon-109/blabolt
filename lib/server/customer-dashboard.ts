@@ -39,6 +39,7 @@ export type CustomerDashboardPayload = {
     email: string;
     portalMessage: string | null;
     portalEnabled: boolean;
+    aiExtractionEnabled: boolean;
   };
   isAdminPreview: boolean;
   services: CustomerDashboardService[];
@@ -388,6 +389,7 @@ export async function buildCustomerDashboardPayload(args: {
       email,
       portalMessage: coerceString(workspaceSettings?.portalMessage) ?? coerceString(account?.portal_message),
       portalEnabled: account?.client_portal_enabled !== false,
+      aiExtractionEnabled: workspaceSettings?.aiExtractionEnabled === true,
     },
     isAdminPreview: Boolean(args.isAdminPreview),
     services,

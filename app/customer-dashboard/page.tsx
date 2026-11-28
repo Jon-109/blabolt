@@ -218,6 +218,20 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
           </div>
         </section>
 
+        {payload.client.aiExtractionEnabled ? (
+          <section className="mt-5 rounded-3xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
+            <div className="flex gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-700 text-white">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="font-black text-blue-950">AI-assisted document processing is enabled</h2>
+                <p className="mt-2 text-sm leading-6 text-blue-900">Your partner has enabled secure AI extraction for financial documents. If you upload income statements or business tax returns, BLA may process those files with its AI provider to extract figures for review. Uploaded evidence is not used to train BLA models, response storage is disabled where supported, and extracted figures must be reviewed before being relied on. Contact your partner if you have questions or want this disabled.</p>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         {payload.client.portalMessage ? (
           <section className="mt-5 rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
             <div className="flex gap-3">

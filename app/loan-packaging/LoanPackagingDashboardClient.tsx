@@ -163,6 +163,10 @@ interface DashboardPayload {
   cashFlowTemplatePrefill: Record<string, unknown>;
   latestCashFlowAnalysisId: string | null;
   cashFlowSummary: CashFlowSummary | null;
+  privacy?: {
+    partnerManaged: boolean;
+    aiExtractionEnabled: boolean;
+  };
   progress: {
     totalRequired: number;
     completedRequired: number;
@@ -3276,6 +3280,18 @@ export default function LoanPackagingDashboardClient({
             {errorMessage}
           </div>
         )}
+
+        {dashboard?.privacy?.aiExtractionEnabled ? (
+          <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
+              <div>
+                <p className="font-black">AI-assisted financial document processing is enabled</p>
+                <p className="mt-1 leading-6">When you upload income statements or business tax returns, BLA may securely process those files with its AI provider to extract financial figures for review. Uploaded evidence is not used to train BLA models, response storage is disabled where supported, and extracted values should always be reviewed against the source document. Contact your partner if you have questions or want this disabled.</p>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <div className="grid gap-6 xl:grid-cols-[224px,minmax(0,1fr)]">
           <aside className="space-y-4 lg:sticky lg:top-24 self-start">

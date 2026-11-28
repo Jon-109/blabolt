@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyRequirementOverride,
+  buildCrossDocumentConsistencyFinding,
   buildFinancialPeriodPlan,
   calculateFinancialMetrics,
+  compareExtractedFinancialValues,
+  deriveCrossPeriodAnalysisFindings,
   deriveLoanPortfolioMetrics,
   deriveRuleBasedInsights,
   mergeWorkspaceSettings,
@@ -262,6 +265,58 @@ describe('cash-flow extraction merge safety', () => {
   });
 });
 
+
+
+describe('cross-document extraction consistency', () => {
+  const incoming = {
+    periodKind: 'annual' as const,
+    periodYear: 2025,
+    revenue: 1000000,
+    costOfGoodsSold: 400000,
+    operatingExpenses: 450000,
+    depreciation: 20000,
+    amortization: 5000,
+    interestExpense: 15000,
+    ownerCompensation: null,
+    netIncome: 100000,
+    annualDebtService: null,
+    ebitda: null,
+    dscr: null,
+  };
+
+  it('flags materially different values for the same financial period', () => {
+    const conflicts = compareExtractedFinancialValues({
+      revenue: 940000,
+      cost_of_goods_sold: 395000,
+      operating_expenses: 455000,
+      depreciation: 20000,
+      amortization: 5000,
+      interest_expense: 15000,
+      net_income: 70000,
+    }, incoming);
+    expect(conflicts.map((conflict) => conflict.field)).toEqual(['revenue', 'netIncome']);
+  });
+
+  it('ignores immaterial rounding differences and missing values', () => {
+    expect(compareExtractedFinancialValues({
+      revenue: 1005000,
+      net_income: null,
+    }, incoming)).toEqual([]);
+  });
+
+  it('builds a review finding with a stable dedupe key', () => {
+    const conflicts = compareExtractedFinancialValues({ revenue: 900000 }, incoming);
+    const finding = buildCrossDocumentConsistencyFinding({ periodKind: 'annual', periodYear: 2025 }, conflicts);
+    expect(finding?.dedupeKey).toBe('financial-extraction:annual:2025:cross-document-conflict');
+    expect(finding?.severity).toBe('warning');
+    expect(finding?.body).toContain('revenue');
+  });
+
+  it('flags material cross-period revenue changes for banker verification', () => {
+    const findings = deriveCrossPeriodAnalysisFindings(incoming, [{ ...incoming, periodYear: 2024, revenue: 500000 }]);
+    expect(findings.some((finding) => finding.dedupeKey.endsWith(':revenue-change'))).toBe(true);
+  });
+});
 
 describe('cash-flow extraction metadata persistence', () => {
   it('preserves AI extraction ownership metadata through financial payload normalization', async () => {

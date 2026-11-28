@@ -83,6 +83,7 @@ The partner portal has been implemented as a **banker portfolio operating system
 - receive in-app action-center notifications for submitted evidence, maturities, overdue requests, and operational risk;
 - use a secure copilot grounded in curated workspace context rather than an unrestricted chatbot;
 - opt each client workspace into server-side AI extraction that scans uploaded income-statement/tax-return files, writes structured financial periods with confidence metadata, calculates EBITDA/adjusted EBITDA/DSCR, syncs available periods into the borrower cash-flow workspace, and creates reviewable add-back/reconciliation recommendations;
+- govern AI extraction through borrower-visible disclosures, partner enablement confirmation, pending/approved/flagged review states, source-document audit access, cross-document conflict detection, and cross-period consistency warnings;
 - enforce borrower template access at both the application and database layers so partner controls cannot be bypassed merely by using legacy template routes.
 
 This materially strengthens the exit narrative because it shifts BLA from episodic borrower services toward recurring lender/advisor workflow infrastructure. The strongest venture-scale positioning is:
@@ -234,7 +235,7 @@ This is the core product. It is real and much more complete than expected. It is
 
 - It is borrower-facing and single-workspace oriented rather than partner/client-portfolio oriented.
 - Document requests are mostly static checklist items rather than collaborative workflows with comments, statuses, due dates, reminders, versioning, and reviewer notes.
-- The first evidence/extraction layer now exists for PDF, spreadsheet, document, text, and image-based income statements or business tax returns, including confidence metadata, debt-service-aware DSCR calculation, add-back prompts, and cash-flow synchronization. It still needs production validation across real lender document variance, broader file-type support, extraction accuracy benchmarking, and deeper cross-document consistency checks.
+- The first evidence/extraction layer now exists for PDF, spreadsheet, document, text, and image-based income statements or business tax returns, including confidence metadata, debt-service-aware DSCR calculation, add-back prompts, cash-flow synchronization, human review states, cross-document conflict detection, and cross-period consistency warnings. It still needs production validation across real lender document variance, extraction accuracy benchmarking, richer side-by-side review, and deeper multi-document reasoning.
 - There is no formal lender-fit score or route-to-market workflow.
 - Package quality depends heavily on user diligence; the system does not yet act like an underwriting analyst.
 - Entitlement and lifecycle state are technically diffuse.

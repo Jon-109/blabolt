@@ -49,6 +49,8 @@ export type FinancialPeriodConfig = {
   includeYtd: boolean;
 };
 
+export type ExtractionReviewStatus = 'not_required' | 'pending_review' | 'approved' | 'rejected' | 'needs_review';
+
 export type FinancialPeriodInput = {
   periodKind: 'annual' | 'ytd';
   periodYear: number;
@@ -70,6 +72,10 @@ export type FinancialPeriodInput = {
   ebitda: number | null;
   adjustedEbitda?: number | null;
   dscr: number | null;
+  reviewStatus?: ExtractionReviewStatus;
+  reviewedAt?: string | null;
+  reviewNotes?: string | null;
+  extractionConsistency?: Record<string, unknown> | null;
 };
 
 export type RequirementOverride = {
@@ -387,6 +393,115 @@ export function deriveExtractionReviewFindings(period: FinancialPeriodInput, con
       recommendation: 'Before treating this as a credit concern, verify statement accuracy, missing add-backs, owner compensation, one-time expenses, and whether all facility payments are correctly entered.',
       dedupeKey: `${prefix}:coverage`,
     });
+  }
+
+  return findings;
+}
+
+export type ExtractedValueConflict = {
+  field: string;
+  label: string;
+  existingValue: number;
+  incomingValue: number;
+  difference: number;
+};
+
+const EXTRACTION_COMPARISON_FIELDS: Array<{ field: keyof FinancialPeriodInput; existingKey: string; label: string }> = [
+  { field: 'revenue', existingKey: 'revenue', label: 'revenue' },
+  { field: 'costOfGoodsSold', existingKey: 'cost_of_goods_sold', label: 'cost of goods sold' },
+  { field: 'operatingExpenses', existingKey: 'operating_expenses', label: 'operating expenses' },
+  { field: 'otherIncome', existingKey: 'other_income', label: 'other income' },
+  { field: 'interestIncome', existingKey: 'interest_income', label: 'interest income' },
+  { field: 'nonRecurringIncome', existingKey: 'non_recurring_income', label: 'non-recurring income' },
+  { field: 'nonRecurringExpenses', existingKey: 'non_recurring_expenses', label: 'non-recurring expenses' },
+  { field: 'taxes', existingKey: 'taxes', label: 'income taxes' },
+  { field: 'depreciation', existingKey: 'depreciation', label: 'depreciation' },
+  { field: 'amortization', existingKey: 'amortization', label: 'amortization' },
+  { field: 'interestExpense', existingKey: 'interest_expense', label: 'interest expense' },
+  { field: 'netIncome', existingKey: 'net_income', label: 'net income' },
+];
+
+function numericComparisonValue(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value.replace(/[$,\s]/g, ''));
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+export function compareExtractedFinancialValues(existing: Record<string, unknown>, incoming: FinancialPeriodInput): ExtractedValueConflict[] {
+  const conflicts: ExtractedValueConflict[] = [];
+  for (const config of EXTRACTION_COMPARISON_FIELDS) {
+    const existingValue = numericComparisonValue(existing[config.existingKey]);
+    const incomingValue = numericComparisonValue(incoming[config.field]);
+    if (existingValue == null || incomingValue == null) continue;
+    const difference = Math.abs(existingValue - incomingValue);
+    const tolerance = Math.max(500, Math.max(Math.abs(existingValue), Math.abs(incomingValue)) * 0.02);
+    if (difference > tolerance) {
+      conflicts.push({
+        field: String(config.field),
+        label: config.label,
+        existingValue,
+        incomingValue,
+        difference: Math.round(difference * 100) / 100,
+      });
+    }
+  }
+  return conflicts;
+}
+
+export function buildCrossDocumentConsistencyFinding(period: Pick<FinancialPeriodInput, 'periodKind' | 'periodYear'>, conflicts: ExtractedValueConflict[]): ExtractionReviewFinding | null {
+  if (!conflicts.length) return null;
+  const labels = conflicts.slice(0, 4).map((conflict) => conflict.label).join(', ');
+  return {
+    type: 'data_quality',
+    severity: conflicts.length >= 3 ? 'urgent' : 'warning',
+    title: `Conflicting extracted values for ${period.periodYear} ${period.periodKind.toUpperCase()}`,
+    body: `A different source document produced materially different values for ${labels}${conflicts.length > 4 ? ` and ${conflicts.length - 4} other fields` : ''}.`,
+    recommendation: 'Open both source documents, determine which statement period and figures are authoritative, correct the financial period manually if needed, and then approve or reject the extraction review item.',
+    dedupeKey: `financial-extraction:${period.periodKind}:${period.periodYear}:cross-document-conflict`,
+  };
+}
+
+export function deriveCrossPeriodAnalysisFindings(period: FinancialPeriodInput, otherPeriods: FinancialPeriodInput[]): ExtractionReviewFinding[] {
+  const findings: ExtractionReviewFinding[] = [];
+  const prefix = `financial-extraction:${period.periodKind}:${period.periodYear}`;
+  const revenue = positiveOrZero(period.revenue);
+  const netIncome = period.netIncome;
+
+  if (revenue > 0 && netIncome != null) {
+    const margin = netIncome / revenue;
+    if (margin < -0.2) {
+      findings.push({
+        type: 'financial_analysis',
+        severity: 'warning',
+        title: `Large loss margin extracted for ${period.periodYear} ${period.periodKind.toUpperCase()}`,
+        body: `Extracted net income implies a ${(margin * 100).toFixed(1)}% net margin for the period.`,
+        recommendation: 'Verify expense classification, one-time losses, depreciation, taxes, and whether the statement period was read correctly before using the figures in cash-flow analysis.',
+        dedupeKey: `${prefix}:loss-margin`,
+      });
+    }
+  }
+
+  if (period.periodKind === 'annual' && revenue > 0) {
+    const prior = otherPeriods
+      .filter((candidate) => candidate.periodKind === 'annual' && candidate.periodYear !== period.periodYear && positiveOrZero(candidate.revenue) > 0)
+      .sort((a, b) => Math.abs(a.periodYear - period.periodYear) - Math.abs(b.periodYear - period.periodYear))[0];
+    if (prior) {
+      const priorRevenue = positiveOrZero(prior.revenue);
+      const change = (revenue - priorRevenue) / priorRevenue;
+      if (Math.abs(change) >= 0.5) {
+        findings.push({
+          type: 'financial_analysis',
+          severity: 'info',
+          title: `Material revenue change between ${prior.periodYear} and ${period.periodYear}`,
+          body: `Extracted revenue changed by approximately ${(change * 100).toFixed(0)}% versus the nearest extracted annual period.`,
+          recommendation: 'Confirm whether the change reflects real growth/contraction, a partial-year statement, acquisition/disposition, or an extraction-period mismatch.',
+          dedupeKey: `${prefix}:revenue-change`,
+        });
+      }
+    }
   }
 
   return findings;

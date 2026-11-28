@@ -973,6 +973,8 @@ async function buildDashboardPayload(
       ? (((legacyTemplateResult as { data?: LegacyTemplateSubmissionRow[] }).data ?? []) as LegacyTemplateSubmissionRow[])
       : boundIncomeStatementSubmissions;
 
+  const workspacePrivacySettings = await getPartnerWorkspaceSettingsForBorrower(admin, userId);
+
   return {
     loanRequest: hydratedLoanRequest,
     requirements,
@@ -986,6 +988,10 @@ async function buildDashboardPayload(
     cashFlowTemplatePrefill,
     latestCashFlowAnalysisId: normalizedCashFlowAnalysis?.id ?? null,
     cashFlowSummary,
+    privacy: {
+      partnerManaged: Boolean(workspacePrivacySettings),
+      aiExtractionEnabled: workspacePrivacySettings?.aiExtractionEnabled === true,
+    },
   };
 }
 

@@ -3,9 +3,14 @@ import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
 import { getPartnerOrganizationEntitlement } from '@/lib/server/partner-organization';
 import {
+  buildCrossDocumentConsistencyFinding,
   calculateFinancialMetrics,
+  compareExtractedFinancialValues,
   deriveAnnualizedDebtService,
+  deriveCrossPeriodAnalysisFindings,
   deriveExtractionReviewFindings,
+  type ExtractedValueConflict,
+  type ExtractionReviewFinding,
   type FinancialPeriodInput,
 } from '@/lib/partner/portfolio-os';
 import { AnyRow, createPartnerNotification, listClientLoans } from '@/lib/server/partner-portfolio';
@@ -92,6 +97,19 @@ function periodFromDocument(document: AnyRow, extracted: AnyRow) {
   return { periodKind: kind as 'annual' | 'ytd', periodYear: Math.trunc(targetYear) };
 }
 
+function normalizePersistedConflicts(value: unknown): ExtractedValueConflict[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const row = item as AnyRow;
+    const existingValue = num(row.existingValue);
+    const incomingValue = num(row.incomingValue);
+    const difference = num(row.difference);
+    if (existingValue == null || incomingValue == null || difference == null || typeof row.field !== 'string' || typeof row.label !== 'string') return [];
+    return [{ field: row.field, label: row.label, existingValue, incomingValue, difference }];
+  });
+}
+
 async function syncExtractionInsights(args: {
   organizationId: string;
   clientAccountId: string;
@@ -101,9 +119,13 @@ async function syncExtractionInsights(args: {
   sourceDocumentId: string;
   model: string;
   generatedBy: string;
+  additionalFindings?: ExtractionReviewFinding[];
 }) {
   const admin = getSupabaseAdmin();
-  const findings = deriveExtractionReviewFindings(args.period, args.confidence, args.portfolioDebtService);
+  const findings = [
+    ...deriveExtractionReviewFindings(args.period, args.confidence, args.portfolioDebtService),
+    ...(args.additionalFindings ?? []),
+  ];
   const activeKeys = new Set(findings.map((finding) => finding.dedupeKey));
   const prefix = `financial-extraction:${args.period.periodKind}:${args.period.periodYear}:`;
   const { data: existingRows } = await admin
@@ -437,7 +459,7 @@ export async function runPartnerFinancialExtraction(args: {
     const period = periodFromDocument(document, extracted);
     const { data: existing } = await admin
       .from('partner_client_financial_periods')
-      .select('id,source')
+      .select('id,source,source_document_id,revenue,cost_of_goods_sold,operating_expenses,other_income,interest_income,non_recurring_income,non_recurring_expenses,taxes,depreciation,amortization,interest_expense,net_income,extraction_consistency')
       .eq('client_account_id', args.clientAccountId)
       .eq('period_kind', period.periodKind)
       .eq('period_year', period.periodYear)
@@ -470,6 +492,51 @@ export async function runPartnerFinancialExtraction(args: {
     };
     const derived = calculateFinancialMetrics(input);
     const confidence = normalizeConfidence(extracted.confidence) ?? 0.7;
+    const existingRow = existing && typeof existing === 'object' ? existing as AnyRow : null;
+    const newConflicts = existingRow?.source === 'ai_extraction' && String(existingRow.source_document_id ?? '') !== String(document.id)
+      ? compareExtractedFinancialValues(existingRow as Record<string, unknown>, input)
+      : [];
+    const persistedConsistency = existingRow?.extraction_consistency && typeof existingRow.extraction_consistency === 'object' && !Array.isArray(existingRow.extraction_consistency)
+      ? existingRow.extraction_consistency as AnyRow
+      : {};
+    const persistedConflicts = normalizePersistedConflicts(persistedConsistency.conflicts);
+    const activeConflicts = newConflicts.length ? newConflicts : persistedConflicts;
+    const extractionConsistency = activeConflicts.length
+      ? {
+          detected_at: new Date().toISOString(),
+          existing_source_document_id: typeof existingRow?.source_document_id === 'string' ? existingRow.source_document_id : null,
+          incoming_source_document_id: String(document.id),
+          conflicts: activeConflicts,
+        }
+      : {};
+    const consistencyFinding = buildCrossDocumentConsistencyFinding(period, activeConflicts);
+    const { data: otherPeriodRows } = await admin
+      .from('partner_client_financial_periods')
+      .select('period_kind,period_year,revenue,cost_of_goods_sold,operating_expenses,other_income,interest_income,non_recurring_income,non_recurring_expenses,taxes,depreciation,amortization,interest_expense,owner_compensation,net_income,annual_debt_service')
+      .eq('client_account_id', args.clientAccountId)
+      .neq('period_year', period.periodYear)
+      .limit(8);
+    const otherPeriods = ((otherPeriodRows ?? []) as AnyRow[]).map((row) => ({
+      periodKind: row.period_kind === 'ytd' ? 'ytd' as const : 'annual' as const,
+      periodYear: Number(row.period_year),
+      revenue: num(row.revenue),
+      costOfGoodsSold: num(row.cost_of_goods_sold),
+      operatingExpenses: num(row.operating_expenses),
+      otherIncome: num(row.other_income),
+      interestIncome: num(row.interest_income),
+      nonRecurringIncome: num(row.non_recurring_income),
+      nonRecurringExpenses: num(row.non_recurring_expenses),
+      taxes: num(row.taxes),
+      depreciation: num(row.depreciation),
+      amortization: num(row.amortization),
+      interestExpense: num(row.interest_expense),
+      ownerCompensation: num(row.owner_compensation),
+      netIncome: num(row.net_income),
+      annualDebtService: num(row.annual_debt_service),
+      ebitda: null,
+      dscr: null,
+    }));
+    const crossPeriodFindings = deriveCrossPeriodAnalysisFindings({ ...input, ebitda: derived.ebitda, adjustedEbitda: derived.adjustedEbitda, dscr: derived.dscr }, otherPeriods);
     const row = {
       organization_id: args.organizationId,
       client_account_id: args.clientAccountId,
@@ -498,6 +565,11 @@ export async function runPartnerFinancialExtraction(args: {
       source: 'ai_extraction',
       source_document_id: String(document.id),
       confidence,
+      review_status: 'pending_review',
+      reviewed_by: null,
+      reviewed_at: null,
+      review_notes: null,
+      extraction_consistency: extractionConsistency,
       data: extracted,
       notes: typeof extracted.notes === 'string' ? extracted.notes : null,
       updated_by: args.actorUserId,
@@ -516,6 +588,7 @@ export async function runPartnerFinancialExtraction(args: {
         sourceDocumentId: String(document.id),
         model,
         generatedBy: args.actorUserId,
+        additionalFindings: [...(consistencyFinding ? [consistencyFinding] : []), ...crossPeriodFindings],
       }).catch(() => []);
       results.push({
         requirementKey: document.requirement_key,
@@ -525,6 +598,7 @@ export async function runPartnerFinancialExtraction(args: {
         dscr: derived.dscr,
         annualDebtService: portfolioDebtService,
         confidence,
+        consistencyConflicts: Array.isArray(activeConflicts) ? activeConflicts.length : 0,
         reviewFindings: findings.length,
       });
       extractedDetails.push({

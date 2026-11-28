@@ -336,6 +336,29 @@ export function PartnerClientWorkspace({
     }
   };
 
+  const reviewExtraction = async (row: AnyRow, action: 'approve' | 'needs_review') => {
+    setBusy(`review-${String(row.periodKind)}-${String(row.periodYear)}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const json = await api(`/api/partner/clients/${client.id}/financials/review`, {
+        method: 'POST',
+        body: JSON.stringify({
+          organizationId,
+          periodKind: row.periodKind,
+          periodYear: Number(row.periodYear),
+          action,
+        }),
+      });
+      setFinancialPeriods((json.periods ?? []) as AnyRow[]);
+      setNotice(action === 'approve' ? 'Extraction approved and review warnings resolved for that period.' : 'Extraction flagged for additional review.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update extraction review');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const saveFinancials = async () => {
     setBusy('financials');
     setError(null);
@@ -603,7 +626,7 @@ export function PartnerClientWorkspace({
                 <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={settings.financialPeriodConfig.includeYtd} disabled={organizationReadOnly} onChange={(e) => void saveSettings({ financialPeriodConfig: { ...settings.financialPeriodConfig, includeYtd: e.target.checked } })} /> Include YTD</label>
                 <label className="flex items-center gap-2 font-semibold" title="Automatic borrower-upload extraction never overwrites manual periods; this only applies when you intentionally run extraction here."><input type="checkbox" checked={overwriteManualPeriods} disabled={organizationReadOnly} onChange={(e) => setOverwriteManualPeriods(e.target.checked)} /> Allow manual extraction run to replace manual periods</label>
               </div>
-              {!settings.aiExtractionEnabled ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold leading-5 text-slate-700"><span>AI extraction is opt-in for this client. Enable it before uploaded financial documents are scanned.</span><button type="button" disabled={organizationReadOnly || busy === 'settings'} onClick={() => void saveSettings({ aiExtractionEnabled: true })} className="rounded-lg bg-slate-950 px-3 py-1.5 font-black text-white disabled:opacity-50">Enable AI extraction</button></div> : null}
+              {!settings.aiExtractionEnabled ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold leading-5 text-slate-700"><span>AI extraction is opt-in for this client. Enable it before uploaded financial documents are scanned.</span><button type="button" disabled={organizationReadOnly || busy === 'settings'} onClick={() => { if (window.confirm('Confirm that you are authorized to enable AI processing for this client\'s uploaded financial documents. Borrowers will see an in-product disclosure.')) void saveSettings({ aiExtractionEnabled: true }); }} className="rounded-lg bg-slate-950 px-3 py-1.5 font-black text-white disabled:opacity-50">Enable AI extraction</button></div> : null}
               <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">AI-extracted figures are lender-review aids, not verified accounting data. Always compare them to the source tax return or statement before relying on EBITDA or DSCR.</p>
               <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full min-w-[920px] text-left text-sm">
@@ -611,7 +634,38 @@ export function PartnerClientWorkspace({
                   <tbody>
                     {periodPlan.map((period) => {
                       const row = financialPeriods.find((candidate) => String(candidate.periodKind) === period.periodKind && Number(candidate.periodYear) === period.periodYear);
-                      return <tr key={period.label} className="border-t border-slate-100"><td className="px-3 py-3 font-bold">{period.label}</td><td className="px-3 py-3">{money(numericValue(row?.revenue))}</td><td className="px-3 py-3">{money(numericValue(row?.netIncome))}</td><td className="px-3 py-3">{money(numericValue(row?.ebitda))}</td><td className="px-3 py-3 font-bold">{money(numericValue(row?.adjustedEbitda ?? row?.adjusted_ebitda ?? row?.ebitda))}</td><td className="px-3 py-3">{money(numericValue(row?.annualDebtService))}</td><td className="px-3 py-3 font-black">{dscr(numericValue(row?.dscr))}</td><td className="px-3 py-3 text-xs text-slate-500"><div>{text(row?.source, 'missing')}</div>{row?.source === 'ai_extraction' && numericValue(row.confidence) != null ? <div className={`mt-1 inline-flex rounded-full px-2 py-0.5 font-black ${Number(row.confidence) < 0.75 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{Math.round(Number(row.confidence) * 100)}% confidence</div> : null}{row?.sourceDocumentId ? <button type="button" onClick={() => void openSourceDocument(String(row.sourceDocumentId))} className="mt-1 block font-black text-blue-700 underline decoration-blue-300 underline-offset-2">Review source document</button> : null}</td></tr>;
+                      const reviewStatus = typeof row?.reviewStatus === 'string' ? String(row.reviewStatus) : row?.source === 'ai_extraction' ? 'pending_review' : 'not_required';
+                      const consistency = row?.extractionConsistency && typeof row.extractionConsistency === 'object' ? row.extractionConsistency as AnyRow : null;
+                      const conflictCount = Array.isArray(consistency?.conflicts) ? consistency.conflicts.length : 0;
+                      const reviewBusy = busy === `review-${String(row?.periodKind)}-${String(row?.periodYear)}`;
+                      return (
+                        <tr key={period.label} className="border-t border-slate-100">
+                          <td className="px-3 py-3 font-bold">{period.label}</td>
+                          <td className="px-3 py-3">{money(numericValue(row?.revenue))}</td>
+                          <td className="px-3 py-3">{money(numericValue(row?.netIncome))}</td>
+                          <td className="px-3 py-3">{money(numericValue(row?.ebitda))}</td>
+                          <td className="px-3 py-3 font-bold">{money(numericValue(row?.adjustedEbitda ?? row?.adjusted_ebitda ?? row?.ebitda))}</td>
+                          <td className="px-3 py-3">{money(numericValue(row?.annualDebtService))}</td>
+                          <td className="px-3 py-3 font-black">{dscr(numericValue(row?.dscr))}</td>
+                          <td className="px-3 py-3 text-xs text-slate-500">
+                            <div>{text(row?.source, 'missing')}</div>
+                            {row?.source === 'ai_extraction' ? (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {numericValue(row.confidence) != null ? <span className={`inline-flex rounded-full px-2 py-0.5 font-black ${Number(row.confidence) < 0.75 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{Math.round(Number(row.confidence) * 100)}% confidence</span> : null}
+                                <span className={`inline-flex rounded-full px-2 py-0.5 font-black ${reviewStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' : reviewStatus === 'needs_review' || reviewStatus === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{titleCase(reviewStatus)}</span>
+                                {conflictCount > 0 ? <span className="inline-flex rounded-full bg-rose-100 px-2 py-0.5 font-black text-rose-800">{conflictCount} conflicts</span> : null}
+                              </div>
+                            ) : null}
+                            {row?.sourceDocumentId ? <button type="button" onClick={() => void openSourceDocument(String(row.sourceDocumentId))} className="mt-1 block font-black text-blue-700 underline decoration-blue-300 underline-offset-2">Review source document</button> : null}
+                            {row?.source === 'ai_extraction' && reviewStatus !== 'approved' ? (
+                              <div className="mt-2 flex gap-2">
+                                <button type="button" disabled={organizationReadOnly || reviewBusy} onClick={() => void reviewExtraction(row, 'approve')} className="rounded-lg bg-emerald-700 px-2 py-1 font-black text-white disabled:opacity-50">{reviewBusy ? 'Saving…' : 'Approve'}</button>
+                                <button type="button" disabled={organizationReadOnly || reviewBusy} onClick={() => void reviewExtraction(row, 'needs_review')} className="rounded-lg border border-amber-300 bg-white px-2 py-1 font-black text-amber-800 disabled:opacity-50">Flag</button>
+                              </div>
+                            ) : null}
+                          </td>
+                        </tr>
+                      );
                     })}
                   </tbody>
                 </table>
