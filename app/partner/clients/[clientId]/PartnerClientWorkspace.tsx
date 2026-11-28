@@ -249,6 +249,7 @@ export function PartnerClientWorkspace({
   const [loanForm, setLoanForm] = useState(blankLoanForm());
   const [showLoanForm, setShowLoanForm] = useState(false);
   const [showFinancialModal, setShowFinancialModal] = useState(false);
+  const [expandedExtractionKey, setExpandedExtractionKey] = useState<string | null>(null);
   const [overwriteManualPeriods, setOverwriteManualPeriods] = useState(false);
   const [financialDraft, setFinancialDraft] = useState<FinancialDraft>({});
   const [copilotQuestion, setCopilotQuestion] = useState('What should I focus on for this client this week?');
@@ -845,8 +846,12 @@ export function PartnerClientWorkspace({
                       const consistency = row?.extractionConsistency && typeof row.extractionConsistency === 'object' ? row.extractionConsistency as AnyRow : null;
                       const conflictCount = Array.isArray(consistency?.conflicts) ? consistency.conflicts.length : 0;
                       const reviewBusy = busy === `review-${String(row?.periodKind)}-${String(row?.periodYear)}`;
+                      const extractionDetails = row?.source === 'ai_extraction' ? deriveExtractionReviewDetails(row) : null;
+                      const extractionKey = `${period.periodKind}:${period.periodYear}`;
+                      const extractionExpanded = expandedExtractionKey === extractionKey;
                       return (
-                        <tr key={period.label} className="border-t border-slate-100">
+                        <Fragment key={period.label}>
+                        <tr className="border-t border-slate-100">
                           <td className="px-3 py-3 font-bold">{period.label}</td>
                           <td className="px-3 py-3">{money(numericValue(row?.revenue))}</td>
                           <td className="px-3 py-3">{money(numericValue(row?.netIncome))}</td>
@@ -864,6 +869,7 @@ export function PartnerClientWorkspace({
                               </div>
                             ) : null}
                             {row?.sourceDocumentId ? <button type="button" onClick={() => void openSourceDocument(String(row.sourceDocumentId))} className="mt-1 block font-black text-blue-700 underline decoration-blue-300 underline-offset-2">Review source document</button> : null}
+                            {extractionDetails ? <button type="button" onClick={() => setExpandedExtractionKey((current) => current === extractionKey ? null : extractionKey)} className="mt-1 block font-black text-blue-700 underline decoration-blue-300 underline-offset-2">{extractionExpanded ? 'Hide extraction detail' : 'Review extraction detail'}</button> : null}
                             {row?.source === 'ai_extraction' && reviewStatus !== 'approved' ? (
                               <div className="mt-2 flex gap-2">
                                 <button type="button" disabled={organizationReadOnly || reviewBusy} onClick={() => void reviewExtraction(row, 'approve')} className="rounded-lg bg-emerald-700 px-2 py-1 font-black text-white disabled:opacity-50">{reviewBusy ? 'Saving…' : 'Approve'}</button>
@@ -872,6 +878,14 @@ export function PartnerClientWorkspace({
                             ) : null}
                           </td>
                         </tr>
+                        {extractionExpanded && extractionDetails && row ? (
+                          <tr className="border-t border-blue-100 bg-blue-50/40">
+                            <td colSpan={8} className="px-4 py-4">
+                              <ExtractionDetailPanel details={extractionDetails} row={row} />
+                            </td>
+                          </tr>
+                        ) : null}
+                        </Fragment>
                       );
                     })}
                   </tbody>
