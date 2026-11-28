@@ -340,7 +340,7 @@ export async function buildCustomerDashboardPayload(args: {
     {
       key: 'brokering',
       title: 'Loan Brokering',
-      description: 'Have Business Lending Advocate match your lender-ready package with lender interest — success-fee based.',
+      description: 'Have Business Lending Advocate match your lender-ready package with lender interest on a success-fee basis.',
       href: signedBrokerAgreement ? '/loan-packaging' : '/loan-brokering/agreement',
       status: access.hasLoanBrokering ? signedBrokerAgreement ? 'Agreement Signed' : 'Agreement Needed' : 'Not Available',
       progressPct: access.hasLoanBrokering ? signedBrokerAgreement ? 40 : 10 : 0,
@@ -371,9 +371,9 @@ export async function buildCustomerDashboardPayload(args: {
           service.status = latestReportId || hasInlineCashFlowReport ? service.status : 'Optional';
           service.nextStep = latestReportId || hasInlineCashFlowReport
             ? service.nextStep
-            : 'Optional for this partner workspace — available if you want a free cash-flow analysis';
+            : 'Optional for this partner workspace. It is available if you want a free cash-flow analysis';
         } else if (!latestReportId && !hasInlineCashFlowReport) {
-          service.nextStep = 'Required by your partner — complete your cash-flow analysis';
+          service.nextStep = 'Required by your partner. Complete your cash-flow analysis';
         }
       }
     }

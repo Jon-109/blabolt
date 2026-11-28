@@ -321,7 +321,7 @@ export default function Home() {
                 <span className="sm:hidden">The<br /><span className="whitespace-nowrap">pre-underwriting</span><br />operating system<br />for business lending.</span><span className="hidden sm:inline">The <span className="whitespace-nowrap">pre-underwriting</span> operating system for business lending.</span>
               </h1>
               <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7 lg:mx-0">
-                BLA turns scattered borrower financials, documents, and loan narratives into structured, review-ready files — while giving bankers, brokers, CPAs, and advisors portfolio-level visibility before a deal reaches underwriting.
+                BLA turns scattered borrower financials, documents, and loan narratives into structured, review-ready files while giving bankers, brokers, CPAs, and advisors portfolio-level visibility before a deal reaches underwriting.
               </p>
               <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2 lg:mx-0">
                 <Link href="#loan-readiness-check" onClick={() => trackHomeCta('hero', 'home_hero_readiness', 'Run Free Borrower Analysis', '#loan-readiness-check')} className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88] sm:text-base">Run Free Borrower Analysis <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
@@ -355,7 +355,7 @@ export default function Home() {
 
       <section id="operating-layer" className="scroll-mt-20 bg-[#f7f8f6] py-9 sm:py-11" data-home-reveal data-analytics-section="operating_layer" data-analytics-label="Operating Layer">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="The category gap" title="Small-business lending does not break in underwriting. It breaks before underwriting." description="Borrowers, advisors, and lenders are all working on the same file — but without a shared system for readiness, evidence, and financial context. BLA owns that missing layer." />
+          <SectionHeading eyebrow="The category gap" title="Small-business lending does not break in underwriting. It breaks before underwriting." description="Borrowers, advisors, and lenders are all working on the same file, but without a shared system for readiness, evidence, and financial context. BLA owns that missing layer." />
           <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-3">
             {readinessGap.map((item) => {
               const Icon = item.icon;
@@ -421,7 +421,7 @@ export default function Home() {
       <section id="partner-os" className="home-ink-panel relative overflow-hidden scroll-mt-20 bg-[#081b28] py-9 text-white sm:py-11" data-home-reveal data-analytics-section="partner_os" data-analytics-label="Partner Portfolio OS">
         <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.08]" />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading light eyebrow="December 1 launch" title="Partner Portfolio OS gives high-frequency advisors the other half of the network." description="Bankers, brokers, CPAs, fractional CFOs, consultants, and business advisors can manage many borrower files from one secure operating layer — without forcing every client through a generic portal or a messy email chain." />
+          <SectionHeading light eyebrow="December 1 launch" title="Partner Portfolio OS gives high-frequency advisors the other half of the network." description="Bankers, brokers, CPAs, fractional CFOs, consultants, and business advisors can manage many borrower files from one secure operating layer without forcing every client through a generic portal or a messy email chain." />
           <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[0.82fr_1.18fr]">
             <div className="home-stagger rounded-[1.4rem] border border-white/10 bg-white/[0.06] p-5 shadow-[0_24px_70px_-45px_rgba(0,0,0,0.85)]">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-amber-300">Built for the people who move deals</p>
@@ -451,7 +451,7 @@ export default function Home() {
       <section className="bg-[#f7f8f6] py-9 sm:py-11" data-home-reveal data-analytics-section="packaging" data-analytics-label="Loan Packaging">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="px-1 sm:px-0">
-            <SectionHeading eyebrow="Borrower-side execution" title="The borrower workspace turns readiness into a complete lender package." description="Loan packaging is where structured preparation becomes tangible. The dashboard guides borrowers through the loan profile, required documents, financial templates, lender-facing cover letter, and secure package delivery — without starting over in a separate system." />
+            <SectionHeading eyebrow="Borrower-side execution" title="The borrower workspace turns readiness into a complete lender package." description="Loan packaging is where structured preparation becomes tangible. The dashboard guides borrowers through the loan profile, required documents, financial templates, lender-facing cover letter, and secure package delivery without starting over in a separate system." />
           </div>
           <div className="mt-5"><LoanPackagingDemo compact /></div>
         </div>

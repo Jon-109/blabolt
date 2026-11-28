@@ -788,8 +788,8 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                   <td className="px-2 py-2 text-right text-slate-700">${row.monthlyPayment.toLocaleString()}</td>
                   <td className="hidden px-2 py-2 text-right text-slate-700 md:table-cell">${row.yearlyPayment.toLocaleString()}</td>
                   <td className="px-2 py-2 text-right text-slate-700">${row.totalBalance.toLocaleString()}</td>
-                  <td className="px-2 py-2 text-right text-slate-700">{row.totalOriginal > 0 ? `$${row.totalOriginal.toLocaleString()}` : '—'}</td>
-                  <td className="px-2 py-2 text-right text-slate-700">{row.utilization !== null ? `${row.utilization.toFixed(1)}%` : '—'}</td>
+                  <td className="px-2 py-2 text-right text-slate-700">{row.totalOriginal > 0 ? `$${row.totalOriginal.toLocaleString()}` : 'N/A'}</td>
+                  <td className="px-2 py-2 text-right text-slate-700">{row.utilization !== null ? `${row.utilization.toFixed(1)}%` : 'N/A'}</td>
                 </tr>
               ))}
             </tbody>
@@ -799,8 +799,8 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                 <td className="px-2 py-2 text-right">${totals.monthlyPayment.toLocaleString()}</td>
                 <td className="hidden px-2 py-2 text-right md:table-cell">${totals.yearlyPayment.toLocaleString()}</td>
                 <td className="px-2 py-2 text-right">${totals.totalBalance.toLocaleString()}</td>
-                <td className="px-2 py-2 text-right">{totals.totalOriginal > 0 ? `$${totals.totalOriginal.toLocaleString()}` : '—'}</td>
-                <td className="px-2 py-2 text-right">{overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : '—'}</td>
+                <td className="px-2 py-2 text-right">{totals.totalOriginal > 0 ? `$${totals.totalOriginal.toLocaleString()}` : 'N/A'}</td>
+                <td className="px-2 py-2 text-right">{overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : 'N/A'}</td>
               </tr>
             </tfoot>
           </table>
@@ -822,7 +822,7 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
           <div className="rounded-xl bg-emerald-50 p-4 text-center">
             <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Revolving Utilization</div>
             <div className="mt-1 text-xl font-bold text-emerald-800">
-              {overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : '—'}
+              {overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : 'N/A'}
             </div>
           </div>
         </div>

@@ -43,7 +43,7 @@ const formatCurrency = (amount: number | string | null | undefined) => {
   } else if (typeof amount === 'number') {
     num = amount;
   }
-  if (!num || isNaN(num)) return '—';
+  if (!num || isNaN(num)) return 'N/A';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -326,7 +326,7 @@ export function ReviewSubmitStep({
             </div>
             <div>
               <label className="text-sm text-slate-500">Your Email</label>
-              <p className="font-medium text-slate-900">{loanInfo.email || '—'}</p>
+              <p className="font-medium text-slate-900">{loanInfo.email || 'N/A'}</p>
             </div>
           </div>
         </div>
@@ -448,7 +448,7 @@ export function ReviewSubmitStep({
                   const categoryName = (categories.find(c => c.id === debt.category)?.name) || debt.category;
                   return (
                     <tr key={index} className="even:bg-gray-50 hover:bg-blue-50 transition-colors">
-                      <td className="px-3 py-2 border-b truncate max-w-xs">{debt.description || '—'}</td>
+                      <td className="px-3 py-2 border-b truncate max-w-xs">{debt.description || 'N/A'}</td>
                       <td className="px-3 py-2 border-b">{categoryName}</td>
                       <td className="px-3 py-2 border-b text-right">{formatCurrency(debt.monthlyPayment)}</td>
                       <td className="px-3 py-2 border-b text-right">{formatCurrency(debt.originalLoanAmount)}</td>

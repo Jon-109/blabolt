@@ -173,10 +173,10 @@ export default function BusinessDebtSummary({ data }: { data: BusinessDebtSummar
                             ${(debt.monthlyPayment * 12).toLocaleString()}
                           </td>
                           <td style={{ padding: '6px 4px', textAlign: 'right', borderBottom: '1px solid #eee' }}>
-                            {debt.creditLimit ? `$${debt.creditLimit.toLocaleString()}` : '—'}
+                            {debt.creditLimit ? `$${debt.creditLimit.toLocaleString()}` : 'N/A'}
                           </td>
                           <td style={{ padding: '6px 4px', textAlign: 'center', borderBottom: '1px solid #eee' }}>
-                            {debt.personalGuarantee !== undefined ? (debt.personalGuarantee ? 'Yes' : 'No') : '—'}
+                            {debt.personalGuarantee !== undefined ? (debt.personalGuarantee ? 'Yes' : 'No') : 'N/A'}
                           </td>
                         </tr>
                       ))}
@@ -194,7 +194,7 @@ export default function BusinessDebtSummary({ data }: { data: BusinessDebtSummar
                           <b>${(category.totalMonthlyPayment * 12).toLocaleString()}</b>
                         </td>
                         <td style={{ padding: '8px 4px', textAlign: 'right', fontWeight: 'bold', borderTop: '2px solid #333' }}>
-                          <b>{category.totalLimit > 0 ? `$${category.totalLimit.toLocaleString()}` : '—'}</b>
+                          <b>{category.totalLimit > 0 ? `$${category.totalLimit.toLocaleString()}` : 'N/A'}</b>
                         </td>
                         <td style={{ padding: '8px 4px', borderTop: '2px solid #333' }}></td>
                       </tr>
@@ -215,8 +215,8 @@ export default function BusinessDebtSummary({ data }: { data: BusinessDebtSummar
           <div><strong>Total Balance:</strong> ${totalCurrentBalance.toLocaleString()}</div>
           <div><strong>Total Monthly:</strong> ${totalMonthlyPayment.toLocaleString()}</div>
           <div><strong>Total Yearly:</strong> ${totalYearlyPayment.toLocaleString()}</div>
-          <div><strong>Total Limit:</strong> {totalLimit > 0 ? `$${totalLimit.toLocaleString()}` : '—'}</div>
-          <div><strong>Utilization:</strong> {utilization !== null ? `${utilization.toFixed(1)}%` : '—'}</div>
+          <div><strong>Total Limit:</strong> {totalLimit > 0 ? `$${totalLimit.toLocaleString()}` : 'N/A'}</div>
+          <div><strong>Utilization:</strong> {utilization !== null ? `${utilization.toFixed(1)}%` : 'N/A'}</div>
           <div><strong>Accounts:</strong> {data.debts.length}</div>
         </div>
       </section>

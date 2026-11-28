@@ -18,7 +18,7 @@ function formatDateTime(value: string): string {
   const date = new Date(value);
   return Number.isFinite(date.getTime())
     ? date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-    : '—';
+    : 'N/A';
 }
 
 function actionLabel(action: string): string {

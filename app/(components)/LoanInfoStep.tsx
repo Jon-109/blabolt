@@ -725,7 +725,7 @@ const LoanInfoStep = forwardRef<LoanInfoStepRef, LoanInfoStepProps>(({ isFormVal
               {parseCurrencyNumber(formData.desiredAmount) > 0 ? (
                 <div className="min-w-0 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 shadow-sm sm:w-[12rem]">
                   <p className="text-[11px] font-medium leading-4 text-emerald-700">Estimated Monthly Payment</p>
-                  <p className="mt-3 text-lg font-semibold text-emerald-950">{formData.estimatedPayment || '—'}</p>
+                  <p className="mt-3 text-lg font-semibold text-emerald-950">{formData.estimatedPayment || 'N/A'}</p>
                   <p className="mt-1 text-xs leading-5 text-emerald-700">Updates when the amount or rate changes.</p>
                 </div>
               ) : null}

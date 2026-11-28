@@ -24,18 +24,18 @@ const allColumns: Array<{ key: ColumnKey; label: string }> = [
 ];
 
 function money(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) return '—';
+  if (value == null || !Number.isFinite(value)) return 'N/A';
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
 }
 
 function formatDscr(value: number | null): string {
-  return value == null ? '—' : `${value.toFixed(2)}x`;
+  return value == null ? 'N/A' : `${value.toFixed(2)}x`;
 }
 
 function formatDate(value: string | null): string {
-  if (!value) return '—';
+  if (!value) return 'N/A';
   const parsed = new Date(value.includes('T') ? value : `${value}T12:00:00`);
-  return Number.isFinite(parsed.getTime()) ? parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
+  return Number.isFinite(parsed.getTime()) ? parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'N/A';
 }
 
 function serviceLevelLabel(level: string): string {

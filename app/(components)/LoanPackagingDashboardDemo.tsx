@@ -86,7 +86,7 @@ const templateDefinitions: Record<TemplateKey, TemplateDefinition> = {
     firstStepDescription: 'Choose the company, statement period, and accounting method before entering balances.',
   },
   income_statement: {
-    title: 'Income Statement — YTD',
+    title: 'Income Statement: YTD',
     description: 'Complete your lender-ready profit and loss statement and generate a polished PDF.',
     steps: ['Statement Period', 'Revenue', 'Cost of Sales', 'Operating Expenses', 'Review'],
     firstStepTitle: 'Statement Period',
@@ -113,14 +113,14 @@ const baseDocuments: DemoDocument[] = [
   },
   {
     id: 'personal-tax-2025',
-    name: 'Personal Tax Return — 2025',
+    name: 'Personal Tax Return: 2025',
     description: 'Signed federal personal tax return for the most recent completed year.',
     status: 'uploaded',
     fileName: '2025-Jordan-Lee-Form-1040.pdf',
   },
   {
     id: 'personal-tax-2024',
-    name: 'Personal Tax Return — 2024',
+    name: 'Personal Tax Return: 2024',
     description: 'Signed federal personal tax return for the prior completed year.',
     status: 'uploaded',
     fileName: '2024-Jordan-Lee-Form-1040.pdf',
@@ -143,35 +143,35 @@ const baseDocuments: DemoDocument[] = [
   },
   {
     id: 'income-ytd',
-    name: 'Income Statement — YTD',
+    name: 'Income Statement: YTD',
     description: 'Current year-to-date revenue, expenses, and net profit.',
     status: 'not_started',
     templateKey: 'income_statement',
   },
   {
     id: 'income-2025',
-    name: 'Income Statement — 2025',
+    name: 'Income Statement: 2025',
     description: 'Full-year profit and loss statement for the most recent completed year.',
     status: 'approved',
     fileName: 'Mesa-Verde-2025-Profit-and-Loss.pdf',
   },
   {
     id: 'income-2024',
-    name: 'Income Statement — 2024',
+    name: 'Income Statement: 2024',
     description: 'Full-year profit and loss statement for the prior completed year.',
     status: 'approved',
     fileName: 'Mesa-Verde-2024-Profit-and-Loss.pdf',
   },
   {
     id: 'business-tax-2025',
-    name: 'Business Tax Return — 2025',
+    name: 'Business Tax Return: 2025',
     description: 'Signed federal business tax return for the most recent completed year.',
     status: 'uploaded',
     fileName: 'Mesa-Verde-2025-Form-1120S.pdf',
   },
   {
     id: 'business-tax-2024',
-    name: 'Business Tax Return — 2024',
+    name: 'Business Tax Return: 2024',
     description: 'Signed federal business tax return for the prior completed year.',
     status: 'not_started',
   },
@@ -206,7 +206,7 @@ const loanScenarios: Record<DemoLoanPurpose, LoanScenario> = {
     documents: [
       {
         id: 'working-capital-bank-statements',
-        name: 'Business Bank Statements — Last 3 Months',
+        name: 'Business Bank Statements: Last 3 Months',
         description: 'Recent operating account statements showing cash flow and account activity.',
         status: 'uploaded',
         fileName: 'Mesa-Verde-Bank-Statements-Jun-Aug-2026.pdf',
@@ -383,7 +383,7 @@ function TemplateFirstStep({ templateKey }: { templateKey: TemplateKey }) {
                 </div>
               </div>
               <MockInput label={statementType === 'Year end' ? 'Year-End Date *' : 'Period End Date *'} value={statementType === 'Year end' ? '2025-12-31' : '2026-09-09'} type="date" />
-              <div className="flex items-end"><div className="flex h-10 w-full items-center rounded-lg border border-slate-300 bg-slate-100 px-3 text-sm font-medium text-slate-700">{statementType === 'Year end' ? 'Jan 1 – Dec 31, 2025' : 'Jan 1 – Sep 9, 2026'}</div></div>
+              <div className="flex items-end"><div className="flex h-10 w-full items-center rounded-lg border border-slate-300 bg-slate-100 px-3 text-sm font-medium text-slate-700">{statementType === 'Year end' ? 'Jan 1 to Dec 31, 2025' : 'Jan 1 to Sep 9, 2026'}</div></div>
             </>
           ) : null}
         </div>

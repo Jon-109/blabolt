@@ -56,7 +56,7 @@ export default function LoanServiceReadinessModal({ children, className = '', in
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800"><CreditCard className="h-4 w-4" /></span>
                   <div>
                     <p className="text-sm font-black leading-5 text-slate-950">2. Ideally, personal credit should be 680 or higher</p>
-                    <p className="mt-1.5 text-xs leading-5 text-slate-600">Consider 640 a practical minimum starting point. A 640–679 score may still qualify when supported by strong cash flow, time in business, collateral, or other strengths. Below 640 will make lender approval more difficult.</p>
+                    <p className="mt-1.5 text-xs leading-5 text-slate-600">Consider 640 a practical minimum starting point. A 640-679 score may still qualify when supported by strong cash flow, time in business, collateral, or other strengths. Below 640 will make lender approval more difficult.</p>
                   </div>
                 </div>
               </section>

@@ -45,7 +45,7 @@ const bankLevelFeatures: Feature[] = [
   },
   {
     title: 'Adjusted cash flow',
-    description: 'Review supported add-backs—such as certain owner compensation, one-time costs, and non-cash expenses—that may increase qualifying cash flow when a lender accepts them.',
+    description: 'Review supported add-backs, including certain owner compensation, one-time costs, and non-cash expenses that may increase qualifying cash flow when a lender accepts them.',
     icon: TrendingUp,
   },
   {
@@ -181,7 +181,7 @@ function CashFlowAnalysisInner() {
               See how a lender may evaluate your ability to repay.
             </h1>
             <p className="mx-auto mt-4 max-w-4xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7">
-              Complete a deeper analysis using multi-period financials, adjusted cash flow, existing debts, and the proposed loan payment—then generate two lender-ready PDF reports.
+              Complete a deeper analysis using multi-period financials, adjusted cash flow, existing debts, and the proposed loan payment, then generate two lender-ready PDF reports.
             </p>
             <div className="mx-auto mt-5 grid max-w-2xl gap-2.5 sm:grid-cols-[1.15fr_0.85fr]">
               <button type="button" onClick={() => startComprehensive('hero', 'cashflow_hero_comprehensive')} className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88] sm:text-base">
@@ -216,14 +216,14 @@ function CashFlowAnalysisInner() {
 
       <section className="bg-[#f7f8f6] py-9 sm:py-11" data-cashflow-reveal data-analytics-section="choose_analysis" data-analytics-label="Choose Analysis">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="Choose the right depth" title="A quick estimate is useful. A real funding decision deserves the full picture." description="Both tools are free. Choose based on how much confidence and detail you need—not based on price." />
+          <SectionHeading eyebrow="Choose the right depth" title="A quick estimate is useful. A real funding decision deserves the full picture." description="Both tools are free. Choose based on how much confidence and detail you need, not based on price." />
           <div className="mt-6 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
             <article className="home-stagger relative overflow-hidden rounded-2xl border border-cyan-300 bg-[#0b3345] p-5 text-white shadow-[0_20px_55px_-35px_rgba(8,145,178,0.75)] sm:p-6">
               <span className="absolute right-4 top-4 rounded-full bg-emerald-300 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-950">Recommended</span>
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10"><LineChart className="h-5 w-5 text-amber-300" /></div>
               <p className="mt-4 text-xs font-black uppercase tracking-[0.18em] text-cyan-200">Comprehensive analysis</p>
               <h3 className={`${headingFont.className} mt-1.5 pr-24 text-xl font-extrabold tracking-[-0.03em] sm:text-2xl`}>Bank-level depth, no account required.</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-200">Best for a real loan request. It follows the deeper cash-flow process a bank would use by reviewing multiple periods, year-to-date performance, existing debts, and supported adjustments—not just one current snapshot.</p>
+              <p className="mt-2 text-sm leading-6 text-slate-200">Best for a real loan request. It follows the deeper cash-flow process a bank would use by reviewing multiple periods, year-to-date performance, existing debts, and supported adjustments, not just one current snapshot.</p>
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 {['Historical + year-to-date review', 'Supported add-backs and adjusted cash flow', 'Existing and proposed debt', 'Two downloadable loan-package reports'].map((item) => <span key={item} className="inline-flex items-start gap-2 text-sm font-semibold text-slate-100"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />{item}</span>)}
               </div>
@@ -237,7 +237,7 @@ function CashFlowAnalysisInner() {
               <p className="mt-4 text-xs font-black uppercase tracking-[0.18em] text-cyan-800">Quick DSCR check</p>
               <h3 className={`${headingFont.className} mt-1.5 text-xl font-extrabold tracking-[-0.03em] sm:text-2xl`}>A directional first pass.</h3>
               <p className="mt-2 text-sm leading-6 text-slate-600">Best when you want to test a rough request quickly using current income, debt payments, and estimated new loan terms.</p>
-              <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600"><strong className="text-slate-950">Output:</strong> an on-screen estimate—not a full lender-style review or approval.</div>
+              <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600"><strong className="text-slate-950">Output:</strong> an on-screen estimate, not a full lender-style review or approval.</div>
               <button type="button" onClick={() => showCalculator('choose_analysis', 'cashflow_choose_quick')} className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-extrabold text-slate-900 transition hover:border-cyan-500 hover:bg-cyan-50">
                 Open Quick Calculator <ArrowRight className="h-4 w-4" />
               </button>

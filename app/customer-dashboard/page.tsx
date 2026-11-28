@@ -148,7 +148,7 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
   });
 
   // Partners previewing their clients must not see BLA's direct/private
-  // portal messages to the borrower — those are BLA-client communications.
+  // portal messages to the borrower because those are BLA-client communications.
   if (payload && isPartnerPreview && !adminIdentity) {
     payload.client.portalMessage = null;
   }

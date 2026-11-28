@@ -31,7 +31,7 @@ export default async function PartnerPage() {
           <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-600">
             Stop chasing borrowers over email. The Partner Portal gives your firm a single place to add clients,
             track their loan-readiness progress, see DSCR and package status at a glance, and drill into exactly
-            what each borrower sees — so deals move from scattered documents to lender-ready files faster.
+            what each borrower sees so deals move from scattered documents to lender-ready files faster.
           </p>
           <div className="mt-8 grid gap-4 text-left sm:grid-cols-3">
             <div className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
@@ -40,7 +40,7 @@ export default async function PartnerPage() {
             </div>
             <div className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
               <p className="font-black text-slate-950">Client workspaces included</p>
-              <p className="mt-2 text-sm leading-6 text-slate-600">Your clients get guided templates, document uploads, and cash-flow analysis — no extra cost to them.</p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">Your clients get guided templates, document uploads, and cash-flow analysis at no extra cost to them.</p>
             </div>
             <div className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
               <p className="font-black text-slate-950">Drill down anytime</p>
@@ -70,7 +70,7 @@ export default async function PartnerPage() {
           <h1 className="text-3xl font-black tracking-tight text-slate-950">Partner Portal</h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             Create your organization to manage borrower clients, track their loan-readiness progress,
-            and collaborate on document collection — all in one place.
+            and collaborate on document collection in one place.
           </p>
           <PartnerOnboardingClient />
         </div>

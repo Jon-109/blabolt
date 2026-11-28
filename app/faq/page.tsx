@@ -14,13 +14,13 @@ export default function FAQ() {
       faqs: [
         {
           question: "How long does the loan application take?",
-          answer: `• Conventional & equipment loans: typically 2–8 weeks from initial file to funding.
-• SBA 7(a): usually 60–90 days due to extensive forms, disclosures, and documentation.
+          answer: `• Conventional & equipment loans: typically 2-8 weeks from initial file to funding.
+• SBA 7(a): usually 60-90 days due to extensive forms, disclosures, and documentation.
 
 How Business Lending Advocate speeds this up:
 • Our software guides you step-by-step through every required document and includes easy forms that produce lender-ready templates, so you’re never guessing what’s needed. It’s like having an expert at your side throughout the process.
 • We eliminate most back-and-forth by ensuring your application is complete and tailored to each lender’s requirements from day one.
-• This typically cuts 25–40% off the review time, meaning you get answers (and funding) much faster than the industry average.
+• This typically cuts 25-40% off the review time, meaning you get answers (and funding) much faster than the industry average.
 
 We work for you, not the bank.`
         },
@@ -38,13 +38,13 @@ We work for you, not the bank.`
         },
         {
           question: "What happens after I submit everything?",
-          answer: `Underwriting review (3–5 business days) – lender verifies numbers, pulls credit, and runs ratio tests.
+          answer: `Underwriting review (3-5 business days): the lender verifies numbers, pulls credit, and runs ratio tests.
 
-Follow-up questions (2–7 days) – called a “credit memo.” We answer most on your behalf the same day.
+Follow-up questions (2-7 days): called a “credit memo.” We answer most on your behalf the same day.
 
-Conditional approval / term sheet (3–10 days) – spells out rate, term, fees, collateral, guarantees, and closing conditions.
+Conditional approval / term sheet (3-10 days): spells out rate, term, fees, collateral, guarantees, and closing conditions.
 
-Closing & funding (5–15 business days) – collect any final items (e.g., landlord waiver), sign docs, and receive wires, often within 24 hours of signing.`
+Closing & funding (5-15 business days): collect any final items (e.g., landlord waiver), sign docs, and receive wires, often within 24 hours of signing.`
         }
       ]
     },
@@ -75,11 +75,11 @@ Closing & funding (5–15 business days) – collect any final items (e.g., land
         },
         {
           question: "What affects my interest rate?",
-          answer: `• Credit quality – both business and personal scores/history.
-• Cash-flow strength – DSCR trend, profitability volatility.
-• Collateral & guarantees – the more (and higher-quality) security you pledge, the lower the perceived risk.
-• Loan purpose & term – equipment loans and real-estate mortgages usually price better than pure working-capital lines.
-• Market benchmark – Prime or SOFR plus a risk spread. We shop multiple offers and negotiate the spread down whenever possible.`
+          answer: `• Credit quality: both business and personal scores/history.
+• Cash-flow strength: DSCR trend, profitability volatility.
+• Collateral & guarantees: the more (and higher-quality) security you pledge, the lower the perceived risk.
+• Loan purpose & term: equipment loans and real-estate mortgages usually price better than pure working-capital lines.
+• Market benchmark: Prime or SOFR plus a risk spread. We shop multiple offers and negotiate the spread down whenever possible.`
         },
         {
           question: "Do I need collateral?",

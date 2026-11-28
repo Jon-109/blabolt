@@ -17,7 +17,7 @@ function formatDate(value: string): string {
   const date = new Date(value);
   return Number.isFinite(date.getTime())
     ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-    : '—';
+    : 'N/A';
 }
 
 export function PartnerTeamPanel({ organizationId, canManage }: { organizationId: string; canManage: boolean }) {

@@ -8,15 +8,15 @@ import type { PartnerClientSummary } from '@/lib/server/partner-clients';
 import { deriveFileReadinessScore } from '@/lib/partner/portfolio-os';
 
 function formatDscr(value: number | null): string {
-  return value == null ? '—' : `${value.toFixed(2)}x`;
+  return value == null ? 'N/A' : `${value.toFixed(2)}x`;
 }
 
 function formatDate(value: string | null): string {
-  if (!value) return '—';
+  if (!value) return 'N/A';
   try {
     return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   } catch {
-    return '—';
+    return 'N/A';
   }
 }
 
@@ -311,7 +311,7 @@ export function PartnerDashboardClient({
                   </td>
                   <td className="px-4 py-3 font-medium text-slate-700">{serviceLevelLabel(client.serviceLevel)}</td>
                   <td className="px-4 py-3 font-bold text-slate-900">{formatDscr(client.dscr)}</td>
-                  <td className="px-4 py-3 text-slate-700">{client.packageStatus || '—'}</td>
+                  <td className="px-4 py-3 text-slate-700">{client.packageStatus || 'N/A'}</td>
                   <td className="px-4 py-3">
                     <p className="text-xs font-bold text-slate-800">{client.nextAction}</p>
                     <p className="mt-1 text-xs text-slate-500">

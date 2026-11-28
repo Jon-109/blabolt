@@ -16,11 +16,11 @@ type RequestWithEvents = PartnerDocumentRequest & { events: PartnerDocumentReque
 type Summary = ReturnType<typeof deriveDocumentRequestSummary>;
 
 function formatDate(value: string | null): string {
-  if (!value) return '—';
+  if (!value) return 'N/A';
   const date = new Date(value.includes('T') ? value : `${value}T12:00:00`);
   return Number.isFinite(date.getTime())
     ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-    : '—';
+    : 'N/A';
 }
 
 function statusClasses(status: string): string {

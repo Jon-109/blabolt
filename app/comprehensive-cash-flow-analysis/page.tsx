@@ -1184,7 +1184,7 @@ export default function Page() {
 
   // Defensive: always render main content
   const formatHeroCurrency = (value: number | null | undefined) => {
-    if (value == null || !Number.isFinite(value) || value === 0) return '—';
+    if (value == null || !Number.isFinite(value) || value === 0) return 'N/A';
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',

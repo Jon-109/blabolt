@@ -1178,8 +1178,8 @@ export default function BusinessDebtSummaryFormPage() {
                   <td className="px-2 py-2 text-right text-slate-700">${formatCurrency(row.monthlyPayment)}</td>
                   <td className="hidden px-2 py-2 text-right text-slate-700 md:table-cell">${formatCurrency(row.yearlyPayment)}</td>
                   <td className="px-2 py-2 text-right text-slate-700">${formatCurrency(row.totalBalance)}</td>
-                  <td className="px-2 py-2 text-right text-slate-700">{row.totalLimit > 0 ? `$${formatCurrency(row.totalLimit)}` : '—'}</td>
-                  <td className="px-2 py-2 text-right text-slate-700">{row.utilization !== null ? `${row.utilization.toFixed(1)}%` : '—'}</td>
+                  <td className="px-2 py-2 text-right text-slate-700">{row.totalLimit > 0 ? `$${formatCurrency(row.totalLimit)}` : 'N/A'}</td>
+                  <td className="px-2 py-2 text-right text-slate-700">{row.utilization !== null ? `${row.utilization.toFixed(1)}%` : 'N/A'}</td>
                 </tr>
               ))}
             </tbody>
@@ -1190,8 +1190,8 @@ export default function BusinessDebtSummaryFormPage() {
                 <td className="px-2 py-2 text-right">${formatCurrency(totals.monthlyPayment)}</td>
                 <td className="hidden px-2 py-2 text-right md:table-cell">${formatCurrency(totals.yearlyPayment)}</td>
                 <td className="px-2 py-2 text-right">${formatCurrency(totals.totalBalance)}</td>
-                <td className="px-2 py-2 text-right">{totals.totalLimit > 0 ? `$${formatCurrency(totals.totalLimit)}` : '—'}</td>
-                <td className="px-2 py-2 text-right">{overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : '—'}</td>
+                <td className="px-2 py-2 text-right">{totals.totalLimit > 0 ? `$${formatCurrency(totals.totalLimit)}` : 'N/A'}</td>
+                <td className="px-2 py-2 text-right">{overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : 'N/A'}</td>
               </tr>
             </tfoot>
           </table>
@@ -1213,7 +1213,7 @@ export default function BusinessDebtSummaryFormPage() {
           <div className="rounded-xl bg-emerald-50 p-4 text-center">
             <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Credit Utilization Rate</div>
             <div className="mt-1 text-xl font-bold text-emerald-800">
-              {overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : '—'}
+              {overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : 'N/A'}
             </div>
           </div>
         </div>

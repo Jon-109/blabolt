@@ -61,7 +61,7 @@ export default function IdentityPage({ data, smartGate, onChange, onNext }: Iden
             Statement Date
           </CardTitle>
           <CardDescription>
-            Use today or a recent statement date (SBA prefers within the last 90–120 days)
+            Use today or a recent statement date (SBA prefers within the last 90-120 days)
           </CardDescription>
         </CardHeader>
         <CardContent>

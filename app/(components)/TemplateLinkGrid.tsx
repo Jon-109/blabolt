@@ -2,11 +2,11 @@ import Link from 'next/link';
 import { ArrowRight, Clock3 } from 'lucide-react';
 
 const templates = [
-  { title: 'SBA Form 413', subtitle: 'Personal Financial Statement', time: '10–15 min', href: '/services/templates/personal-financial-statement', featured: true },
-  { title: 'Balance Sheet', subtitle: 'Assets, liabilities, and equity', time: '5–10 min', href: '/services/templates/balance-sheet' },
-  { title: 'Income Statement', subtitle: 'Revenue, expenses, and profit', time: '8–12 min', href: '/services/templates/income-statement' },
-  { title: 'Business Debt Summary', subtitle: 'Business balances and payments', time: '8–12 min', href: '/services/templates/business-debt-summary' },
-  { title: 'Personal Debt Summary', subtitle: 'Guarantor balances and payments', time: '5–8 min', href: '/services/templates/personal-debt-summary' },
+  { title: 'SBA Form 413', subtitle: 'Personal Financial Statement', time: '10-15 min', href: '/services/templates/personal-financial-statement', featured: true },
+  { title: 'Balance Sheet', subtitle: 'Assets, liabilities, and equity', time: '5-10 min', href: '/services/templates/balance-sheet' },
+  { title: 'Income Statement', subtitle: 'Revenue, expenses, and profit', time: '8-12 min', href: '/services/templates/income-statement' },
+  { title: 'Business Debt Summary', subtitle: 'Business balances and payments', time: '8-12 min', href: '/services/templates/business-debt-summary' },
+  { title: 'Personal Debt Summary', subtitle: 'Guarantor balances and payments', time: '5-8 min', href: '/services/templates/personal-debt-summary' },
 ];
 
 export default function TemplateLinkGrid() {
