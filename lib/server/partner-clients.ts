@@ -8,6 +8,7 @@ import {
   deriveFileReadinessScore,
   type BorrowerFileReadiness,
 } from '@/lib/partner/portfolio-os';
+import { deriveMissingEvidence } from '@/lib/partner/missing-evidence';
 import { mapWorkspaceSettings } from '@/lib/server/partner-portfolio';
 
 export type PartnerClientSummary = {
@@ -29,6 +30,9 @@ export type PartnerClientSummary = {
   overdueRequestCount: number;
   isStale: boolean;
   nextAction: string;
+  missingEvidenceCount: number;
+  missingEvidenceUrgentCount: number;
+  missingEvidenceTop: string | null;
   readiness: BorrowerFileReadiness;
 };
 
@@ -92,7 +96,7 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
         .limit(500),
       admin
         .from('loan_requests')
-        .select('id,user_id,status,service_type,loan_purpose,updated_at')
+        .select('id,user_id,status,service_type,loan_purpose,cover_letter_status,updated_at')
         .in('user_id', userIds)
         .in('status', ['draft', 'in_progress', 'submitted', 'completed'])
         .order('updated_at', { ascending: false })
@@ -263,6 +267,7 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
     const effectiveDscr = financialPeriodDscr ?? cashFlowDscr;
 
     let packageProgressPct: number | null = null;
+    let packageNextRequirementName: string | null = null;
     if (loanRequest?.id) {
       const applicableRequirements = filterApplicableRequirements(
         allRequirementRows,
@@ -274,10 +279,12 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       const visibleRequirements = settings.coverLetterEnabled
         ? applicableRequirements
         : applicableRequirements.filter((requirement) => String(requirement.requirement_key ?? '') !== 'cover_letter');
-      packageProgressPct = buildPackagingProgress(
+      const packageProgress = buildPackagingProgress(
         visibleRequirements,
         documentsByLoanRequest.get(String(loanRequest.id)) ?? [],
-      ).percentage;
+      );
+      packageProgressPct = packageProgress.percentage;
+      packageNextRequirementName = packageProgress.nextRequirement?.displayName ?? null;
     }
 
     const workspaceConnected = Boolean(userId);
@@ -299,6 +306,22 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       lastActivityAt,
     });
 
+    const missingEvidence = deriveMissingEvidence({
+      workspaceConnected,
+      packagingEnabled: settings.loanPackagingEnabled,
+      coverLetterEnabled: settings.coverLetterEnabled,
+      packageStatus: loanRequest ? String(loanRequest.status ?? '') : null,
+      packageProgressPct,
+      nextRequirementName: packageNextRequirementName,
+      missingFinancialPeriods: financialPeriodPlan.length - completedFinancialPeriods,
+      cashFlowRequired: settings.cashFlowRequired,
+      dscr: effectiveDscr,
+      overdueRequestCount: insight.overdueRequestCount,
+      waitingRequestCount: insight.waitingRequestCount,
+      submittedRequestCount: insight.submittedRequestCount,
+      coverLetterStatus: loanRequest ? String(loanRequest.cover_letter_status ?? '') : null,
+    });
+
     return {
       clientAccountId,
       userId,
@@ -318,6 +341,9 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       overdueRequestCount: insight.overdueRequestCount,
       isStale: insight.isStale,
       nextAction: insight.nextAction,
+      missingEvidenceCount: missingEvidence.length,
+      missingEvidenceUrgentCount: missingEvidence.filter((gap) => gap.severity === 'urgent').length,
+      missingEvidenceTop: missingEvidence[0]?.title ?? null,
       readiness,
     };
   });
@@ -346,6 +372,9 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       overdueRequestCount: 0,
       isStale: false,
       nextAction: 'Awaiting secure invitation acceptance',
+      missingEvidenceCount: 1,
+      missingEvidenceUrgentCount: 1,
+      missingEvidenceTop: 'Borrower workspace is not connected',
       readiness: deriveFileReadinessScore({
         workspaceConnected: false,
         invitationPending: true,

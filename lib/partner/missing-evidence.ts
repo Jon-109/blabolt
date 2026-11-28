@@ -1,6 +1,12 @@
 export type EvidenceGapSeverity = 'urgent' | 'warning' | 'info';
 export type EvidenceGap = { id: string; severity: EvidenceGapSeverity; title: string; recommendation: string };
 
+const severityRank: Record<EvidenceGapSeverity, number> = { urgent: 0, warning: 1, info: 2 };
+
+export function prioritizeMissingEvidence(gaps: EvidenceGap[]): EvidenceGap[] {
+  return [...gaps].sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
+}
+
 export function deriveMissingEvidence(input: {
   workspaceConnected: boolean;
   packagingEnabled?: boolean;
@@ -29,5 +35,5 @@ export function deriveMissingEvidence(input: {
   if (input.waitingRequestCount > 0) add('waiting-on-borrower', 'info', `${input.waitingRequestCount} evidence request${input.waitingRequestCount === 1 ? ' is' : 's are'} waiting on the borrower`, 'Confirm the borrower knows exactly which files or explanations are needed.');
   if (input.submittedRequestCount > 0) add('review-backlog', 'warning', `${input.submittedRequestCount} submitted item${input.submittedRequestCount === 1 ? ' is' : 's are'} awaiting partner review`, 'Review submitted evidence so the borrower is not blocked by partner backlog.');
   if (input.coverLetterEnabled !== false && input.packageStatus && input.coverLetterStatus !== 'approved') add('cover-letter-unapproved', 'info', 'Cover letter is not approved', input.coverLetterStatus === 'in_review' ? 'Complete the partner review decision.' : 'Generate, review, and approve the lender narrative before packaging.');
-  return gaps;
+  return prioritizeMissingEvidence(gaps);
 }
