@@ -115,7 +115,7 @@ function pushFinancialCheck(checks: PackageConsistencyCheck[], args: {
   });
 }
 
-function useOfFundsEntries(inputs: AnyRow): Array<{ description: string; amount: number }> {
+function extractUseOfFundsEntries(inputs: AnyRow): Array<{ description: string; amount: number }> {
   if (!Array.isArray(inputs.useOfFundsBreakdown)) return [];
   return inputs.useOfFundsBreakdown.flatMap((entry) => {
     const row = asRecord(entry);
@@ -215,7 +215,7 @@ export function derivePackageConsistencyChecks(input: PackageConsistencyInput): 
     .filter((period) => period.revenue != null)
     .sort((left, right) => right.year - left.year)[0] ?? null;
 
-  const useOfFunds = useOfFundsEntries(coverLetterInputs);
+  const useOfFunds = extractUseOfFundsEntries(coverLetterInputs);
   if (useOfFunds.length > 0 && loanAmount != null) {
     const useOfFundsTotal = useOfFunds.reduce((sum, entry) => sum + entry.amount, 0);
     pushAmountCheck(checks, {

@@ -11,6 +11,7 @@ import { syncPartnerDocumentRequestsForUploadedDocument } from '@/lib/server/par
 import { sendDocumentRequestSubmittedEmail } from '@/lib/server/partner-notifications';
 import { isFinancialExtractionFile, isFinancialExtractionRequirementKey, runPartnerFinancialExtraction } from '@/lib/server/partner-financial-extraction';
 import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
+import { hashUploadFileContent, validateUploadFileContent } from '@/lib/server/upload-validation';
 
 export const runtime = 'nodejs';
 
@@ -285,6 +286,11 @@ export async function POST(req: NextRequest) {
   const fileName = sanitizeFileName(file.name || 'upload.bin');
   const objectPath = `${auth.user.id}/${loanRequestId}/${requirementKey}/${Date.now()}-${randomUUID()}-${fileName}`;
   const fileBuffer = Buffer.from(await file.arrayBuffer());
+  const contentValidationError = validateUploadFileContent(fileBuffer, effectiveMimeType);
+  if (contentValidationError) {
+    return NextResponse.json({ error: contentValidationError }, { status: 400 });
+  }
+  const fileSha256 = hashUploadFileContent(fileBuffer);
 
   const uploadResult = await admin.storage
     .from('loan-package-documents')
@@ -317,6 +323,8 @@ export async function POST(req: NextRequest) {
         metadata: {
           bucket: 'loan-package-documents',
           original_file_name: file.name,
+          sha256: fileSha256,
+          content_validation: 'magic_bytes_v1_passed',
           ...buildRequirementSlotMetadata(requirementKey),
         },
       },

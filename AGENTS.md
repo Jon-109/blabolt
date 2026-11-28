@@ -26,6 +26,7 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
 ## Verification commands
 
 - `npm test` — vitest suite (tests/)
+- `npm run test:e2e` — Playwright critical smoke tests; runs its own dev server on port 3100 with dummy env vars
 - `npm run typecheck` — tsc
 - `npm run build` — production build; NOTE: intermittently fails in `next/font`
   due to build-time Google Fonts fetching (network flakiness, not code). Retry
@@ -56,3 +57,9 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
 - Borrower outreach emails use the existing Resend configuration and fail non-blockingly if email delivery is unavailable.
 - Lender-outreach follow-up reminders are scheduled in `vercel.json` and require `CRON_SECRET` (or `LENDER_OUTREACH_CRON_SECRET`) in production. They send an internal digest for follow-ups due within 24 hours or already overdue.
 - Follow-up completion can record structured lender outcomes. Positive outcomes create borrower-safe outcome milestones and advance the submission stage; terminal stages automatically close open follow-ups.
+
+## Upload security
+
+- Borrower evidence uploads use requirement MIME/size allowlists plus magic-byte validation in `lib/server/upload-validation.ts`; do not bypass `validateUploadFileContent` when adding upload routes.
+- Upload metadata includes a SHA-256 hash for scanner correlation and incident response.
+- Malware-scanning target architecture and current honest status are documented in `docs/upload-security-posture.md`.

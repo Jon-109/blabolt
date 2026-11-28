@@ -1193,7 +1193,7 @@ export default function PersonalFinancialStatementFormPage() {
       else if (key.startsWith('declarations.') || key.startsWith('sba413Page3Entries.')) setStepIndex(3);
       else setStepIndex(0);
       setTimeout(() => {
-        const escapedKey = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(key) : key.replace(/([\.\[\]])/g, '\\$1');
+        const escapedKey = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(key) : key.replace(/([.[\]])/g, '\\$1');
         const el = document.querySelector(`[name="${escapedKey}"], [data-field-key="${escapedKey}"] input, [data-field-key="${escapedKey}"] textarea, [data-field-key="${escapedKey}"] select, [aria-invalid="true"]`) as HTMLElement | null;
         if (el) {
           el.focus();

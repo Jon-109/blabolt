@@ -34,3 +34,8 @@ dist-ssr
 !.env.example
 supabase/functions/*/.env
 supabase/.temp
+
+# Playwright artifacts
+test-results/
+playwright-report/
+blob-report/

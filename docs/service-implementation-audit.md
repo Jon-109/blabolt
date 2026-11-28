@@ -12,6 +12,19 @@ Related documents:
 
 ---
 
+## P0 closeout update — 2026-11-28
+
+The historical audit findings below are preserved for context. Current closeout status:
+
+| Area | Status |
+|---|---|
+| Dependency audit | Resolved at the enforced CI threshold: `npm audit --audit-level=high` currently reports no high/critical vulnerabilities |
+| CI | Added for typecheck, unit tests, lint, lint baseline, dependency audit, production build, and Playwright smoke tests |
+| Lint | Baseline enforcement added; no new lint errors/growth are allowed while the legacy warning backlog is reduced |
+| Upload validation | Magic-byte/content validation, size/type enforcement, sanitization, and SHA-256 integrity metadata are live on both borrower evidence upload routes |
+| Malware scanning | Target architecture documented in `docs/upload-security-posture.md`; scanning infrastructure itself is not yet active |
+| Critical smoke coverage | Playwright smoke coverage now exercises the homepage, DSCR calculator, login/signup modes, checkout auth redirect, unauthenticated money/document API rejection, and Stripe webhook signature rejection |
+
 
 ---
 

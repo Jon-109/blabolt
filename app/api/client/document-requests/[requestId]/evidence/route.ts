@@ -15,6 +15,7 @@ import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isFinancialExtractionFile, isFinancialExtractionRequirementKey, runPartnerFinancialExtraction } from '@/lib/server/partner-financial-extraction';
 import { getPartnerWorkspaceSettingsForClient } from '@/lib/server/partner-workspace-settings';
+import { hashUploadFileContent, validateUploadFileContent } from '@/lib/server/upload-validation';
 
 export const runtime = 'nodejs';
 
@@ -277,6 +278,11 @@ export async function POST(
   const fileName = sanitizeFileName(file.name || 'evidence.bin');
   const objectPath = `${auth.user.id}/${loanRequestId}/${requirementKey}/${Date.now()}-${randomUUID()}-${fileName}`;
   const fileBuffer = Buffer.from(await file.arrayBuffer());
+  const contentValidationError = validateUploadFileContent(fileBuffer, effectiveMimeType);
+  if (contentValidationError) {
+    return NextResponse.json({ error: contentValidationError }, { status: 400 });
+  }
+  const fileSha256 = hashUploadFileContent(fileBuffer);
   const uploadResult = await admin.storage
     .from('loan-package-documents')
     .upload(objectPath, fileBuffer, { contentType: effectiveMimeType, upsert: false });
@@ -303,6 +309,8 @@ export async function POST(
       metadata: {
         bucket: 'loan-package-documents',
         original_file_name: file.name,
+        sha256: fileSha256,
+        content_validation: 'magic_bytes_v1_passed',
         partner_document_request_id: requestId,
         ...buildFinancialRequirementMetadata(requirementKey),
       },

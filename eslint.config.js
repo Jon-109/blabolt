@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', '.next', 'node_modules'] },
+  { ignores: ['dist', '.next', '.next-e2e', 'node_modules', 'next-env.d.ts', 'test-results', 'playwright-report', 'blob-report'] },
   {
     extends: [
       js.configs.recommended,
@@ -32,6 +32,8 @@ export default tseslint.config(
         'warn',
         { allowConstantExport: true },
       ],
+      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-unused-vars': 'warn',
     },
   }
 );
