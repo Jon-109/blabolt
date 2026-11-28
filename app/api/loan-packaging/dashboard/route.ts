@@ -32,6 +32,7 @@ import { applyRequirementOverride } from '@/lib/partner/portfolio-os';
 import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { listCoverLetterVersions } from '@/lib/server/cover-letter-versions';
+import { derivePackageConsistencyChecks } from '@/lib/partner/package-consistency';
 
 export const runtime = 'nodejs';
 
@@ -906,6 +907,19 @@ async function buildDashboardPayload(
     templateSharedContext,
   );
 
+  const packageConsistencyChecks = derivePackageConsistencyChecks({
+    loanAmount: normalizedLoanRequest?.loan_amount,
+    applicationAnnualRevenue: normalizedLoanRequest?.annual_revenue,
+    coverLetterInputs: normalizedLoanRequest?.cover_letter_inputs,
+    cashFlowAnalysis: normalizedCashFlowAnalysis
+      ? {
+          desiredAmount: normalizedCashFlowAnalysis.desired_amount,
+          financials: normalizedCashFlowAnalysis.financials,
+          debts: normalizedCashFlowAnalysis.debts,
+        }
+      : null,
+  });
+
   if (!normalizedLoanRequest) {
     return {
       loanRequest: null,
@@ -915,6 +929,7 @@ async function buildDashboardPayload(
       legacyTemplateSubmissions: [],
       progress: buildPackagingProgress(requirements, []),
       coverLetterVersions: [],
+      packageConsistencyChecks,
       sharedProfile,
       templateSharedContext,
       loanRequestTemplateContext,
@@ -986,6 +1001,7 @@ async function buildDashboardPayload(
     legacyTemplateSubmissions,
     progress: buildPackagingProgress(requirements, documentsWithDownloads),
     coverLetterVersions,
+    packageConsistencyChecks,
     sharedProfile,
     templateSharedContext,
     loanRequestTemplateContext,

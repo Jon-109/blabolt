@@ -43,6 +43,7 @@ import {
   deriveCoverLetterReviewSummary,
   type CoverLetterVersion,
 } from '@/lib/loan-packaging/cover-letter-versions';
+import type { PackageConsistencyCheck } from '@/lib/partner/package-consistency';
 
 interface LoanPackagingDashboardClientProps {
   headingClassName: string;
@@ -169,6 +170,7 @@ interface DashboardPayload {
   latestCashFlowAnalysisId: string | null;
   cashFlowSummary: CashFlowSummary | null;
   coverLetterVersions?: CoverLetterVersion[];
+  packageConsistencyChecks?: PackageConsistencyCheck[];
   privacy?: {
     partnerManaged: boolean;
     aiExtractionEnabled: boolean;
@@ -4820,6 +4822,17 @@ export default function LoanPackagingDashboardClient({
                         Every draft follows the same professional structure: financing request, borrower profile, use of funds and timing, repayment capacity, credit strengths and risk mitigation, then a concise closing. The generator uses the completed answers and available cash-flow analysis without inventing unsupported facts.
                       </p>
                     </div>
+
+                    {(dashboard?.packageConsistencyChecks?.length ?? 0) > 0 ? (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                        <p className="text-sm font-semibold text-amber-950">Package consistency check</p>
+                        <div className="mt-2 space-y-2">
+                          {(dashboard?.packageConsistencyChecks ?? []).slice(0, 3).map((check) => (
+                            <div key={check.id} className="text-sm leading-6 text-amber-950"><span className="font-semibold">{check.title}.</span> {check.recommendation}</div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
 
                     {latestCoverLetterVersion ? (
                       <div className={`rounded-xl border p-4 ${

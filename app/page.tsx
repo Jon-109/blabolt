@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import HomePageClient from './HomePageClient';
 
 const homePageUrl = 'https://www.businesslendingadvocate.com/';
-const homeOgImage = 'https://www.businesslendingadvocate.com/images/hero.png';
+const homeOgImage = 'https://www.businesslendingadvocate.com/images/og-preunderwriting-os.png';
 
 export const metadata: Metadata = {
   title: 'Business Lending Advocate | Pre-Underwriting OS for Business Loans',
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
         url: homeOgImage,
         width: 1200,
         height: 630,
-        alt: 'Business Lending Advocate home page',
+        alt: 'Business Lending Advocate pre-underwriting operating system diagram',
       },
     ],
   },
