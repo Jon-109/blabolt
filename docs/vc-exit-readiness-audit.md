@@ -87,6 +87,7 @@ The partner portal has been implemented as a **banker portfolio operating system
 - sort and drill into a transparent file-readiness score composed of evidence/package completeness, structured financial coverage, workflow health, and workspace engagement, with explicit blockers and a non-credit-decision disclaimer;
 - preserve immutable cover-letter versions, let borrowers submit lender narratives for partner review, approve or return them with notes, generate the approved PDF from the reviewed version, and optionally require partner approval before packaging;
 - run deterministic cross-artifact consistency checks for use-of-funds reconciliation, stale cover-letter figures, cash-flow request amounts and revenue, structured financial periods, and debt-service conflicts;
+- derive actionable missing-evidence gaps across package requirements, structured financial coverage, cash-flow evidence, borrower requests, review backlog, workspace connection, and cover-letter approval;
 - enforce borrower template access at both the application and database layers so partner controls cannot be bypassed merely by using legacy template routes.
 
 This materially strengthens the exit narrative because it shifts BLA from episodic borrower services toward recurring lender/advisor workflow infrastructure. The strongest venture-scale positioning is:

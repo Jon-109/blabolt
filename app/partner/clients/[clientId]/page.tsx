@@ -16,6 +16,7 @@ import {
 import { buildPackagingProgress, filterApplicableRequirements } from '@/lib/admin/client-dashboard';
 import { listCoverLetterVersions } from '@/lib/server/cover-letter-versions';
 import { derivePackageConsistencyChecks } from '@/lib/partner/package-consistency';
+import { deriveMissingEvidence } from '@/lib/partner/missing-evidence';
 import { PartnerClientWorkspace } from './PartnerClientWorkspace';
 
 export const dynamic = 'force-dynamic';
@@ -112,6 +113,7 @@ export default async function PartnerClientPage({ params }: PageProps) {
     : [];
 
   let packageProgressPct: number | null = null;
+  let packageNextRequirementName: string | null = null;
   if (loanRequest?.id && borrowerUserId) {
     const { data: packageDocumentRows } = await admin
       .from('loan_request_documents')
@@ -129,7 +131,9 @@ export default async function PartnerClientPage({ params }: PageProps) {
     const visibleRequirements = workspace.settings.coverLetterEnabled
       ? applicableRequirements
       : applicableRequirements.filter((requirement) => String(requirement.requirement_key ?? '') !== 'cover_letter');
-    packageProgressPct = buildPackagingProgress(visibleRequirements, (packageDocumentRows ?? []) as AnyRow[]).percentage;
+    const packageProgress = buildPackagingProgress(visibleRequirements, (packageDocumentRows ?? []) as AnyRow[]);
+    packageProgressPct = packageProgress.percentage;
+    packageNextRequirementName = packageProgress.nextRequirement?.displayName ?? null;
   }
 
   const financialPeriodPlan = buildFinancialPeriodPlan(workspace.settings.financialPeriodConfig);
@@ -164,6 +168,21 @@ export default async function PartnerClientPage({ params }: PageProps) {
     overdueRequestCount: overdueCount,
     aiReviewCount,
     lastActivityAt,
+  });
+  const missingEvidence = deriveMissingEvidence({
+    workspaceConnected: Boolean(borrowerUserId),
+    packagingEnabled: workspace.settings.loanPackagingEnabled,
+    coverLetterEnabled: workspace.settings.coverLetterEnabled,
+    packageStatus: typeof loanRequest?.status === 'string' ? loanRequest.status : null,
+    packageProgressPct,
+    nextRequirementName: packageNextRequirementName,
+    missingFinancialPeriods: financialPeriodPlan.length - completedFinancialPeriods,
+    cashFlowRequired: workspace.settings.cashFlowRequired,
+    dscr: effectiveDscr,
+    overdueRequestCount: overdueCount,
+    waitingRequestCount: waitingCount,
+    submittedRequestCount: submittedCount,
+    coverLetterStatus: typeof loanRequest?.cover_letter_status === 'string' ? loanRequest.cover_letter_status : null,
   });
   const packageConsistencyHasInputs = Boolean(loanRequest?.id || (cashFlowResult.data as AnyRow | null)?.id || workspace.financialPeriods.length);
   const packageConsistencyChecks = derivePackageConsistencyChecks({
@@ -209,6 +228,7 @@ export default async function PartnerClientPage({ params }: PageProps) {
           initialCoverLetterVersions={coverLetterVersions}
           packageConsistencyChecks={packageConsistencyChecks}
           packageConsistencyHasInputs={packageConsistencyHasInputs}
+          missingEvidence={missingEvidence}
         />
       </div>
     </main>
