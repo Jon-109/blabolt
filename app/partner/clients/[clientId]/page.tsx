@@ -9,11 +9,13 @@ import { loadPartnerClientWorkspace, type AnyRow } from '@/lib/server/partner-po
 import {
   applyRequirementOverride,
   buildFinancialPeriodPlan,
+  deriveAnnualizedDebtService,
   deriveFileReadinessScore,
   deriveLoanPortfolioMetrics,
 } from '@/lib/partner/portfolio-os';
 import { buildPackagingProgress, filterApplicableRequirements } from '@/lib/admin/client-dashboard';
 import { listCoverLetterVersions } from '@/lib/server/cover-letter-versions';
+import { derivePackageConsistencyChecks } from '@/lib/partner/package-consistency';
 import { PartnerClientWorkspace } from './PartnerClientWorkspace';
 
 export const dynamic = 'force-dynamic';
@@ -74,10 +76,10 @@ export default async function PartnerClientPage({ params }: PageProps) {
       .order('updated_at', { ascending: false })
       .limit(100),
     borrowerUserId
-      ? admin.from('cash_flow_analyses').select('id,dscr,status,updated_at').eq('user_id', borrowerUserId).order('updated_at', { ascending: false }).limit(1).maybeSingle()
+      ? admin.from('cash_flow_analyses').select('id,dscr,status,desired_amount,financials,debts,updated_at').eq('user_id', borrowerUserId).order('updated_at', { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
     borrowerUserId
-      ? admin.from('loan_requests').select('id,status,service_type,loan_purpose,loan_amount,cover_letter_status,updated_at').eq('user_id', borrowerUserId).order('updated_at', { ascending: false }).limit(1).maybeSingle()
+      ? admin.from('loan_requests').select('id,status,service_type,loan_purpose,loan_amount,annual_revenue,cover_letter_status,cover_letter_inputs,updated_at').eq('user_id', borrowerUserId).order('updated_at', { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
     admin
       .from('document_requirements')
@@ -163,6 +165,21 @@ export default async function PartnerClientPage({ params }: PageProps) {
     aiReviewCount,
     lastActivityAt,
   });
+  const packageConsistencyHasInputs = Boolean(loanRequest?.id || (cashFlowResult.data as AnyRow | null)?.id || workspace.financialPeriods.length);
+  const packageConsistencyChecks = derivePackageConsistencyChecks({
+    loanAmount: loanRequest?.loan_amount,
+    applicationAnnualRevenue: loanRequest?.annual_revenue,
+    coverLetterInputs: loanRequest?.cover_letter_inputs,
+    cashFlowAnalysis: cashFlowResult.data
+      ? {
+          desiredAmount: (cashFlowResult.data as AnyRow).desired_amount,
+          financials: (cashFlowResult.data as AnyRow).financials,
+          debts: (cashFlowResult.data as AnyRow).debts,
+        }
+      : null,
+    financialPeriods: workspace.financialPeriods,
+    portfolioAnnualDebtService: deriveAnnualizedDebtService(workspace.loans),
+  });
 
   return (
     <main className="min-h-screen bg-slate-100 px-3 py-4 text-slate-950 sm:px-5 lg:px-8">
@@ -190,6 +207,8 @@ export default async function PartnerClientPage({ params }: PageProps) {
           }}
           loanRequest={loanRequest}
           initialCoverLetterVersions={coverLetterVersions}
+          packageConsistencyChecks={packageConsistencyChecks}
+          packageConsistencyHasInputs={packageConsistencyHasInputs}
         />
       </div>
     </main>
