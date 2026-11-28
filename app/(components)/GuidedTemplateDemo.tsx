@@ -79,12 +79,12 @@ export default function GuidedTemplateDemo({ compact = false }: { compact?: bool
       : 'Submit';
 
   return (
-    <div className={`grid gap-3 ${compact ? 'lg:grid-cols-[0.95fr_118px_1.05fr]' : 'lg:grid-cols-[0.9fr_118px_1.1fr]'} lg:items-stretch`}>
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <div className={`grid grid-cols-1 gap-3 ${compact ? 'lg:grid-cols-[0.95fr_118px_1.05fr]' : 'lg:grid-cols-[0.9fr_118px_1.1fr]'} lg:items-stretch`}>
+      <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex items-center justify-between gap-3"><div><p className="text-[11px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 1 • Guided questions</p><p className="mt-1 text-sm font-extrabold text-slate-950">Personal Financial Statement</p></div><PenLine className="h-5 w-5 text-cyan-800" /></div>
         <p className="mt-2 text-xs leading-5 text-slate-600">Answer in plain English. The totals and SBA categories are handled behind the scenes.</p>
         <div className="mt-3 space-y-2">
-          {questions.map(([label, value], index) => <label key={label} className="grid items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_120px]"><span className="text-xs font-bold leading-5 text-slate-700">{label}</span><span className="flex min-h-9 items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2"><span className={`text-xs font-extrabold text-slate-900 transition-opacity duration-300 ${formHasValues ? 'template-demo-value opacity-100' : 'opacity-0'}`} style={{ animationDelay: `${index * 180}ms` }}>{value}</span>{formHasValues ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : null}</span></label>)}
+          {questions.map(([label, value], index) => <label key={label} className="grid grid-cols-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_120px]"><span className="text-xs font-bold leading-5 text-slate-700">{label}</span><span className="flex min-h-9 items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2"><span className={`text-xs font-extrabold text-slate-900 transition-opacity duration-300 ${formHasValues ? 'template-demo-value opacity-100' : 'opacity-0'}`} style={{ animationDelay: `${index * 180}ms` }}>{value}</span>{formHasValues ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : null}</span></label>)}
         </div>
         <div className={`mt-3 rounded-xl px-3 py-2.5 transition ${formHasValues ? 'bg-[#0b3345] text-white' : 'bg-slate-100 text-slate-400'}`}><span className="text-xs font-bold">Estimated net worth</span><span className={`ml-3 text-sm font-black ${formHasValues ? '' : 'opacity-0'}`}>$489,300</span></div>
       </div>
@@ -97,7 +97,7 @@ export default function GuidedTemplateDemo({ compact = false }: { compact?: bool
         </button>
       </div>
 
-      <div className={`relative overflow-hidden rounded-2xl border bg-white p-3 shadow-[0_22px_60px_-40px_rgba(15,23,42,0.55)] transition ${ready ? 'border-emerald-300' : 'border-slate-300'} sm:p-4`}>
+      <div className={`relative min-w-0 overflow-hidden rounded-2xl border bg-white p-3 shadow-[0_22px_60px_-40px_rgba(15,23,42,0.55)] transition ${ready ? 'border-emerald-300' : 'border-slate-300'} sm:p-4`}>
         <div className="mb-3 flex items-center justify-between gap-3"><div><p className="text-[11px] font-black uppercase tracking-[0.14em] text-amber-800">Step 2 • Generated document</p><p className="mt-1 text-sm font-extrabold text-slate-950">Personal Financial Statement</p></div><button type="button" disabled={!ready} onClick={() => setDownloaded(true)} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-extrabold transition ${ready ? 'template-download-pop bg-emerald-600 text-white hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-100 text-slate-400'}`}><Download className="h-3.5 w-3.5" />{downloaded ? 'Download simulated' : 'Download PDF'}</button></div>
         <div className={`relative mx-auto overflow-hidden rounded-lg border border-slate-200 bg-slate-100 ${compact ? 'h-[390px]' : 'h-[450px]'}`}>
           <div onAnimationEnd={handlePdfScrollComplete} className={`guided-sba-page-two template-pdf-document absolute inset-x-0 top-0 bg-white transition-opacity duration-700 ${ready ? 'template-pdf-document-submitted' : ''}`}>

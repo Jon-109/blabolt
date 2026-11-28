@@ -154,13 +154,13 @@ export default function LoanPackagingDemo({ compact = false }: { compact?: boole
         </div>
       </div>
 
-      <div className={`grid ${compact ? 'lg:grid-cols-[180px_minmax(0,1fr)]' : 'lg:grid-cols-[220px_minmax(0,1fr)]'}`}>
+      <div className={`grid grid-cols-1 ${compact ? 'lg:grid-cols-[180px_minmax(0,1fr)]' : 'lg:grid-cols-[220px_minmax(0,1fr)]'}`}>
         <aside className="border-b border-slate-200 bg-slate-50/80 p-3 lg:border-b-0 lg:border-r lg:p-4">
           <p className="text-[11px] font-black uppercase tracking-[0.14em] text-slate-500">Workflow status</p>
           <div className="mt-2 grid grid-cols-2 gap-2 lg:mt-3 lg:block lg:space-y-2">
             {sectionMeta.map((section, index) => (
               <button key={section.id} type="button" onClick={() => setActiveSection(section.id)} className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${activeSection === section.id ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:bg-white/70'}`}>
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px]">{index + 1}</span>{section.title}
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px]">{index + 1}</span><span className="min-w-0 truncate">{section.title}</span>
               </button>
             ))}
           </div>
@@ -170,7 +170,7 @@ export default function LoanPackagingDemo({ compact = false }: { compact?: boole
           </div>
         </aside>
 
-        <div aria-live="polite" className={compact ? 'p-3 sm:p-4' : 'p-4 sm:p-6'}>
+        <div aria-live="polite" className={compact ? 'min-w-0 p-3 sm:p-4' : 'min-w-0 p-4 sm:p-6'}>
           <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
               <p className="text-sm font-extrabold text-slate-950">{activeMeta.title}</p>
@@ -180,22 +180,22 @@ export default function LoanPackagingDemo({ compact = false }: { compact?: boole
           </div>
 
           {activeSection === 'loan-profile' ? (
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="text-xs font-bold text-slate-700">Business Name<input value={businessName} onChange={(event) => setBusinessName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
               <label className="text-xs font-bold text-slate-700">Loan Purpose<select value={loanPurpose} onChange={(event) => setLoanPurpose(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"><option>Equipment Purchase</option><option>Working Capital</option><option>Business Acquisition</option><option>Commercial Real Estate Purchase</option></select></label>
               <label className="text-xs font-bold text-slate-700">Loan Amount<div className="relative mt-1.5"><span className="absolute left-3 top-2 text-sm text-slate-500">$</span><input value={loanAmount} onChange={(event) => setLoanAmount(event.target.value)} className="w-full rounded-lg border border-slate-300 py-2 pl-7 pr-3 text-sm font-medium outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></div></label>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 sm:col-span-3"><p className="text-[11px] font-black uppercase tracking-[0.12em] text-blue-700">Use of funds</p><div className="mt-2 grid gap-2 sm:grid-cols-3"><div className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-700">Service vehicles <span className="float-right">$240,000</span></div><div className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-700">Diagnostic equipment <span className="float-right">$85,000</span></div><div className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-700">Working capital <span className="float-right">$25,000</span></div></div></div>
+              <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 sm:col-span-3"><p className="text-[11px] font-black uppercase tracking-[0.12em] text-blue-700">Use of funds</p><div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3"><div className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-700">Service vehicles <span className="float-right">$240,000</span></div><div className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-700">Diagnostic equipment <span className="float-right">$85,000</span></div><div className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-700">Working capital <span className="float-right">$25,000</span></div></div></div>
             </div>
           ) : null}
 
           {activeSection === 'documents' ? (
             <div className="mt-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-600">{completedDocuments} of {documents.length} required documents complete</p><div className="h-1.5 w-36 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(completedDocuments / documents.length) * 100}%` }} /></div></div>
-              <div className={`grid gap-2 ${compact ? 'md:grid-cols-2' : 'xl:grid-cols-2'}`}>
+              <div className={`grid grid-cols-1 gap-2 ${compact ? 'md:grid-cols-2' : 'xl:grid-cols-2'}`}>
                 {documents.map((document) => (
-                  <div key={document.id} className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition hover:shadow-sm ${completeStatuses.has(document.status) ? 'border-emerald-300 bg-emerald-100/80' : 'border-slate-200 bg-white hover:border-blue-300'}`}>
+                  <div key={document.id} className={`flex flex-col gap-3 rounded-xl border p-3 transition hover:shadow-sm sm:flex-row sm:items-center sm:justify-between ${completeStatuses.has(document.status) ? 'border-emerald-300 bg-emerald-100/80' : 'border-slate-200 bg-white hover:border-blue-300'}`}>
                     <div className="flex min-w-0 items-start gap-2.5"><span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${completeStatuses.has(document.status) ? 'bg-emerald-600 text-white' : document.template ? 'bg-indigo-50 text-indigo-700' : 'bg-blue-50 text-blue-700'}`}>{completeStatuses.has(document.status) ? <Check className="h-4 w-4" /> : document.template ? <FileText className="h-4 w-4" /> : <Upload className="h-4 w-4" />}</span><span className="min-w-0"><span className="block truncate text-xs font-extrabold text-slate-900">{document.name}</span><span className="mt-0.5 block truncate text-[11px] text-slate-500">{document.detail}</span></span></div>
-                    {completeStatuses.has(document.status) ? <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white"><Check className="h-3 w-3" />Submitted</span> : <div className="flex shrink-0 gap-1.5"><button type="button" onClick={() => completeDocument(document.id, 'uploaded')} className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100"><Upload className="h-3 w-3" />Upload</button>{document.template ? <button type="button" onClick={() => completeDocument(document.id, 'generated')} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"><FileText className="h-3 w-3" />Use template</button> : null}</div>}
+                    {completeStatuses.has(document.status) ? <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white"><Check className="h-3 w-3" />Submitted</span> : <div className="flex shrink-0 flex-wrap gap-1.5"><button type="button" onClick={() => completeDocument(document.id, 'uploaded')} className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100"><Upload className="h-3 w-3" />Upload</button>{document.template ? <button type="button" onClick={() => completeDocument(document.id, 'generated')} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"><FileText className="h-3 w-3" />Use template</button> : null}</div>}
                   </div>
                 ))}
               </div>
@@ -206,10 +206,10 @@ export default function LoanPackagingDemo({ compact = false }: { compact?: boole
           {activeSection === 'cover-letter' ? (
             <div className="mt-4">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{['Business Overview', 'Use of Funds', 'Repayment', 'Review'].map((tab, index) => <div key={tab} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold ${index < 3 ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white">{index < 3 ? <Check className="h-3 w-3" /> : 4}</span>{tab}</div>)}</div>
-              <div className="mt-3 grid gap-3 lg:grid-cols-[0.88fr_1.12fr]">
+              <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[0.88fr_1.12fr]">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <p className="text-xs font-extrabold text-slate-950">Sample inputs used to generate the draft</p>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
                     <label className="text-[11px] font-bold text-slate-600">What does the business do?<input value={coverInputs.businessDescription} onChange={(event) => updateCoverInput('businessDescription', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
                     <label className="text-[11px] font-bold text-slate-600">Industry<input value={coverInputs.industry} onChange={(event) => updateCoverInput('industry', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
                     <label className="text-[11px] font-bold text-slate-600">How will the funds be used?<input value={coverInputs.useOfFunds} onChange={(event) => updateCoverInput('useOfFunds', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
@@ -223,7 +223,7 @@ export default function LoanPackagingDemo({ compact = false }: { compact?: boole
           ) : null}
 
           {activeSection === 'package' ? (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className={`rounded-xl border p-4 ${progress === 100 ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}><Package className={`h-5 w-5 ${progress === 100 ? 'text-emerald-700' : 'text-amber-800'}`} /><p className="mt-3 text-sm font-extrabold text-slate-950">Build & Download ZIP</p><p className="mt-1 text-xs leading-5 text-slate-600">Combines the approved cover letter and completed documents into one organized package.</p><button type="button" disabled={progress < 100} onClick={() => setPackageBuilt(true)} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><Download className="h-3.5 w-3.5" />{packageBuilt ? 'Sample ZIP prepared' : 'Build sample package'}</button></div>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><Link2 className="h-5 w-5 text-blue-700" /><p className="mt-3 text-sm font-extrabold text-slate-950">Create Secure Lender Link</p><p className="mt-1 text-xs leading-5 text-slate-600">Share a controlled lender portal with an expiration date instead of emailing loose attachments.</p><button type="button" disabled={progress < 100} onClick={() => setLinkPreviewOpen((current) => !current)} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><Eye className="h-3.5 w-3.5" />{linkPreviewOpen ? 'Hide sample link' : 'Preview sample link'}</button></div>
               {progress < 100 ? <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-900 sm:col-span-2"><strong>Demo next step:</strong> finish the document checklist and approve the cover letter to unlock package delivery.</div> : null}
