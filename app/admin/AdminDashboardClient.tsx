@@ -869,6 +869,12 @@ export default function AdminDashboardClient() {
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300">Pipeline Value</p>
                 <p className="text-xl font-bold text-white">{dashboard ? money.format(dashboard.kpis.yearlyRevenue) : loading ? '...' : '$0'}</p>
               </div>
+              <a
+                href="/admin/lender-outreach"
+                className="rounded-2xl border border-emerald-300/30 bg-emerald-400 px-4 py-3 text-xs font-bold text-emerald-950 shadow-lg shadow-emerald-950/20"
+              >
+                Lender Outreach
+              </a>
               <button
                 type="button"
                 onClick={() => void loadEverything()}

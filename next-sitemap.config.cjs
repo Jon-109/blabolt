@@ -1,6 +1,6 @@
 /** @type {import('next-sitemap').IConfig} */
 module.exports = {
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'https://businesslendingadvocate.com',
+  siteUrl: (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.businesslendingadvocate.com').replace('https://businesslendingadvocate.com', 'https://www.businesslendingadvocate.com'),
   generateRobotsTxt: true,
   generateIndexSitemap: false, // Set to true if you expect more than 50k URLs
   
@@ -13,8 +13,23 @@ module.exports = {
     '/login',
     '/_next/*',
     '/admin/*',
+    '/checkout/*',
+    '/customer-dashboard',
+    '/email/*',
+    '/loan-packaging',
+    '/manifest.webmanifest',
+    '/robots.txt',
+    '/sitemap.xml',
+    '/sba-413',
+    '/templates',
+    '/templates/*',
   ],
   
+  // Include important server-rendered marketing routes that next-sitemap cannot discover from static build output.
+  additionalPaths: async (config) => [
+    await config.transform(config, '/partner'),
+  ],
+
   // robots.txt configuration
   robotsTxtOptions: {
     policies: [
@@ -29,6 +44,12 @@ module.exports = {
           '/login',
           '/_next/',
           '/admin/',
+          '/checkout/',
+          '/customer-dashboard',
+          '/email/',
+          '/loan-packaging',
+          '/sba-413',
+          '/templates',
         ],
       },
     ],

@@ -23,6 +23,7 @@ export const metadata = {
 
 import React from "react";
 import Image from "next/image";
+import Link from "next/link";
 
 import Testimonials from "../../(components)/shared/Testimonials";
 
@@ -54,12 +55,12 @@ export default function BlogPost() {
     />
     <div className="min-h-screen bg-gradient-to-br from-[#f6f8fc] via-[#eaf1fb] to-[#f2f6fa] pb-20">
       {/* HERO SECTION */}
-      <section className="w-full bg-gradient-to-r from-[#2e2eec] via-[#5f7cff] to-[#7edaff] py-6 md:py-8 px-4 md:px-0 relative shadow-xl">
+      <section className="home-dossier-bg relative w-full bg-[#071824] px-4 py-8 shadow-xl md:px-0">
         <div className="max-w-5xl mx-auto text-center text-white relative z-10">
           <h1 className="text-3xl md:text-4xl font-extrabold leading-tight drop-shadow-lg mb-2">
-            How to Make Your Business Loan-Ready: <span className="text-[#ffe066]">5 Mistakes</span> That Get Applications Rejected
+            How to Make Your Business Loan-Ready: <span className="text-amber-300">5 Mistakes</span> That Get Applications Rejected
           </h1>
-          <p className="text-base md:text-lg font-medium text-[#e0e8ff] mb-4 italic">
+          <p className="text-base md:text-lg font-medium text-slate-300 mb-4 italic">
             Avoid the common financial red flags that turn lenders away, and learn what you can do today to improve your chances of approval.
           </p>
         </div>
@@ -78,7 +79,7 @@ export default function BlogPost() {
               <p className="mb-2 font-semibold text-blue-900">Need a shortcut?</p>
               <ul className="list-disc pl-6 text-blue-800">
                 <li>
-                  <a href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">Cash-Flow Analysis</a>, and <a href="/loan-services" className="underline hover:text-blue-600 font-medium">Loan Services</a> tackle every mistake in one swoop.
+                  <Link href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">Cash-Flow Analysis</Link>, and <Link href="/loan-services" className="underline hover:text-blue-600 font-medium">Loan Services</Link> tackle every mistake in one swoop.
                 </li>
               </ul>
             </div>
@@ -123,10 +124,10 @@ export default function BlogPost() {
           <div className="bg-blue-50 border-l-4 border-blue-400 rounded-lg p-4 mt-2">
             <span className="font-semibold text-blue-900">Quick fix:</span>
             <ul className="list-disc pl-6 mt-1 text-blue-800">
-              <li>Run the numbers today with our <a href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">free online DSCR Calculator</a> (no email required).</li>
+              <li>Run the numbers today with our <Link href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">free quick cash-flow check</Link> (no credit pull required).</li>
               <li>Boost the numerator: raise prices a few dollars, upsell add-ons, or trim low-margin services.</li>
               <li>Shrink the denominator: refinance high-interest cards or stretch short-term notes to longer terms.</li>
-              <li>Get a <a href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">Comprehensive Cash-Flow</a>. We routinely lift DSCR from 0.95 to 1.30 in 60 days for mom-and-pop shops.</li>
+              <li>Get a <Link href="/?analysis=bank#loan-readiness-check" className="underline hover:text-blue-600 font-medium">free bank-level cash-flow analysis</Link>. It helps reconcile historical performance, current run-rate, existing debt, and supported add-backs before a lender asks harder questions.</li>
             </ul>
           </div>
         </section>
@@ -140,7 +141,7 @@ export default function BlogPost() {
             <ul className="list-disc pl-6 mt-1 text-yellow-800">
               <li>Assemble a single, cloud-shared folder with tax returns, YTD P&amp;L, balance sheet, debt schedule, and a one-page use-of-funds statement.</li>
               <li>Label files clearly (e.g., 2024-Business-Tax-Return.pdf).</li>
-              <li>Our <a href="/loan-services" className="underline hover:text-yellow-700 font-medium">Loan-Packaging service</a> does this for you and adds a lender-friendly table of contents.</li>
+              <li>Our <Link href="/loan-services" className="underline hover:text-yellow-700 font-medium">Loan-Packaging service</Link> does this for you and adds a lender-friendly table of contents.</li>
             </ul>
           </div>
         </section>
@@ -214,18 +215,18 @@ export default function BlogPost() {
               </tbody>
             </table>
           </div>
-          <p className="mt-4 text-slate-600">A deeper dive into the 5 C’s is coming in its own post. For now, this checklist alone puts you ahead of 80% of applicants.</p>
+          <p className="mt-4 text-slate-600">A deeper dive into the 5 C’s is coming in its own post. For now, this checklist alone puts you ahead of many unprepared applicants.</p>
         </section>
 
         {/* CTA Section */}
         <section className="text-center mt-12">
           <h2 className="text-2xl font-bold mb-4 text-blue-900">Ready for the Easy Way?</h2>
           <div className="flex flex-col md:flex-row gap-4 justify-center">
-            <a href="/cash-flow-analysis" className="flex-1 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-lg shadow-lg transition">Free DSCR Calculator → <span className="font-normal">See if you qualify in 60 seconds.</span></a>
-            <a href="/cash-flow-analysis" className="flex-1 px-6 py-4 bg-green-600 hover:bg-green-700 text-white rounded-xl font-semibold text-lg shadow-lg transition">Comprehensive Cash-Flow Analysis → <span className="font-normal">Find hidden gaps before a lender does.</span></a>
-            <a href="/loan-services" className="flex-1 px-6 py-4 bg-yellow-500 hover:bg-yellow-600 text-slate-900 rounded-xl font-semibold text-lg shadow-lg transition">Loan-Packaging &amp; Brokering → <span className="font-normal">Deliver a bulletproof file and let us shop it for best terms.</span></a>
+            <Link href="/cash-flow-analysis" className="flex-1 rounded-xl bg-[#0b3345] px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-[#15566d]">Quick Cash-Flow Check <span className="font-normal">Get a directional repayment view.</span></Link>
+            <Link href="/?analysis=bank#loan-readiness-check" className="flex-1 rounded-xl bg-emerald-700 px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-emerald-600">Bank-Level Cash-Flow Analysis <span className="font-normal">Find hidden gaps before a lender does.</span></Link>
+            <Link href="/loan-services" className="flex-1 px-6 py-4 bg-[#f5c86a] text-[#071824] hover:bg-[#ffda88] rounded-xl font-semibold text-lg shadow-lg transition">Loan Packaging and Brokering <span className="font-normal">Build a cleaner file and choose the right level of lender support.</span></Link>
           </div>
-          <p className="mt-6 text-lg text-slate-700">Book your complimentary strategy call now and let <span className="font-bold text-blue-700">Business Lending Advocate</span> put you on the fast track to <span className="font-bold text-green-700">Approved!</span></p>
+          <p className="mt-6 text-lg text-slate-700">Use the free readiness workflow and let <span className="font-bold text-blue-700">Business Lending Advocate</span> help you build a clearer, more reviewable file before a lender makes the credit decision.</p>
         </section>
       </article>
     </div>

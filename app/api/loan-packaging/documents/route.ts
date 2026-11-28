@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { buildPackagingProgress } from '@/lib/admin/client-dashboard';
-import { documentRequirementMatchesLoanPurpose, normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
+import {
+  requirementMatchesAnyPurpose,
+  resolveApplicableLoanPurposes,
+} from '@/lib/loan-packaging/requirement-resolution';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
@@ -88,11 +91,9 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
+  const applicablePurposes = resolveApplicableLoanPurposes(loanRequest as AnyRow);
   const applicableRequirements = ((requirementsResult.data ?? []) as AnyRow[]).filter((requirement) =>
-    documentRequirementMatchesLoanPurpose(
-      typeof requirement.loan_purpose === 'string' ? requirement.loan_purpose : null,
-      normalizeLoanPurpose(typeof loanRequest.loan_purpose === 'string' ? loanRequest.loan_purpose : null),
-    ),
+    requirementMatchesAnyPurpose(requirement.loan_purpose, applicablePurposes),
   );
 
   const requirement = applicableRequirements.find(

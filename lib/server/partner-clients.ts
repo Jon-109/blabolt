@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { buildPackagingProgress, filterApplicableRequirements } from '@/lib/admin/client-dashboard';
+import { resolveApplicableLoanPurposes } from '@/lib/loan-packaging/requirement-resolution';
 import { deriveClientPortfolioInsight } from '@/lib/partner/portfolio';
 import type { PartnerDocumentRequestStatus } from '@/lib/partner/document-requests';
 import {
@@ -291,6 +292,7 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
         allRequirementRows,
         typeof loanRequest.service_type === 'string' ? loanRequest.service_type : 'loan_packaging',
         typeof loanRequest.loan_purpose === 'string' ? loanRequest.loan_purpose : null,
+        resolveApplicableLoanPurposes(loanRequest as AnyRow).slice(1),
       )
         .map((requirement) => applyRequirementOverride(requirement, settings.documentRequirementOverrides))
         .filter(Boolean) as AnyRow[];

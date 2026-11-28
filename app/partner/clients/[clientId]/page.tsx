@@ -14,6 +14,7 @@ import {
   deriveLoanPortfolioMetrics,
 } from '@/lib/partner/portfolio-os';
 import { buildPackagingProgress, filterApplicableRequirements } from '@/lib/admin/client-dashboard';
+import { resolveApplicableLoanPurposes } from '@/lib/loan-packaging/requirement-resolution';
 import { listCoverLetterVersions } from '@/lib/server/cover-letter-versions';
 import { derivePackageConsistencyChecks } from '@/lib/partner/package-consistency';
 import { deriveMissingEvidence } from '@/lib/partner/missing-evidence';
@@ -85,7 +86,7 @@ export default async function PartnerClientPage({ params }: PageProps) {
     admin
       .from('document_requirements')
       .select('requirement_key,service_type,loan_purpose,is_active,display_name,description,required,category,sort_order,template_key')
-      .eq('service_type', 'loan_packaging')
+      .in('service_type', ['loan_packaging', 'loan_brokering'])
       .eq('is_active', true)
       .order('sort_order', { ascending: true })
       .limit(200),
@@ -142,6 +143,7 @@ export default async function PartnerClientPage({ params }: PageProps) {
       (requirementsResult.data ?? []) as AnyRow[],
       typeof loanRequest.service_type === 'string' ? loanRequest.service_type : 'loan_packaging',
       typeof loanRequest.loan_purpose === 'string' ? loanRequest.loan_purpose : null,
+      resolveApplicableLoanPurposes(loanRequest as AnyRow).slice(1),
     )
       .map((requirement) => applyRequirementOverride(requirement, workspace.settings.documentRequirementOverrides))
       .filter(Boolean) as AnyRow[];

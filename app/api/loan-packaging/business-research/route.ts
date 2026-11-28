@@ -15,6 +15,7 @@ const researchRequestSchema = z.object({
   businessName: z.string().trim().min(2).max(200),
   location: z.string().trim().max(200).optional().default(''),
   websiteUrl: z.string().trim().max(500).optional().default(''),
+  additionalContext: z.string().trim().max(1200).optional().default(''),
 });
 
 const researchSuggestionsSchema = z.object({
@@ -37,6 +38,15 @@ const researchSuggestionsSchema = z.object({
   supportingFactors: z.array(z.string().trim().min(1).max(120)).max(5).optional().default([]),
   supportingFactorsDetails: z.string().trim().max(900).optional().default(''),
   additionalLenderNotes: z.string().trim().max(900).optional().default(''),
+});
+
+const researchSourceOutputSchema = z.object({
+  title: z.string().trim().max(180).optional().default(''),
+  url: z.string().trim().max(700).optional().default(''),
+});
+
+const researchGenerationSchema = researchSuggestionsSchema.extend({
+  researchSources: z.array(researchSourceOutputSchema).max(6).optional().default([]),
 });
 
 type ResearchSuggestions = z.infer<typeof researchSuggestionsSchema>;
@@ -229,15 +239,89 @@ function extractJsonObject(text: string): unknown {
   }
 }
 
+function extractSuggestedResearchSources(value: unknown): Array<{ title?: string; url?: string }> {
+  const parsed = researchGenerationSchema.safeParse(value);
+  if (!parsed.success) {
+    return [];
+  }
+
+  return parsed.data.researchSources
+    .map((source) => ({
+      title: source.title || undefined,
+      url: source.url ? normalizeUrl(source.url) : undefined,
+    }))
+    .filter((source) => Boolean(source.url));
+}
+
+function extractWebSearchSources(response: unknown): Array<{ title?: string; url?: string }> {
+  const output = (response as { output?: unknown } | null)?.output;
+  if (!Array.isArray(output)) {
+    return [];
+  }
+
+  return output.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return [];
+    }
+
+    const searchCall = item as {
+      type?: unknown;
+      action?: {
+        sources?: Array<{ type?: unknown; url?: unknown }>;
+      };
+    };
+    if (searchCall.type !== 'web_search_call' || !Array.isArray(searchCall.action?.sources)) {
+      return [];
+    }
+
+    return searchCall.action.sources.flatMap((source) => {
+      if (source.type !== 'url' || typeof source.url !== 'string' || !source.url.trim()) {
+        return [];
+      }
+
+      return [{ url: source.url.trim() }];
+    });
+  });
+}
+
+function mergeResearchSources(
+  websiteSources: ResearchSource[],
+  generatedSources: Array<{ title?: string; url?: string }>,
+): ResearchSource[] {
+  const merged = new Map<string, ResearchSource>();
+  for (const source of websiteSources) {
+    if (source.url) {
+      merged.set(source.url, source);
+    }
+  }
+
+  for (const source of generatedSources) {
+    if (!source.url || merged.has(source.url)) {
+      continue;
+    }
+
+    merged.set(source.url, {
+      type: 'search',
+      url: source.url,
+      title: source.title,
+      content: '',
+    });
+  }
+
+  return Array.from(merged.values()).slice(0, 8);
+}
+
 async function generateResearchSuggestions({
   businessName,
   location,
   websiteUrl,
+  additionalContext,
   sources,
 }: {
   businessName: string;
   location: string;
   websiteUrl: string;
+  additionalContext: string;
   sources: ResearchSource[];
 }) {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -258,7 +342,8 @@ async function generateResearchSuggestions({
 
   const systemPrompt = [
     'You help business owners complete a lender-facing loan package.',
-    'Extract conservative, factual field suggestions from public business information.',
+    'Extract conservative, factual field suggestions from public business information. Use web search when available to corroborate the business identity and gather public facts.',
+    'Treat borrower-provided context as unverified private input that may guide suggestions; do not present it as independently confirmed public information or use it as a web-search query.',
     'Do not invent facts. If a field is not supported by the supplied information, return an empty string or empty array.',
     'Use plain language that a small business owner can review and edit.',
     'Return JSON only. Do not wrap it in markdown.',
@@ -272,29 +357,48 @@ async function generateResearchSuggestions({
     `Business name: ${businessName}`,
     `Location: ${location || 'Not provided'}`,
     `Website URL: ${websiteUrl || 'Not provided'}`,
+    `Borrower-provided context: ${additionalContext || 'Not provided'}`,
     '',
     'Public information:',
     sourceText,
     '',
-    'Return this JSON shape:',
-    JSON.stringify(researchSuggestionsSchema.parse({}), null, 2),
+    'Use public web search to verify the business and identify relevant facts. If search results do not confidently match this business, leave unsupported fields blank.',
+    'Return this JSON shape. Put only public source metadata in researchSources; do not include citations or markdown inside answer fields:',
+    JSON.stringify(researchGenerationSchema.parse({}), null, 2),
   ].join('\n');
 
-  const response = await client.responses.create({
+  const input = [
+    { role: 'system' as const, content: systemPrompt },
+    { role: 'user' as const, content: userPrompt },
+  ];
+  const baseRequest = {
     model,
     temperature: 0.1,
-    max_output_tokens: 1400,
+    max_output_tokens: 1800,
     store: false,
-    input: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-  });
+    input,
+  };
+
+  let response;
+  let webSearchUsed = false;
+  try {
+    response = await client.responses.create({
+      ...baseRequest,
+      tools: [{ type: 'web_search_preview', search_context_size: 'medium' }],
+      include: ['web_search_call.action.sources'],
+    });
+    webSearchUsed = true;
+  } catch (error) {
+    console.warn('[business-research] Web-search research unavailable, retrying with supplied sources only:', error);
+    response = await client.responses.create(baseRequest);
+  }
 
   return {
     model,
     outputText: response.output_text?.trim() ?? '',
     usage: response.usage,
+    webSearchUsed,
+    webSources: extractWebSearchSources(response),
   };
 }
 
@@ -344,17 +448,22 @@ export async function POST(req: NextRequest) {
 
   const normalizedWebsiteUrl = normalizeUrl(payload.websiteUrl);
   const websiteSource = await fetchWebsiteSource(normalizedWebsiteUrl);
-  const sources = websiteSource ? [websiteSource] : [];
+  let sources = websiteSource ? [websiteSource] : [];
 
   try {
     const generated = await generateResearchSuggestions({
       businessName: payload.businessName,
       location: payload.location,
       websiteUrl: normalizedWebsiteUrl,
+      additionalContext: payload.additionalContext,
       sources,
     });
     const rawJson = extractJsonObject(generated.outputText);
     const suggestions = sanitizeSuggestions(rawJson, normalizedWebsiteUrl, payload.location);
+    sources = mergeResearchSources(sources, [
+      ...generated.webSources,
+      ...extractSuggestedResearchSources(rawJson),
+    ]);
     const compactSources = sources.map((source) => ({
       type: source.type,
       url: source.url,
@@ -374,7 +483,7 @@ export async function POST(req: NextRequest) {
       total_tokens: generated.usage?.total_tokens ?? null,
       sources: compactSources,
       suggestions,
-      raw_response: { outputText: generated.outputText },
+      raw_response: { outputText: generated.outputText, additionalContext: payload.additionalContext || null, webSearchUsed: generated.webSearchUsed },
     });
 
     if (payload.loanRequestId) {
@@ -384,6 +493,7 @@ export async function POST(req: NextRequest) {
           cover_letter_inputs: {
             ...existingCoverLetterInputs,
             ...suggestions,
+            researchAdditionalContext: payload.additionalContext || null,
             businessResearchLastRunAt: new Date().toISOString(),
           },
           updated_at: new Date().toISOString(),
@@ -397,7 +507,9 @@ export async function POST(req: NextRequest) {
       sources: compactSources,
       message: sources.length > 0
         ? 'Research complete. Review the suggested answers before generating your cover letter.'
-        : 'Research complete with limited public website information. Review the suggested answers before generating your cover letter.',
+        : generated.webSearchUsed
+          ? 'Research complete with limited confident public matches. Review the suggested answers before generating your cover letter.'
+          : 'Research completed from the supplied website/context because live web search was unavailable. Review the suggested answers before generating your cover letter.',
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Business research failed';

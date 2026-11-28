@@ -11,6 +11,7 @@ import {
   getGrantedTemplateTypes,
   normalizeDscrSnapshot,
 } from '@/lib/admin/client-dashboard';
+import { resolveApplicableLoanPurposes } from '@/lib/loan-packaging/requirement-resolution';
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { applyRequirementOverride, mergeWorkspaceSettings } from '@/lib/partner/portfolio-os';
@@ -226,6 +227,7 @@ export async function buildCustomerDashboardPayload(args: {
         (requirementsResult.data ?? []) as AnyRow[],
         String(latestLoanRequest.service_type ?? 'loan_packaging'),
         coerceString(latestLoanRequest.loan_purpose),
+        resolveApplicableLoanPurposes(latestLoanRequest as AnyRow).slice(1),
       );
       if (workspaceSettings) {
         requirementRows = requirementRows

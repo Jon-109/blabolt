@@ -1,157 +1,141 @@
-import { Metadata } from 'next';
+import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import SubscribeForm from './SubscribeForm';
+import { ArrowRight, BookOpenCheck, Calculator, FileText, Landmark, Newspaper } from 'lucide-react';
+
+const pageUrl = 'https://www.businesslendingadvocate.com/blog';
 
 export const metadata: Metadata = {
-  title: 'Small Business Lending Blog | Business Lending Advocate',
-  description:
-    'Actionable tips and insights to help small businesses get funded. Learn about DSCR, cash flow, loan packaging, SBA loans, and more.',
+  title: 'Business Lending Insights | Loan Readiness, DSCR, Packaging, and SBA Guidance',
+  description: 'Practical guidance on DSCR, cash-flow analysis, lender-ready documents, loan packaging, loan brokering, SBA preparation, and small business funding decisions.',
+  alternates: { canonical: pageUrl },
   openGraph: {
-    title: 'Small Business Lending Blog | Business Lending Advocate',
-    description: 'Actionable tips and insights to help small businesses get funded. Learn about DSCR, cash flow, loan packaging, SBA loans, and more.',
-    url: 'https://businesslendingadvocate.com/blog',
-    images: [
-      {
-        url: '/images/Logo.png',
-        width: 400,
-        height: 400,
-        alt: 'Business Lending Advocate Logo',
-      },
-    ],
+    title: 'Business Lending Insights',
+    description: 'Practical guidance for understanding repayment, preparing lender-ready files, and choosing the right funding path.',
+    url: pageUrl,
     type: 'website',
+    images: [{ url: '/images/og-preunderwriting-os.png', width: 1200, height: 630, alt: 'Business lending insights and loan readiness resources' }],
   },
 };
 
-const blogs = [
+const resourcePaths = [
   {
-    slug: 'how-to-make-your-business-loan-ready-5-mistakes',
-    title: 'How to Make Your Business Loan-Ready: 5 Mistakes That Get Applications Rejected',
-    description: 'Avoid the hidden red flags that sink small-business loan requests, and learn the simple fixes that turn lenders into eager partners.',
-    coverImage: '/images/business-loan-readiness-cover.png',
-    tags: ['LoanReadiness', 'Mistakes', 'SmallBusiness'],
+    href: '/loan-guides',
+    icon: BookOpenCheck,
+    title: 'Loan Guides by Purpose',
+    text: 'Choose working capital, equipment, SBA 7(a), commercial real estate, business acquisition, or debt refinance guides based on what you are trying to fund.',
+    label: 'Browse loan guides',
   },
   {
-    slug: 'ultimate-loan-packaging',
-    title: 'Coming Soon: The Ultimate Guide to Loan Packaging',
-    description: 'We break down every document and step you need to impress lenders and secure funding.',
-    coverImage: '/images/Logo.png',
-    tags: ['LoanPackaging', 'SBA'],
+    href: '/sba-7a-loans',
+    icon: Landmark,
+    title: 'SBA 7(a) Loan Guide',
+    text: 'Understand eligibility, lender expectations, required documents, maturity rules, use-of-funds logic, and the SBA packaging workflow.',
+    label: 'Read the SBA guide',
   },
   {
-    slug: 'cash-flow-analysis-demystified',
-    title: 'Coming Soon: Cash Flow Analysis Demystified',
-    description: 'Understand what lenders look for and how to present your business’s cash flow with confidence.',
-    coverImage: '/images/Logo.png',
-    tags: ['CashFlow', 'DSCR'],
+    href: '/loan-services',
+    icon: FileText,
+    title: 'Loan Packaging Services',
+    text: 'See how guided templates, document organization, cover letters, packaging, and lender outreach turn scattered information into a coherent file.',
+    label: 'Explore services',
+  },
+  {
+    href: '/cash-flow-analysis',
+    icon: Calculator,
+    title: 'Cash-Flow Analysis',
+    text: 'Start with repayment capacity. Use the free quick check or complete the deeper bank-level analysis before you decide what payment is realistic.',
+    label: 'Run free analysis',
   },
 ];
 
 export default function BlogPage() {
   return (
-    <main className="min-h-screen bg-gray-50 flex flex-col items-center pb-32 relative overflow-x-hidden">
-      {/* Decorative background wave */}
-      <div aria-hidden className="absolute inset-x-0 top-0 h-64 pointer-events-none z-0">
-        <svg viewBox="0 0 1440 320" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
-          <path fill="#e5e7eb" fillOpacity="0.5" d="M0,160L80,176C160,192,320,224,480,218.7C640,213,800,171,960,154.7C1120,139,1280,149,1360,154.7L1440,160L1440,0L1360,0C1280,0,1120,0,960,0C800,0,640,0,480,0C320,0,160,0,80,0L0,0Z"/>
-        </svg>
-      </div>
-      {/* Hero Section */}
-      <section className="w-full max-w-7xl flex flex-col items-center justify-center text-center mt-8 mb-6 px-4 z-10 relative mx-auto">
-        {/* Icon */}
-        <div className="mb-2">
-          {/* Lightbulb SVG */}
-          <svg width="54" height="54" viewBox="0 0 54 54" fill="none" xmlns="http://www.w3.org/2000/svg" className="text-yellow-400 w-14 h-14 mx-auto">
-            <circle cx="27" cy="27" r="27" fill="#FEF3C7"/>
-            <path d="M27 14a9 9 0 00-4 17.1V34a1 1 0 001 1h6a1 1 0 001-1v-2.9A9 9 0 0027 14z" stroke="#FBBF24" strokeWidth="2" fill="#FEF3C7"/>
-            <rect x="23" y="34" width="8" height="4" rx="2" fill="#FBBF24"/>
-            <rect x="25" y="38" width="4" height="2" rx="1" fill="#FBBF24"/>
-          </svg>
-        </div>
-        <div className="w-full max-w-5xl mx-auto">
-          <h1 className="text-4xl md:text-5xl font-extrabold text-gray-900 mb-2 w-full">Small Business Lending Blog</h1>
-          <p className="text-lg md:text-xl text-gray-700 mb-1 w-full">
-            Explore expert tips, tools, and real talk about getting your business funded. We break down DSCR, cash flow, loan packaging, and everything lenders care about.
+    <main className="overflow-hidden bg-[#f7f8f6] text-slate-950">
+      <section className="home-dossier-bg relative overflow-hidden bg-[#071824] text-white">
+        <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.12]" />
+        <div className="relative mx-auto max-w-5xl px-4 py-10 text-center sm:px-6 sm:py-12">
+          <div className="inline-flex items-center gap-2 border-x-2 border-amber-300 px-3 text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-100 sm:text-xs">
+            <Newspaper className="h-4 w-4" />Business lending insights
+          </div>
+          <h1 className="mx-auto mt-4 max-w-[24ch] text-[1.9rem] font-black leading-[1] tracking-[-0.045em] text-balance sm:text-5xl">
+            Practical guidance for getting lender-ready before you apply.
+          </h1>
+          <p className="mx-auto mt-4 max-w-3xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7">
+            Clear education on cash flow, DSCR, lender documents, packaging, SBA preparation, and the decisions that shape a stronger financing file.
           </p>
         </div>
       </section>
 
-      {/* Blog Grid */}
-      <section className="w-full max-w-6xl px-4 z-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {blogs.map((blog, idx) => (
-            <div
-              key={blog.slug}
-              className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow flex flex-col items-stretch p-6 relative min-h-[340px]"
-            >
-              {idx === 0 ? (
-                <Link href="/blog/how-to-make-your-business-loan-ready-5-mistakes" className="absolute inset-0 z-10" aria-label={blog.title} />
-              ) : null}
-              <div className="w-full h-40 bg-gray-100 rounded-md mb-4 flex items-center justify-center overflow-hidden">
-                <Image
-                  src={blog.coverImage || '/images/Logo.png'}
-                  alt={blog.title}
-                  width={320}
-                  height={160}
-                  className="object-cover w-full h-full"
-                />
-              </div>
-              {idx !== 0 && (
-                <span className="absolute top-4 right-4 bg-yellow-100 text-yellow-800 text-xs font-semibold px-3 py-1 rounded-full shadow-sm rounded-full flex items-center gap-1">
-                  <span role="img" aria-label="clock">⏰</span> Coming Soon
-                </span>
-              )}
-              <h2 className="text-xl font-bold text-gray-900 mb-1">{blog.title}</h2>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {blog.tags.map(tag => (
-                  <span key={tag} className="bg-gray-200 text-gray-700 text-xs font-medium px-2 py-1 rounded-full">#{tag}</span>
-                ))}
-              </div>
-              <p className="text-gray-600 text-base mb-2">{blog.description}</p>
+      <section className="mx-auto max-w-7xl px-4 py-9 sm:px-6 sm:py-11 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-800">Featured article</p>
+            <h2 className="mt-2 text-2xl font-black tracking-[-0.03em] text-slate-950 sm:text-3xl">Start with the mistakes lenders notice first.</h2>
+          </div>
+          <Link href="/blog/how-to-make-your-business-loan-ready-5-mistakes" className="inline-flex items-center gap-2 text-sm font-extrabold text-cyan-900 hover:text-cyan-700">
+            Read article <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        <Link href="/blog/how-to-make-your-business-loan-ready-5-mistakes" className="group mt-5 grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:shadow-lg md:grid-cols-[0.34fr_0.66fr]">
+          <div className="relative min-h-[260px] bg-slate-100">
+            <Image src="/images/business-loan-readiness-cover.png" alt="Business loan readiness guide cover" fill className="object-cover transition duration-300 group-hover:scale-[1.02]" sizes="(min-width: 768px) 34vw, 100vw" />
+          </div>
+          <div className="p-6 sm:p-8">
+            <div className="flex flex-wrap gap-2">
+              {['Loan readiness', 'DSCR', 'Documents', 'Lender fit'].map((tag) => (
+                <span key={tag} className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-extrabold text-cyan-900">{tag}</span>
+              ))}
             </div>
-          ))}
+            <h3 className="mt-5 max-w-[24ch] text-3xl font-black leading-tight tracking-[-0.035em] text-slate-950 sm:text-4xl">
+              How to Make Your Business Loan-Ready: 5 Mistakes That Get Applications Rejected
+            </h3>
+            <p className="mt-4 max-w-3xl text-base leading-7 text-slate-600">
+              Most denials are not mysterious. Mixed finances, weak repayment capacity, disorganized documents, poor lender fit, and uncertain numbers make files harder to trust. Learn how to fix the biggest issues before the lender asks.
+            </p>
+            <span className="mt-6 inline-flex items-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-extrabold text-white transition group-hover:bg-cyan-900">
+              Read the full guide <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+            </span>
+          </div>
+        </Link>
+      </section>
+
+      <section className="bg-white py-9 sm:py-11">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="max-w-3xl">
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-800">Resource library</p>
+            <h2 className="mt-2 text-2xl font-black tracking-[-0.03em] text-slate-950 sm:text-3xl">Use the guides and tools while the article library grows.</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-600 sm:text-base">The most useful education is already built into the product guides, calculators, templates, and service workflows.</p>
+          </div>
+          <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {resourcePaths.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link key={item.href} href={item.href} className="group rounded-2xl border border-slate-200 bg-[#f8faf9] p-5 transition hover:border-cyan-500 hover:bg-cyan-50">
+                  <Icon className="h-5 w-5 text-cyan-800" />
+                  <h3 className="mt-4 text-base font-extrabold text-slate-950">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-600">{item.text}</p>
+                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-extrabold text-cyan-900">{item.label}<ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Navigation Buttons */}
-      <section className="w-full max-w-3xl flex flex-col md:flex-row gap-4 mt-8 px-4 items-center justify-center z-10">
-        <Link href="/services" className="w-full md:w-auto transform transition hover:scale-105">
-          <span className="block w-full text-center bg-blue-700 hover:bg-blue-800 text-white font-semibold py-3 px-6 rounded-lg shadow transition-colors">
-            Our Services
-          </span>
-        </Link>
-        <Link href="/cash-flow-analysis" className="w-full md:w-auto transform transition hover:scale-105">
-          <span className="block w-full text-center bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-lg shadow transition-colors">
-            Cash Flow Analysis
-          </span>
-        </Link>
-        <Link href="/loan-packaging" className="w-full md:w-auto transform transition hover:scale-105">
-          <span className="block w-full text-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg shadow transition-colors">
-            Loan Packaging
-          </span>
-        </Link>
+      <section className="relative overflow-hidden bg-[#071824] py-10 text-white sm:py-12">
+        <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.1]" />
+        <div className="relative mx-auto max-w-5xl px-4 text-center sm:px-6">
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-300">From education to action</p>
+          <h2 className="mx-auto mt-2 max-w-[24ch] text-3xl font-black leading-[1.04] tracking-[-0.04em] sm:text-4xl">Do not just read about readiness. Measure it.</h2>
+          <p className="mx-auto mt-3 max-w-3xl text-sm leading-6 text-slate-300 sm:text-base">Run the free analysis, understand your repayment capacity, then choose the packaging or lender-support path that fits the request.</p>
+          <div className="mx-auto mt-6 grid max-w-2xl gap-3 sm:grid-cols-2">
+            <Link href="/?analysis=bank#loan-readiness-check" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-[#ffda88]">Run Free Analysis <ArrowRight className="h-4 w-4" /></Link>
+            <Link href="/loan-services" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-bold text-white transition hover:bg-white/[0.1]">Explore Loan Services <FileText className="h-4 w-4" /></Link>
+          </div>
+        </div>
       </section>
-      {/* SEO Structured Data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'Blog',
-            url: 'https://businesslendingadvocate.com/blog',
-            headline: 'Small Business Lending Blog',
-            publisher: {
-              '@type': 'Organization',
-              name: 'Business Lending Advocate',
-              logo: {
-                '@type': 'ImageObject',
-                url: 'https://businesslendingadvocate.com/images/Logo.png',
-              },
-            },
-          }),
-        }}
-      />
     </main>
   );
 }
-

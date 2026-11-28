@@ -1,8 +1,6 @@
 import { type FinancialsPayload, type FullFinancialData } from '@/app/(components)/FinancialsStep';
-import {
-  COMPLETED_DOCUMENT_STATUSES,
-  documentRequirementMatchesLoanPurpose,
-} from '@/lib/loan-packaging/constants';
+import { COMPLETED_DOCUMENT_STATUSES } from '@/lib/loan-packaging/constants';
+import { requirementMatchesAnyPurpose } from '@/lib/loan-packaging/requirement-resolution';
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { isTemplateType } from '@/lib/stripe/catalog';
 import type { TemplateType } from '@/lib/templates/types';
@@ -119,9 +117,15 @@ export function filterApplicableRequirements(
   requirements: AnyRow[],
   serviceType: string | null | undefined,
   loanPurpose: string | null | undefined,
+  additionalLoanPurposes: Array<string | null | undefined> = [],
 ): AnyRow[] {
   return requirements.filter((requirement) => {
-    if (String(requirement.service_type ?? '') !== String(serviceType ?? 'loan_packaging')) {
+    const normalizedServiceType = String(serviceType ?? 'loan_packaging');
+    const requirementServiceType = String(requirement.service_type ?? '');
+    const serviceTypeMatches = normalizedServiceType === 'loan_brokering'
+      ? ['loan_packaging', 'loan_brokering'].includes(requirementServiceType)
+      : requirementServiceType === normalizedServiceType;
+    if (!serviceTypeMatches) {
       return false;
     }
 
@@ -129,10 +133,7 @@ export function filterApplicableRequirements(
       return false;
     }
 
-    return documentRequirementMatchesLoanPurpose(
-      typeof requirement.loan_purpose === 'string' ? requirement.loan_purpose : null,
-      typeof loanPurpose === 'string' ? loanPurpose : null,
-    );
+    return requirementMatchesAnyPurpose(requirement.loan_purpose, [loanPurpose, ...additionalLoanPurposes]);
   });
 }
 

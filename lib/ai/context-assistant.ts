@@ -2,9 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   COMPLETED_DOCUMENT_STATUSES,
   TEMPLATE_KEYS,
-  documentRequirementMatchesLoanPurpose,
   type TemplateKey,
 } from '@/lib/loan-packaging/constants';
+import {
+  requirementMatchesAnyPurpose,
+  resolveApplicableLoanPurposes,
+} from '@/lib/loan-packaging/requirement-resolution';
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import {
   computeTemplateMetrics,
@@ -209,7 +212,7 @@ export async function buildDashboardAssistantContext(args: {
     admin
       .from('document_requirements')
       .select('requirement_key,display_name,description,required,template_key,service_type,loan_purpose')
-      .eq('service_type', 'loan_packaging')
+      .in('service_type', ['loan_packaging', 'loan_brokering'])
       .eq('is_active', true),
   ]);
 
@@ -242,13 +245,11 @@ export async function buildDashboardAssistantContext(args: {
     ]),
   );
 
+  const applicablePurposes = resolveApplicableLoanPurposes((loanRequest as AnyRow | null) ?? null);
   const requirements = ((requirementsResponse.data as AnyRow[] | null) ?? []).filter(
     (row) =>
-      String(row.service_type ?? '') === 'loan_packaging' &&
-      documentRequirementMatchesLoanPurpose(
-        typeof row.loan_purpose === 'string' ? row.loan_purpose : null,
-        typeof loanRequest?.loan_purpose === 'string' ? loanRequest.loan_purpose : null,
-      ),
+      ['loan_packaging', 'loan_brokering'].includes(String(row.service_type ?? '')) &&
+      requirementMatchesAnyPurpose(row.loan_purpose, applicablePurposes),
   );
 
   const missingRequiredDocuments = requirements

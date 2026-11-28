@@ -2,9 +2,9 @@ import { extname } from 'path';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
-  documentRequirementMatchesLoanPurpose,
-  normalizeLoanPurpose,
-} from '@/lib/loan-packaging/constants';
+  requirementMatchesAnyPurpose,
+  resolveApplicableLoanPurposes,
+} from '@/lib/loan-packaging/requirement-resolution';
 import {
   isDocumentCompleted,
   isDocumentExcludedFromPackage,
@@ -13,6 +13,7 @@ import { createZipArchive } from '@/lib/loan-packaging/zip';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
+import { applyRequirementOverride } from '@/lib/partner/portfolio-os';
 import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 
 export const runtime = 'nodejs';
@@ -149,7 +150,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
   }
 
-  const [documentResult, requirementsResult] = await Promise.all([
+  const [documentResult, requirementsResult, customRequirementsResult] = await Promise.all([
     admin
       .from('loan_request_documents')
       .select('*')
@@ -167,16 +168,38 @@ export async function POST(req: NextRequest) {
       )
       .eq('is_active', true)
       .order('sort_order', { ascending: true }),
+    admin
+      .from('loan_request_document_customizations')
+      .select('*')
+      .eq('loan_request_id', loanRequestId)
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true }),
   ]);
 
   const documents = (documentResult.data ?? []) as AnyRow[];
   const requirements = (requirementsResult.data ?? []) as AnyRow[];
-  const applicableRequirements = requirements.filter((requirement) =>
-    documentRequirementMatchesLoanPurpose(
-      typeof requirement.loan_purpose === 'string' ? requirement.loan_purpose : null,
-      normalizeLoanPurpose(typeof loanRequest.loan_purpose === 'string' ? loanRequest.loan_purpose : null),
-    ),
+  const applicablePurposes = resolveApplicableLoanPurposes(loanRequest as AnyRow);
+  let applicableRequirements = requirements.filter((requirement) =>
+    requirementMatchesAnyPurpose(requirement.loan_purpose, applicablePurposes),
   );
+
+  if (workspaceSettings) {
+    applicableRequirements = applicableRequirements
+      .map((requirement) => applyRequirementOverride(requirement, workspaceSettings.documentRequirementOverrides))
+      .filter(Boolean) as AnyRow[];
+    if (!workspaceSettings.coverLetterEnabled) {
+      applicableRequirements = applicableRequirements.filter((requirement) => String(requirement.requirement_key ?? '') !== 'cover_letter');
+    }
+  }
+
+  applicableRequirements = [
+    ...applicableRequirements,
+    ...((customRequirementsResult.data ?? []) as AnyRow[]).map((requirement) => ({
+      ...requirement,
+      service_type: String(loanRequest.service_type ?? 'loan_packaging'),
+      loan_purpose: typeof loanRequest.loan_purpose === 'string' ? loanRequest.loan_purpose : null,
+    })),
+  ];
 
   const requirementByKey = new Map(
     applicableRequirements.map((requirement) => [String(requirement.requirement_key), requirement]),
@@ -240,7 +263,8 @@ export async function POST(req: NextRequest) {
     isDocumentCompleted(coverLetterDocument) &&
     coverLetterDocument.file_path;
 
-  if (!coverLetterReady) {
+  const coverLetterRequired = applicableRequirements.some((requirement) => String(requirement.requirement_key ?? '') === 'cover_letter' && Boolean(requirement.required));
+  if (coverLetterRequired && !coverLetterReady) {
     return NextResponse.json(
       {
         error: 'Approve the cover letter PDF before building the package ZIP.',

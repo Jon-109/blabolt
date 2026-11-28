@@ -190,12 +190,14 @@ const coverLetterGenerateSchema = z.object({
   annualRevenue: nullableNumberSchema.optional(),
   businessDescription: z.string().trim().max(5000).optional().nullable(),
   coverLetterInputs: coverLetterStructuredInputsSchema.optional(),
+  currentContent: z.string().trim().min(50).max(20000).optional(),
+  revisionInstructions: z.string().trim().min(3).max(2000).optional(),
 });
 
 const coverLetterUpdateSchema = z.object({
   loanRequestId: z.string().uuid(),
   content: z.string().trim().min(50).max(20000),
-  action: z.enum(['approve', 'submit_for_review']).optional().default('approve'),
+  action: z.enum(['approve', 'submit_for_review', 'save_draft']).optional().default('approve'),
 });
 
 async function ensureLoanPackagingApiAccess(user: { id: string; email?: string | null }) {
@@ -743,6 +745,95 @@ async function generateAiCoverLetter(input: CoverLetterInput): Promise<string | 
   return generated;
 }
 
+async function generateAiCoverLetterRevision({
+  input,
+  currentContent,
+  revisionInstructions,
+}: {
+  input: CoverLetterInput;
+  currentContent: string;
+  revisionInstructions: string;
+}): Promise<string | null> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+
+  const model = process.env.OPENAI_MODEL || 'gpt-5.1';
+  const client = new OpenAI({ apiKey });
+  const systemPrompt = [
+    'You are a senior small-business lending editor.',
+    'Revise an existing lender-facing business loan cover letter according to the borrower request.',
+    'Preserve factual accuracy and never invent facts, loan terms, collateral, guarantees, financial metrics, customers, contracts, or projections.',
+    'Keep the same lender-ready plain-text layout unless the borrower explicitly asks for a structural change.',
+    'Use the standard lender cover-letter structure by default: date, Credit Committee, Re line, greeting, clear body paragraphs, sign-off, and borrower name.',
+    'If the borrower explicitly asks for a structural change, follow that instruction while preserving a professional lender-facing format.',
+    'Use the structured borrower context to resolve ambiguity, but do not add unsupported claims.',
+    'Output the complete revised letter only. Do not explain the edits and do not use markdown.',
+  ].join(' ');
+
+  const userPrompt = [
+    'Structured borrower context:',
+    JSON.stringify(input, null, 2),
+    'Current cover letter:',
+    currentContent,
+    'Borrower revision instructions:',
+    revisionInstructions,
+    `Output the complete revised plain-text letter using specification ${COVER_LETTER_SPEC_VERSION}.`,
+  ].join('\n\n');
+
+  const inputMessages = [
+    { role: 'system' as const, content: systemPrompt },
+    { role: 'user' as const, content: userPrompt },
+  ];
+
+  const response = model === 'gpt-5.1'
+    ? await client.responses.create({
+        model,
+        reasoning: { effort: 'low' },
+        temperature: 0.2,
+        input: inputMessages,
+      })
+    : model.startsWith('gpt-5')
+      ? await client.responses.create({
+          model,
+          reasoning: { effort: 'low' },
+          input: inputMessages,
+        })
+      : await client.responses.create({
+          model,
+          temperature: 0.2,
+          input: inputMessages,
+        });
+
+  const generated = response.output_text?.trim();
+  if (!generated) {
+    return null;
+  }
+
+  const wordCount = generated.split(/\s+/).filter(Boolean).length;
+  const includesBorrower = generated.toLowerCase().includes(input.businessName.toLowerCase());
+  const includesFormattingArtifacts = /(^|\n)\s*(#{1,6}|[-*]\s|\d+\.\s)/m.test(generated);
+  const blocks = generated.split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
+  const greetingIndex = blocks.findIndex((block) => /^dear credit committee,?$/i.test(block));
+  const signoffIndex = blocks.findIndex((block, index) => index > greetingIndex && /^sincerely,?/i.test(block));
+  const bodyParagraphCount = greetingIndex >= 0 && signoffIndex > greetingIndex
+    ? blocks.slice(greetingIndex + 1, signoffIndex).length
+    : 0;
+
+  if (wordCount < 250 || wordCount > 950 || !includesBorrower || includesFormattingArtifacts || (bodyParagraphCount < 3 || bodyParagraphCount > 8)) {
+    console.error('[cover-letter] AI revision failed format validation', {
+      wordCount,
+      includesBorrower,
+      includesFormattingArtifacts,
+      bodyParagraphCount,
+    });
+    return null;
+  }
+
+  return generated;
+}
+
 async function ensureLoanRequestAccess(
   admin: ReturnType<typeof getSupabaseAdmin>,
   loanRequestId: string,
@@ -879,37 +970,73 @@ export async function POST(req: NextRequest) {
     additionalLenderNotes: structuredInputs.additionalLenderNotes,
   };
 
+  const revisionInstructions = payload.revisionInstructions?.trim() ?? '';
   let coverLetterContent: string;
   let generationSource: 'ai' | 'fallback' = 'ai';
-  try {
-    const aiLetter = await generateAiCoverLetter(coverLetterInput);
-    if (aiLetter) {
-      coverLetterContent = aiLetter;
-    } else {
+
+  if (revisionInstructions) {
+    if (!payload.currentContent || payload.currentContent.trim().length < 50) {
+      return NextResponse.json(
+        { error: 'Generate or enter a cover letter draft before asking AI to revise it.' },
+        { status: 400 },
+      );
+    }
+
+    try {
+      const revisedLetter = await generateAiCoverLetterRevision({
+        input: coverLetterInput,
+        currentContent: payload.currentContent,
+        revisionInstructions,
+      });
+
+      if (!revisedLetter) {
+        return NextResponse.json(
+          { error: 'AI revision is unavailable right now. You can still edit the letter manually and save it.' },
+          { status: 503 },
+        );
+      }
+
+      coverLetterContent = revisedLetter;
+    } catch (error) {
+      console.error('[cover-letter] AI revision failed:', error);
+      return NextResponse.json(
+        { error: 'AI revision is unavailable right now. You can still edit the letter manually and save it.' },
+        { status: 503 },
+      );
+    }
+  } else {
+    try {
+      const aiLetter = await generateAiCoverLetter(coverLetterInput);
+      if (aiLetter) {
+        coverLetterContent = aiLetter;
+      } else {
+        generationSource = 'fallback';
+        coverLetterContent = generateFallbackCoverLetter(coverLetterInput);
+      }
+    } catch (error) {
+      console.error('[cover-letter] AI generation failed, using fallback:', error);
       generationSource = 'fallback';
       coverLetterContent = generateFallbackCoverLetter(coverLetterInput);
     }
-  } catch (error) {
-    console.error('[cover-letter] AI generation failed, using fallback:', error);
-    generationSource = 'fallback';
-    coverLetterContent = generateFallbackCoverLetter(coverLetterInput);
   }
 
   const nowIso = new Date().toISOString();
+  const inputsForStorage = {
+    ...existingInputs,
+    ...structuredInputs,
+    businessName: coverLetterInput.businessName,
+    loanPurpose: coverLetterInput.loanPurpose,
+    loanAmount: coverLetterInput.loanAmount,
+    annualRevenue: coverLetterInput.annualRevenue,
+    generationSpecVersion: COVER_LETTER_SPEC_VERSION,
+    ...(revisionInstructions ? { lastRevisionInstructions: revisionInstructions } : {}),
+  };
 
   const { error: updateError } = await admin
     .from('loan_requests')
     .update({
       cover_letter_status: 'generated',
-      cover_letter_inputs: {
-        ...existingInputs,
-        ...structuredInputs,
-        businessName: coverLetterInput.businessName,
-        loanPurpose: coverLetterInput.loanPurpose,
-        loanAmount: coverLetterInput.loanAmount,
-        annualRevenue: coverLetterInput.annualRevenue,
-        generationSpecVersion: COVER_LETTER_SPEC_VERSION,
-      },
+      cover_letter_inputs: inputsForStorage,
       cover_letter_content: coverLetterContent,
       updated_at: nowIso,
     })
@@ -944,15 +1071,7 @@ export async function POST(req: NextRequest) {
     loanRequestId: payload.loanRequestId,
     userId: auth.user.id,
     content: coverLetterContent,
-    inputs: {
-      ...existingInputs,
-      ...structuredInputs,
-      businessName: coverLetterInput.businessName,
-      loanPurpose: coverLetterInput.loanPurpose,
-      loanAmount: coverLetterInput.loanAmount,
-      annualRevenue: coverLetterInput.annualRevenue,
-      generationSpecVersion: COVER_LETTER_SPEC_VERSION,
-    },
+    inputs: inputsForStorage,
     generationSpecVersion: COVER_LETTER_SPEC_VERSION,
     source: generationSource,
     reviewStatus: 'draft',
@@ -1007,6 +1126,55 @@ export async function PATCH(req: NextRequest) {
   const generationSpecVersion = typeof existingInputs.generationSpecVersion === 'string'
     ? existingInputs.generationSpecVersion
     : null;
+
+  if (payload.action === 'save_draft') {
+    const currentStatus = String(loanRequest.cover_letter_status ?? 'not_started');
+    const nextStatus = currentStatus === 'not_started' || currentStatus === 'draft'
+      ? 'draft'
+      : 'generated';
+
+    const { error: draftUpdateError } = await admin
+      .from('loan_requests')
+      .update({
+        cover_letter_status: nextStatus,
+        cover_letter_content: payload.content,
+        updated_at: nowIso,
+      })
+      .eq('id', payload.loanRequestId)
+      .eq('user_id', auth.user.id);
+
+    if (draftUpdateError) {
+      return NextResponse.json({ error: draftUpdateError.message }, { status: 500 });
+    }
+
+    const { error: draftDocumentError } = await admin.from('loan_request_documents').upsert(
+      {
+        loan_request_id: payload.loanRequestId,
+        user_id: auth.user.id,
+        requirement_key: 'cover_letter',
+        status: 'generated',
+        source: 'generated',
+        file_path: null,
+        mime_type: null,
+        metadata: {
+          generated_at: nowIso,
+          source: 'manual_edit',
+          generation_spec_version: generationSpecVersion,
+        },
+      },
+      { onConflict: 'loan_request_id,requirement_key' },
+    );
+
+    if (draftDocumentError) {
+      return NextResponse.json({ error: draftDocumentError.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      coverLetterStatus: nextStatus,
+      coverLetterContent: payload.content,
+      savedAt: nowIso,
+    });
+  }
 
   if (payload.action === 'submit_for_review') {
     if (!workspaceSettings) {

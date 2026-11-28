@@ -17,9 +17,11 @@ import {
   MoreHorizontal,
   Package,
   Percent,
+  PencilLine,
   Phone,
   Search,
   Send,
+  Sparkles,
   ShieldCheck,
   Wallet,
   Upload,
@@ -44,6 +46,7 @@ import {
   type CoverLetterVersion,
 } from '@/lib/loan-packaging/cover-letter-versions';
 import type { PackageConsistencyCheck } from '@/lib/partner/package-consistency';
+import ContextAssistant from '@/app/(components)/ai/ContextAssistant';
 
 interface LoanPackagingDashboardClientProps {
   headingClassName: string;
@@ -67,6 +70,7 @@ interface LoanRequestRow {
   package_zip_path: string | null;
   package_zip_generated_at: string | null;
   package_download_url?: string | null;
+  submitted_at?: string | null;
 }
 
 interface DocumentRequirement {
@@ -141,6 +145,24 @@ interface LenderLink {
   access_count: number;
   last_accessed_at: string | null;
   shareUrl: string;
+}
+
+interface BrokerOutreachStatus {
+  submission: {
+    status: string;
+    statusLabel: string;
+    submittedAt: string | null;
+    updatedAt: string | null;
+  } | null;
+  milestones: Array<{
+    id: string;
+    type: string;
+    title: string;
+    detail: string | null;
+    occurredAt: string | null;
+  }>;
+  lenderFeelersSent: number;
+  lenderInterestedCount: number;
 }
 
 interface CashFlowSummaryYear {
@@ -1462,6 +1484,13 @@ export default function LoanPackagingDashboardClient({
   const [generatingCoverLetter, setGeneratingCoverLetter] = useState(false);
   const [approvingCoverLetter, setApprovingCoverLetter] = useState(false);
   const [submittingCoverLetterReview, setSubmittingCoverLetterReview] = useState(false);
+  const [savingCoverLetterDraft, setSavingCoverLetterDraft] = useState(false);
+  const [revisingCoverLetter, setRevisingCoverLetter] = useState(false);
+  const [coverLetterPreviewEditing, setCoverLetterPreviewEditing] = useState(false);
+  const [coverLetterRevisionInstructions, setCoverLetterRevisionInstructions] = useState('');
+  const [submittingBrokerPackage, setSubmittingBrokerPackage] = useState(false);
+  const [brokerOutreachStatus, setBrokerOutreachStatus] = useState<BrokerOutreachStatus | null>(null);
+  const [loadingBrokerOutreachStatus, setLoadingBrokerOutreachStatus] = useState(false);
   const [showCoverLetterValidation, setShowCoverLetterValidation] = useState(false);
   const [showCurrentBusinessTraitsDetails, setShowCurrentBusinessTraitsDetails] = useState(false);
   const [researchPanelDismissed, setResearchPanelDismissed] = useState(false);
@@ -1469,6 +1498,7 @@ export default function LoanPackagingDashboardClient({
   const [researchBusinessName, setResearchBusinessName] = useState('');
   const [researchLocation, setResearchLocation] = useState('');
   const [researchWebsiteUrl, setResearchWebsiteUrl] = useState('');
+  const [researchAdditionalContext, setResearchAdditionalContext] = useState('');
   const [researchingBusiness, setResearchingBusiness] = useState(false);
   const [researchSources, setResearchSources] = useState<BusinessResearchResponse['sources']>([]);
   const [activeCoverLetterTab, setActiveCoverLetterTab] = useState<CoverLetterTabId>('business-overview');
@@ -1564,10 +1594,13 @@ export default function LoanPackagingDashboardClient({
   );
   const latestCoverLetterVersion = coverLetterReview.latest;
   const coverLetterChangedSinceLatestVersion = !latestCoverLetterVersion || coverLetterDraft !== latestCoverLetterVersion.content;
+  const savedCoverLetterContent = dashboard?.loanRequest?.cover_letter_content ?? '';
+  const coverLetterHasUnsavedChanges = coverLetterDraft !== savedCoverLetterContent;
   const isLoanBrokeringRequest = dashboard?.loanRequest?.service_type === 'loan_brokering';
+  const brokerPackageSubmitted = isLoanBrokeringRequest && ['submitted', 'completed'].includes(dashboard?.loanRequest?.status ?? '');
 
   const packageComplete = isLoanBrokeringRequest
-    ? documentsComplete && coverLetterComplete
+    ? documentsComplete && coverLetterComplete && brokerPackageSubmitted
     : Boolean(dashboard?.loanRequest?.package_zip_path);
   const latestPackageDownloadUrl =
     packageResult?.downloadUrl ?? dashboard?.loanRequest?.package_download_url ?? null;
@@ -1763,10 +1796,6 @@ export default function LoanPackagingDashboardClient({
       errors.projectedFinancialImpact = 'Describe the expected financial impact or write not sure.';
     }
 
-    if (!dashboard?.cashFlowSummary || dashboard.cashFlowSummary.years.length === 0) {
-      errors.repaymentNotes = 'Complete the comprehensive cash flow analysis before generating the cover letter.';
-    }
-
     if (!coverLetterForm.repaymentSource) {
       errors.repaymentSource = 'Choose the primary source of repayment.';
     } else if (
@@ -1799,10 +1828,10 @@ export default function LoanPackagingDashboardClient({
     }
 
     return errors;
-  }, [businessLocationSummary, coverLetterForm, dashboard?.cashFlowSummary]);
+  }, [businessLocationSummary, coverLetterForm]);
 
   const coverLetterProgressPercentage = useMemo(() => {
-    const requiredFields: Array<keyof CoverLetterFormState | 'repaymentNotes'> = [
+    const requiredFields: Array<keyof CoverLetterFormState> = [
       'businessDescription',
       'industry',
       'entityType',
@@ -1820,7 +1849,6 @@ export default function LoanPackagingDashboardClient({
       'withLoanImpact',
       'currentFinancialBaseline',
       'projectedFinancialImpact',
-      'repaymentNotes',
       'repaymentSource',
       'revenueStreams',
       'financingImpact',
@@ -1961,7 +1989,9 @@ export default function LoanPackagingDashboardClient({
       : !coverLetterComplete
         ? 'Complete and approve the cover letter so lenders understand the story behind the numbers.'
         : isLoanBrokeringRequest
-          ? 'Your package is ready for broker review and lender outreach.'
+          ? brokerPackageSubmitted
+            ? 'Your package is submitted. We will review it, send lender feelers, and connect you with interested lenders.'
+            : 'Submit your completed package for broker review and lender outreach.'
           : !packageComplete
             ? 'Build the package ZIP and create lender access once the package is fully ready.'
             : 'Your lender package is ready to download and share.';
@@ -2082,6 +2112,40 @@ export default function LoanPackagingDashboardClient({
   }, [sharedProfile]);
 
   useEffect(() => {
+    const loanRequestId = dashboard?.loanRequest?.id ?? null;
+    if (!accessToken || !loanRequestId || dashboard?.loanRequest?.service_type !== 'loan_brokering' || !brokerPackageSubmitted) {
+      setBrokerOutreachStatus(null);
+      return;
+    }
+
+    let cancelled = false;
+    async function loadBrokerOutreachStatus() {
+      setLoadingBrokerOutreachStatus(true);
+      try {
+        const result = await apiFetch<BrokerOutreachStatus>(
+          `/api/loan-brokering/status?loanRequestId=${loanRequestId}`,
+        );
+        if (!cancelled) {
+          setBrokerOutreachStatus(result);
+        }
+      } catch {
+        if (!cancelled) {
+          setBrokerOutreachStatus(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingBrokerOutreachStatus(false);
+        }
+      }
+    }
+
+    void loadBrokerOutreachStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, apiFetch, brokerPackageSubmitted, dashboard?.loanRequest?.id, dashboard?.loanRequest?.service_type]);
+
+  useEffect(() => {
     if (!activeRequirementMenuKey) {
       return undefined;
     }
@@ -2129,6 +2193,7 @@ export default function LoanPackagingDashboardClient({
     setResearchBusinessName(loanRequest?.business_name || fallbackBusinessName);
     setResearchLocation(asCoverLetterText(loanRequest?.cover_letter_inputs?.businessLocationDetails));
     setResearchWebsiteUrl(asCoverLetterText(loanRequest?.cover_letter_inputs?.websiteUrl));
+    setResearchAdditionalContext(asCoverLetterText(loanRequest?.cover_letter_inputs?.researchAdditionalContext));
     setLoanForm({
       businessName: loanRequest?.business_name || fallbackBusinessName,
       loanPurpose: loanRequest?.loan_purpose || nextSharedProfile.loanPurpose || '',
@@ -2913,6 +2978,7 @@ export default function LoanPackagingDashboardClient({
           businessName: trimmedBusinessName,
           location: researchLocation.trim(),
           websiteUrl: researchWebsiteUrl.trim(),
+          additionalContext: researchAdditionalContext.trim(),
         }),
       });
 
@@ -2926,10 +2992,76 @@ export default function LoanPackagingDashboardClient({
     } finally {
       setResearchingBusiness(false);
     }
-  }, [apiFetch, ensureLoanRequest, loanForm.businessName, researchBusinessName, researchLocation, researchWebsiteUrl]);
+  }, [apiFetch, ensureLoanRequest, loanForm.businessName, researchAdditionalContext, researchBusinessName, researchLocation, researchWebsiteUrl]);
+
+  const buildCoverLetterGenerationPayload = useCallback((loanRequestId: string) => ({
+    loanRequestId,
+    businessName: loanForm.businessName,
+    loanPurpose: loanForm.loanPurpose,
+    loanAmount: parseNullableNumber(loanForm.loanAmount),
+    annualRevenue: parseNullableNumber(loanForm.annualRevenue),
+    businessDescription: loanForm.loanPurposeDescription,
+    coverLetterInputs: {
+      businessDescription: coverLetterForm.businessDescription,
+      industry: coverLetterForm.industry,
+      entityType: coverLetterForm.entityType,
+      customerType: coverLetterForm.customerType,
+      topCustomers: coverLetterForm.topCustomers,
+      websiteUrl: coverLetterForm.websiteUrl,
+      ownerManagementExperience: coverLetterForm.ownerManagementExperience,
+      operatingHistory: coverLetterForm.operatingHistory,
+      businessModelType: coverLetterForm.businessModelType,
+      businessLocationDetails: coverLetterForm.businessLocationDetails,
+      businessLocation: businessLocationSummary,
+      currentBusinessTraits: coverLetterForm.currentBusinessTraits,
+      currentBusinessTraitsOther: coverLetterForm.currentBusinessTraitsOther,
+      currentBusinessTraitsDetails: coverLetterForm.currentBusinessTraitsDetails,
+      employeeCount: coverLetterForm.employeeCount,
+      useOfFundsBreakdown: coverLetterForm.useOfFundsBreakdown
+        .map((row) => ({
+          description: row.description.trim(),
+          amount: parseNullableNumber(row.amount) ?? 0,
+        }))
+        .filter((row) => row.description.length > 0 && row.amount > 0),
+      useOfFundsNarrative: coverLetterForm.useOfFundsNarrative,
+      timingNarrative: coverLetterForm.timingNarrative,
+      noLoanImpact: coverLetterForm.noLoanImpact,
+      withLoanImpact: coverLetterForm.withLoanImpact,
+      currentFinancialBaseline: coverLetterForm.currentFinancialBaseline,
+      projectedFinancialImpact: coverLetterForm.projectedFinancialImpact,
+      cashFlowSummary: dashboard?.cashFlowSummary ?? null,
+      repaymentSource: coverLetterForm.repaymentSource,
+      repaymentSourceOther: coverLetterForm.repaymentSourceOther,
+      revenueStreams: coverLetterForm.revenueStreams,
+      revenueStreamsOther: coverLetterForm.revenueStreamsOther,
+      financingImpact: coverLetterForm.financingImpact,
+      financingImpactOther: coverLetterForm.financingImpactOther,
+      repaymentNotes: coverLetterForm.repaymentNotes,
+      supportingFactors:
+        coverLetterForm.supportingFactors.length > 0
+          ? coverLetterForm.supportingFactors
+          : coverLetterForm.currentBusinessTraits,
+      supportingFactorsOther:
+        coverLetterForm.supportingFactorsOther || coverLetterForm.currentBusinessTraitsOther,
+      supportingFactorsDetails: coverLetterForm.supportingFactorsDetails,
+      collateralDetails: coverLetterForm.collateralDetails,
+      personalGuaranteeDetails: coverLetterForm.personalGuaranteeDetails,
+      ownerInvestmentDetails: coverLetterForm.ownerInvestmentDetails,
+      weaknessMitigation: coverLetterForm.weaknessMitigation,
+      additionalLenderNotes: coverLetterForm.additionalLenderNotes,
+    },
+  }), [businessLocationSummary, coverLetterForm, dashboard?.cashFlowSummary, loanForm]);
 
   const handleGenerateCoverLetter = useCallback(async () => {
     setShowCoverLetterValidation(true);
+
+    if (
+      coverLetterDraft.trim().length > 0 &&
+      coverLetterHasUnsavedChanges &&
+      !window.confirm('Regenerating starts over from the questionnaire answers and replaces the current unsaved letter edits. Use Revise with AI instead if you want to preserve this draft as the starting point. Continue regenerating?')
+    ) {
+      return;
+    }
 
     if (!loanProfileComplete) {
       setActiveCoverLetterTab('use-of-funds');
@@ -2963,72 +3095,17 @@ export default function LoanPackagingDashboardClient({
         generationSource: 'ai' | 'fallback';
       }>('/api/loan-packaging/cover-letter', {
         method: 'POST',
-        body: JSON.stringify({
-          loanRequestId,
-          businessName: loanForm.businessName,
-          loanPurpose: loanForm.loanPurpose,
-          loanAmount: parseNullableNumber(loanForm.loanAmount),
-          annualRevenue: parseNullableNumber(loanForm.annualRevenue),
-          businessDescription: loanForm.loanPurposeDescription,
-          coverLetterInputs: {
-            businessDescription: coverLetterForm.businessDescription,
-            industry: coverLetterForm.industry,
-            entityType: coverLetterForm.entityType,
-            customerType: coverLetterForm.customerType,
-            topCustomers: coverLetterForm.topCustomers,
-            websiteUrl: coverLetterForm.websiteUrl,
-            ownerManagementExperience: coverLetterForm.ownerManagementExperience,
-            operatingHistory: coverLetterForm.operatingHistory,
-            businessModelType: coverLetterForm.businessModelType,
-            businessLocationDetails: coverLetterForm.businessLocationDetails,
-            businessLocation: businessLocationSummary,
-            currentBusinessTraits: coverLetterForm.currentBusinessTraits,
-            currentBusinessTraitsOther: coverLetterForm.currentBusinessTraitsOther,
-            currentBusinessTraitsDetails: coverLetterForm.currentBusinessTraitsDetails,
-            employeeCount: coverLetterForm.employeeCount,
-            useOfFundsBreakdown: coverLetterForm.useOfFundsBreakdown
-              .map((row) => ({
-                description: row.description.trim(),
-                amount: parseNullableNumber(row.amount) ?? 0,
-              }))
-              .filter((row) => row.description.length > 0 && row.amount > 0),
-            useOfFundsNarrative: coverLetterForm.useOfFundsNarrative,
-            timingNarrative: coverLetterForm.timingNarrative,
-            noLoanImpact: coverLetterForm.noLoanImpact,
-            withLoanImpact: coverLetterForm.withLoanImpact,
-            currentFinancialBaseline: coverLetterForm.currentFinancialBaseline,
-            projectedFinancialImpact: coverLetterForm.projectedFinancialImpact,
-            cashFlowSummary: dashboard?.cashFlowSummary ?? null,
-            repaymentSource: coverLetterForm.repaymentSource,
-            repaymentSourceOther: coverLetterForm.repaymentSourceOther,
-            revenueStreams: coverLetterForm.revenueStreams,
-            revenueStreamsOther: coverLetterForm.revenueStreamsOther,
-            financingImpact: coverLetterForm.financingImpact,
-            financingImpactOther: coverLetterForm.financingImpactOther,
-            repaymentNotes: coverLetterForm.repaymentNotes,
-            supportingFactors:
-              coverLetterForm.supportingFactors.length > 0
-                ? coverLetterForm.supportingFactors
-                : coverLetterForm.currentBusinessTraits,
-            supportingFactorsOther:
-              coverLetterForm.supportingFactorsOther || coverLetterForm.currentBusinessTraitsOther,
-            supportingFactorsDetails: coverLetterForm.supportingFactorsDetails,
-            collateralDetails: coverLetterForm.collateralDetails,
-            personalGuaranteeDetails: coverLetterForm.personalGuaranteeDetails,
-            ownerInvestmentDetails: coverLetterForm.ownerInvestmentDetails,
-            weaknessMitigation: coverLetterForm.weaknessMitigation,
-            additionalLenderNotes: coverLetterForm.additionalLenderNotes,
-          },
-        }),
+        body: JSON.stringify(buildCoverLetterGenerationPayload(loanRequestId)),
       });
 
       setCoverLetterDraft(payload.coverLetterContent ?? '');
+      setCoverLetterPreviewEditing(false);
       setShowCoverLetterValidation(false);
       setActiveCoverLetterTab('review');
       await loadDashboard();
       setStatusMessage(
         payload.generationSource === 'ai'
-          ? 'AI cover letter draft generated. Review it carefully and approve it when it reflects your request clearly.'
+          ? 'AI cover letter draft generated. Review it carefully, edit directly, or ask AI for a focused revision.'
           : 'A rules-based draft was generated because AI was unavailable. Review it carefully before approval.',
       );
     } catch (error) {
@@ -3040,55 +3117,121 @@ export default function LoanPackagingDashboardClient({
     }
   }, [
     apiFetch,
-    coverLetterForm.additionalLenderNotes,
-    coverLetterForm.businessDescription,
-    coverLetterForm.noLoanImpact,
-    coverLetterForm.businessLocationDetails,
-    coverLetterForm.businessModelType,
-    coverLetterForm.collateralDetails,
-    coverLetterForm.currentBusinessTraits,
-    coverLetterForm.currentBusinessTraitsOther,
-    coverLetterForm.currentBusinessTraitsDetails,
-    coverLetterForm.customerType,
-    coverLetterForm.topCustomers,
-    coverLetterForm.websiteUrl,
-    coverLetterForm.employeeCount,
-    coverLetterForm.entityType,
-    coverLetterForm.financingImpact,
-    coverLetterForm.financingImpactOther,
-    coverLetterForm.projectedFinancialImpact,
-    coverLetterForm.industry,
-    coverLetterForm.ownerInvestmentDetails,
-    coverLetterForm.ownerManagementExperience,
-    coverLetterForm.personalGuaranteeDetails,
-    coverLetterForm.currentFinancialBaseline,
-    coverLetterForm.withLoanImpact,
-    coverLetterForm.supportingFactors,
-    coverLetterForm.supportingFactorsOther,
-    coverLetterForm.supportingFactorsDetails,
-    coverLetterForm.useOfFundsBreakdown,
-    coverLetterForm.useOfFundsNarrative,
-    coverLetterForm.operatingHistory,
-    coverLetterForm.repaymentNotes,
-    coverLetterForm.repaymentSource,
-    coverLetterForm.repaymentSourceOther,
-    coverLetterForm.revenueStreams,
-    coverLetterForm.revenueStreamsOther,
-    coverLetterForm.timingNarrative,
-    coverLetterForm.weaknessMitigation,
-    businessLocationSummary,
-    dashboard?.cashFlowSummary,
+    buildCoverLetterGenerationPayload,
+    coverLetterDraft,
+    coverLetterHasUnsavedChanges,
     coverLetterReady,
     ensureLoanRequest,
     firstIncompleteCoverLetterTab,
     loadDashboard,
-    loanForm.annualRevenue,
-    loanForm.businessName,
-    loanForm.loanAmount,
-    loanForm.loanPurpose,
-    loanForm.loanPurposeDescription,
     loanProfileComplete,
     loanProfileMissingFields,
+  ]);
+
+  const handleSaveCoverLetterDraft = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true;
+    if (coverLetterDraft.trim().length < 50) {
+      if (!silent) {
+        setActiveCoverLetterTab('review');
+        setErrorMessage('Cover letter draft is too short to save yet.');
+      }
+      return;
+    }
+
+    if (!coverLetterHasUnsavedChanges) {
+      if (!silent) {
+        setStatusMessage('Cover letter draft is already saved.');
+      }
+      return;
+    }
+
+    setSavingCoverLetterDraft(true);
+    if (!silent) {
+      setErrorMessage(null);
+      setStatusMessage(null);
+    }
+
+    try {
+      const loanRequestId = await ensureLoanRequest();
+      if (!loanRequestId) {
+        throw new Error('Unable to initialize loan request.');
+      }
+
+      await apiFetch('/api/loan-packaging/cover-letter', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          loanRequestId,
+          content: coverLetterDraft,
+          action: 'save_draft',
+        }),
+      });
+
+      await loadDashboard();
+      if (!silent) {
+        setStatusMessage('Manual cover letter edits saved. You can keep editing, ask AI for a revision, or approve the letter.');
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Failed to save cover letter edits',
+      );
+    } finally {
+      setSavingCoverLetterDraft(false);
+    }
+  }, [apiFetch, coverLetterDraft, coverLetterHasUnsavedChanges, ensureLoanRequest, loadDashboard]);
+
+  const handleReviseCoverLetter = useCallback(async () => {
+    if (coverLetterDraft.trim().length < 50) {
+      setActiveCoverLetterTab('review');
+      setErrorMessage('Generate or enter a cover letter draft before asking AI to revise it.');
+      return;
+    }
+
+    if (coverLetterRevisionInstructions.trim().length < 3) {
+      setErrorMessage('Tell AI what to change first, such as making the repayment paragraph stronger or shortening the letter.');
+      return;
+    }
+
+    setRevisingCoverLetter(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const loanRequestId = await ensureLoanRequest();
+      if (!loanRequestId) {
+        throw new Error('Unable to initialize loan request.');
+      }
+
+      const payload = await apiFetch<{
+        coverLetterContent: string;
+      }>('/api/loan-packaging/cover-letter', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...buildCoverLetterGenerationPayload(loanRequestId),
+          currentContent: coverLetterDraft,
+          revisionInstructions: coverLetterRevisionInstructions.trim(),
+        }),
+      });
+
+      setCoverLetterDraft(payload.coverLetterContent ?? '');
+      setCoverLetterRevisionInstructions('');
+      setCoverLetterPreviewEditing(false);
+      setActiveCoverLetterTab('review');
+      await loadDashboard();
+      setStatusMessage('AI revision applied. Review the updated letter carefully before approving it.');
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Failed to revise cover letter',
+      );
+    } finally {
+      setRevisingCoverLetter(false);
+    }
+  }, [
+    apiFetch,
+    buildCoverLetterGenerationPayload,
+    coverLetterDraft,
+    coverLetterRevisionInstructions,
+    ensureLoanRequest,
+    loadDashboard,
   ]);
 
   const handleSubmitCoverLetterForReview = useCallback(async () => {
@@ -3164,6 +3307,31 @@ export default function LoanPackagingDashboardClient({
       setApprovingCoverLetter(false);
     }
   }, [apiFetch, coverLetterDraft, ensureLoanRequest, loadDashboard]);
+
+  const handleSubmitBrokerPackage = useCallback(async () => {
+    setSubmittingBrokerPackage(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const loanRequestId = await ensureLoanRequest();
+      if (!loanRequestId) {
+        throw new Error('Unable to initialize loan request.');
+      }
+
+      const payload = await apiFetch<{ message?: string }>('/api/loan-brokering/submit', {
+        method: 'POST',
+        body: JSON.stringify({ loanRequestId }),
+      });
+
+      await loadDashboard();
+      setStatusMessage(payload.message ?? 'Broker package submitted for review and lender outreach.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to submit broker package');
+    } finally {
+      setSubmittingBrokerPackage(false);
+    }
+  }, [apiFetch, ensureLoanRequest, loadDashboard]);
 
   const handleBuildPackage = useCallback(async () => {
     setBuildingPackage(true);
@@ -4044,6 +4212,15 @@ export default function LoanPackagingDashboardClient({
                           {researchingBusiness ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                           {researchingBusiness ? 'Researching...' : 'Research'}
                         </button>
+                        <label className="space-y-1 text-xs font-semibold text-slate-700 lg:col-span-4">
+                          Extra context for AI <span className="font-normal text-slate-400">(optional)</span>
+                          <textarea
+                            value={researchAdditionalContext}
+                            onChange={(event) => setResearchAdditionalContext(event.target.value)}
+                            className="min-h-[76px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal leading-6 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="Example: service business in Phoenix, two full-time employees, recurring commercial contracts, no retail storefront. AI should use this as private borrower-provided context, not assume it is public."
+                          />
+                        </label>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                         <span>Fills matching fields automatically. Please review anything added before generating the final letter.</span>
@@ -4621,7 +4798,7 @@ export default function LoanPackagingDashboardClient({
                         </div>
                       ) : (
                         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                          Complete the comprehensive cash flow analysis before generating the cover letter so the repayment narrative is supported by year-over-year financials.
+                          Recommended: complete the comprehensive cash flow analysis so AI can support the repayment narrative with year-over-year financials. You can still finish the letter without it if needed.
                         </p>
                       )}
                     </div>
@@ -4900,15 +5077,99 @@ export default function LoanPackagingDashboardClient({
                       ) : null}
                     </div>
 
-                    <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">Cover Letter Draft</span>
-                      <textarea
-                        value={coverLetterDraft}
-                        onChange={(event) => setCoverLetterDraft(event.target.value)}
-                        className="min-h-[320px] w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-medium text-sm leading-6 text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        placeholder="Generate the cover letter to review and refine it here before approval."
-                      />
-                    </label>
+                    <div className="grid gap-4 xl:grid-cols-2">
+                      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="inline-flex items-center gap-2 text-sm font-bold text-slate-950"><PencilLine className="h-4 w-4 text-blue-700" />Edit the letter yourself</p>
+                            <p className="mt-1 text-xs leading-5 text-slate-500">Click the preview to place your cursor and type directly. Save edits before approving or submitting.</p>
+                          </div>
+                          <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${coverLetterHasUnsavedChanges ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                            {coverLetterHasUnsavedChanges ? 'Unsaved changes' : 'Saved'}
+                          </span>
+                        </div>
+
+                        {coverLetterPreviewEditing ? (
+                          <textarea
+                            value={coverLetterDraft}
+                            onChange={(event) => setCoverLetterDraft(event.target.value)}
+                            autoFocus
+                            className="mt-4 min-h-[360px] w-full rounded-xl border border-blue-300 bg-white px-4 py-3 font-medium text-sm leading-6 text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                            placeholder="Generate the cover letter, then click here to edit it directly."
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setCoverLetterPreviewEditing(true)}
+                            className="mt-4 block min-h-[360px] w-full cursor-text rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left shadow-inner transition hover:border-blue-200 hover:bg-blue-50/40"
+                          >
+                            {coverLetterDraft.trim() ? (
+                              <span className="whitespace-pre-wrap text-sm leading-6 text-slate-800">{coverLetterDraft}</span>
+                            ) : (
+                              <span className="text-sm leading-6 text-slate-400">Generate the cover letter, then click this preview to edit it directly.</span>
+                            )}
+                          </button>
+                        )}
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setCoverLetterPreviewEditing((current) => !current)}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+                          >
+                            {coverLetterPreviewEditing ? 'Preview Letter' : 'Click Into Preview & Edit'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveCoverLetterDraft()}
+                            disabled={savingCoverLetterDraft || coverLetterDraft.trim().length < 50 || !coverLetterHasUnsavedChanges}
+                            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {savingCoverLetterDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                            Save Manual Edits
+                          </button>
+                        </div>
+                      </section>
+
+                      <section className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 shadow-sm">
+                        <div>
+                          <p className="inline-flex items-center gap-2 text-sm font-bold text-slate-950"><Sparkles className="h-4 w-4 text-indigo-700" />Ask AI to revise it</p>
+                          <p className="mt-1 text-xs leading-5 text-slate-600">Use a plain-English prompt when you want AI to rewrite tone, structure, emphasis, or specific paragraphs while preserving the facts.</p>
+                        </div>
+                        <textarea
+                          value={coverLetterRevisionInstructions}
+                          onChange={(event) => setCoverLetterRevisionInstructions(event.target.value)}
+                          className="mt-4 min-h-[210px] w-full rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm leading-6 text-slate-800 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                          placeholder="Example: Make the repayment paragraph stronger using the cash-flow numbers, shorten the business overview, and keep the tone conservative."
+                        />
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {[
+                            'Make it more concise',
+                            'Strengthen repayment capacity',
+                            'Sound more conservative for a bank',
+                          ].map((prompt) => (
+                            <button
+                              key={prompt}
+                              type="button"
+                              onClick={() => setCoverLetterRevisionInstructions(prompt)}
+                              className="rounded-full border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 transition hover:bg-indigo-100"
+                            >
+                              {prompt}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleReviseCoverLetter()}
+                          disabled={revisingCoverLetter || coverLetterDraft.trim().length < 50 || coverLetterRevisionInstructions.trim().length < 3}
+                          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {revisingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                          {revisingCoverLetter ? 'Revising Letter...' : 'Revise with AI'}
+                        </button>
+                        <p className="mt-3 text-xs leading-5 text-slate-500">Both paths are equal: edit exact language yourself, or reprompt AI for a full revised draft. Either way, you approve the final version.</p>
+                      </section>
+                    </div>
 
                     {(dashboard?.coverLetterVersions?.length ?? 0) > 0 ? (
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -5003,6 +5264,77 @@ export default function LoanPackagingDashboardClient({
                   <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-6 text-emerald-950">
                     Once everything is complete, your next step is handled through broker outreach instead of downloading the full package. We review the file, send a concise lender summary to potential partners, and only share the complete package with lenders who show interest.
                   </div>
+
+                  <div className={`rounded-2xl border p-5 shadow-sm ${brokerPackageSubmitted ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'}`}>
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="max-w-3xl">
+                        <p className={`text-xs font-bold uppercase tracking-[0.12em] ${brokerPackageSubmitted ? 'text-emerald-700' : 'text-slate-500'}`}>
+                          {brokerPackageSubmitted ? 'Submitted for broker review' : 'Final broker submission'}
+                        </p>
+                        <h3 className={`${headingClassName} mt-1 text-xl text-slate-950`}>
+                          {brokerPackageSubmitted ? 'Your package is in the lender-outreach queue.' : 'Send the completed file to BLA for lender outreach.'}
+                        </h3>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                          {brokerPackageSubmitted
+                            ? `Submitted ${formatDate(dashboard?.loanRequest?.submitted_at)}. Your customer dashboard, admin pipeline, and partner workspace now reflect the submission.`
+                            : 'This confirms the checklist, signed broker agreement, and approved cover letter are ready. Submission updates your loan request status and the operating dashboards so the brokering team can act on it.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleSubmitBrokerPackage()}
+                        disabled={submittingBrokerPackage || brokerPackageSubmitted || !documentsComplete || !coverLetterComplete}
+                        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-400"
+                      >
+                        {submittingBrokerPackage ? <Loader2 className="h-4 w-4 animate-spin" /> : brokerPackageSubmitted ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+                        {submittingBrokerPackage ? 'Submitting...' : brokerPackageSubmitted ? 'Submitted' : 'Submit for Broker Review'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {brokerPackageSubmitted ? (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Borrower-visible outreach status</p>
+                          <h3 className={`${headingClassName} mt-1 text-xl text-slate-950`}>
+                            {loadingBrokerOutreachStatus ? 'Loading outreach status...' : brokerOutreachStatus?.submission?.statusLabel ?? 'Submitted for review'}
+                          </h3>
+                          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                            We keep this timeline updated as your package moves through review, lender feelers, lender interest, connection, and funding.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-center">
+                          <div className="rounded-xl bg-slate-50 px-4 py-3">
+                            <p className="text-2xl font-black text-slate-950">{brokerOutreachStatus?.lenderFeelersSent ?? 0}</p>
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Feelers sent</p>
+                          </div>
+                          <div className="rounded-xl bg-slate-50 px-4 py-3">
+                            <p className="text-2xl font-black text-emerald-700">{brokerOutreachStatus?.lenderInterestedCount ?? 0}</p>
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Interested</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {brokerOutreachStatus?.milestones?.length ? (
+                        <div className="mt-5 space-y-3">
+                          {brokerOutreachStatus.milestones.slice(0, 5).map((milestone) => (
+                            <div key={milestone.id} className="flex gap-3">
+                              <div className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
+                              <div>
+                                <p className="text-sm font-semibold text-slate-900">{milestone.title}</p>
+                                <p className="text-xs text-slate-500">{formatDate(milestone.occurredAt)}{milestone.detail ? ` · ${milestone.detail}` : ''}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                          Your package is queued for review. Outreach milestones will appear here as the broker team works the file.
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
 
                   <div className="grid gap-3 md:grid-cols-3">
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -5369,8 +5701,15 @@ export default function LoanPackagingDashboardClient({
         </DialogContent>
       </Dialog>
 
+      <ContextAssistant
+        scope="loan_packaging_dashboard"
+        loanRequestId={dashboard?.loanRequest?.id ?? null}
+        title="Loan Packaging Assistant"
+        description="Ask what to do next, how lender requirements work, or how to strengthen this package before submission."
+      />
+
       {dashboardLoading ? (
-        <div className="fixed bottom-6 right-6 rounded-full bg-slate-900 text-white px-4 py-2 shadow-lg flex items-center gap-2 text-sm">
+        <div className="fixed bottom-24 right-6 rounded-full bg-slate-900 text-white px-4 py-2 shadow-lg flex items-center gap-2 text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
           Syncing dashboard...
         </div>

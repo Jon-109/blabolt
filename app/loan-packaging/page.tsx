@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { Merriweather, Public_Sans } from 'next/font/google';
 import LoanPackagingDashboardClient from './LoanPackagingDashboardClient';
 import { requirePageServiceAccess } from '@/lib/server/service-access';
@@ -13,6 +14,12 @@ const bodyFont = Public_Sans({
   weight: ['400', '500', '600', '700'],
   variable: '--font-bla-body',
 });
+
+export const metadata: Metadata = {
+  title: 'Loan Packaging Workspace',
+  description: 'Build and organize your lender-ready loan package inside your secure workspace.',
+  robots: { index: false, follow: false },
+};
 
 type LoanPackagingPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;

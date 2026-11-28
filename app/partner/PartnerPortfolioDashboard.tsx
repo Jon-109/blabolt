@@ -28,6 +28,11 @@ function money(value: number | null | undefined) {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
 }
 
+function compactMoney(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return 'N/A';
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value);
+}
+
 function formatDscr(value: number | null): string {
   return value == null ? 'N/A' : `${value.toFixed(2)}x`;
 }
@@ -217,15 +222,15 @@ export function PartnerPortfolioDashboard({
   return (
     <section id="portfolio" className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-9">
-        <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold uppercase text-slate-500">Clients</p><p className="mt-1 text-3xl font-black">{clients.length}</p></div>
-        <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-emerald-700">Avg readiness</p><p className="mt-1 text-3xl font-black text-emerald-950">{averageReadiness}</p></div>
-        <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold uppercase text-slate-500">Portfolio exposure</p><p className="mt-1 text-3xl font-black">{money(portfolioTotals.exposure)}</p></div>
-        <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold uppercase text-slate-500">Active facilities</p><p className="mt-1 text-3xl font-black">{portfolioTotals.activeLoans}</p></div>
-        <div className="rounded-3xl border border-blue-200 bg-blue-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-blue-700">Pipeline</p><p className="mt-1 text-3xl font-black text-blue-950">{portfolioTotals.pipeline}</p></div>
-        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-amber-700">Maturing soon</p><p className="mt-1 text-3xl font-black text-amber-950">{portfolioTotals.maturing}</p></div>
-        <div className="rounded-3xl border border-violet-200 bg-violet-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-violet-700">AI reviews</p><p className="mt-1 text-3xl font-black text-violet-950">{Object.values(extractionReviewCountByClient).reduce((sum, count) => sum + count, 0)}</p></div>
-        <div className="rounded-3xl border border-rose-200 bg-rose-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-rose-700">Evidence gaps</p><p className="mt-1 text-3xl font-black text-rose-950">{evidenceTotals.gaps}</p><p className="text-xs font-semibold text-rose-700">{evidenceTotals.urgent} urgent</p></div>
-        <div className="rounded-3xl border border-orange-200 bg-orange-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-orange-700">Consistency</p><p className="mt-1 text-3xl font-black text-orange-950">{consistencyTotals.issues}</p><p className="text-xs font-semibold text-orange-700">{consistencyTotals.urgent} urgent conflict{consistencyTotals.urgent === 1 ? '' : 's'}</p></div>
+        <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-3 text-slate-950 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-slate-500">Clients</p><p className="mt-1 truncate text-2xl font-black">{clients.length}</p></div>
+        <div className="min-w-0 rounded-3xl border border-emerald-200 bg-emerald-50 p-3 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-emerald-700">Avg readiness</p><p className="mt-1 truncate text-2xl font-black text-emerald-950">{averageReadiness}</p></div>
+        <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-3 text-slate-950 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-slate-500">Portfolio exposure</p><p className="mt-1 truncate text-2xl font-black">{compactMoney(portfolioTotals.exposure)}</p></div>
+        <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-3 text-slate-950 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-slate-500">Active facilities</p><p className="mt-1 truncate text-2xl font-black">{portfolioTotals.activeLoans}</p></div>
+        <div className="min-w-0 rounded-3xl border border-blue-200 bg-blue-50 p-3 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-blue-700">Pipeline</p><p className="mt-1 truncate text-2xl font-black text-blue-950">{portfolioTotals.pipeline}</p></div>
+        <div className="min-w-0 rounded-3xl border border-amber-200 bg-amber-50 p-3 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-amber-700">Maturing soon</p><p className="mt-1 truncate text-2xl font-black text-amber-950">{portfolioTotals.maturing}</p></div>
+        <div className="min-w-0 rounded-3xl border border-violet-200 bg-violet-50 p-3 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-violet-700">AI reviews</p><p className="mt-1 truncate text-2xl font-black text-violet-950">{Object.values(extractionReviewCountByClient).reduce((sum, count) => sum + count, 0)}</p></div>
+        <div className="min-w-0 rounded-3xl border border-rose-200 bg-rose-50 p-3 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-rose-700">Evidence gaps</p><p className="mt-1 truncate text-2xl font-black text-rose-950">{evidenceTotals.gaps}</p><p className="text-xs font-semibold text-rose-700">{evidenceTotals.urgent} urgent</p></div>
+        <div className="min-w-0 rounded-3xl border border-orange-200 bg-orange-50 p-3 shadow-sm"><p className="truncate text-[10px] font-bold uppercase text-orange-700">Consistency</p><p className="mt-1 truncate text-2xl font-black text-orange-950">{consistencyTotals.issues}</p><p className="text-xs font-semibold text-orange-700">{consistencyTotals.urgent} urgent conflict{consistencyTotals.urgent === 1 ? '' : 's'}</p></div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

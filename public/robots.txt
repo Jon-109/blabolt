@@ -8,9 +8,15 @@ Disallow: /report-preview
 Disallow: /login
 Disallow: /_next/
 Disallow: /admin/
+Disallow: /checkout/
+Disallow: /customer-dashboard
+Disallow: /email/
+Disallow: /loan-packaging
+Disallow: /sba-413
+Disallow: /templates
 
 # Host
-Host: https://businesslendingadvocate.com
+Host: https://www.businesslendingadvocate.com
 
 # Sitemaps
-Sitemap: https://businesslendingadvocate.com/sitemap.xml
+Sitemap: https://www.businesslendingadvocate.com/sitemap.xml

@@ -21,6 +21,7 @@ import {
   normalizeDscrSnapshot,
   parseFiniteNumber,
 } from '@/lib/admin/client-dashboard';
+import { resolveApplicableLoanPurposes } from '@/lib/loan-packaging/requirement-resolution';
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { requireAdminApiIdentity } from '@/lib/server/admin-api-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
@@ -440,6 +441,7 @@ async function buildClientDetailPayload(
           (requirementsResult.data ?? []) as AnyRow[],
           String(latestLoanRequest.service_type ?? 'loan_packaging'),
           coerceString(latestLoanRequest.loan_purpose),
+          resolveApplicableLoanPurposes(latestLoanRequest as AnyRow).slice(1),
         ),
         ...customRequirementRows,
       ];

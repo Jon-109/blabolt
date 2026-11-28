@@ -134,15 +134,9 @@ const LoanPaymentCalculatorNew: React.FC = () => {
   };
 
   return (
-    <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-2xl border-2 border-blue-100 p-8 md:p-12 my-8">
-      <img
-        src="/images/BusLendAdv_Final_4c.jpg"
-        alt="Business Lender Advisor Logo"
-        className="mx-auto mb-4 max-h-20 w-auto object-contain"
-        style={{ maxWidth: '240px' }}
-      />
-      <h1 className="text-3xl font-bold text-blue-900 mb-2 text-center">Loan Payment Calculator</h1>
-      <p className="text-base text-blue-800 mb-6 text-center">Calculate your estimated monthly payment for any loan scenario.</p>
+    <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-2xl border-2 border-slate-200 p-8 md:p-12 my-8">
+      <h1 className="text-3xl font-bold text-slate-950 mb-2 text-center">Loan Payment Calculator</h1>
+      <p className="text-base text-cyan-800 mb-6 text-center">Calculate your estimated monthly payment for any loan scenario.</p>
       <form className="grid gap-6" onSubmit={handleCalculate} autoComplete="off">
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2" htmlFor="amount">Loan Amount ($)</label>
@@ -152,7 +146,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
             inputMode="numeric"
             pattern="[0-9,]*"
             placeholder="$25,000"
-            className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-lg transition-colors hover:border-blue-300"
+            className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-cyan-600 focus:ring-cyan-600 text-lg transition-colors hover:border-cyan-400"
             value={loanAmount}
             onChange={e => {
               // Remove all non-digits and decimals
@@ -171,7 +165,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
               type="number"
               min="1"
               placeholder="10"
-              className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-lg transition-colors hover:border-blue-300"
+              className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-cyan-600 focus:ring-cyan-600 text-lg transition-colors hover:border-cyan-400"
               value={term}
               onChange={e => setTerm(e.target.value.replace(/[^\d]/g, ""))}
               required
@@ -185,7 +179,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
               min="0"
               step="0.01"
               placeholder="7.5"
-              className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-lg transition-colors hover:border-blue-300"
+              className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-cyan-600 focus:ring-cyan-600 text-lg transition-colors hover:border-cyan-400"
               value={interestRate}
               onChange={e => setInterestRate(e.target.value.replace(/[^\d.]/g, ""))}
               required
@@ -197,7 +191,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
             <label className="block text-sm font-semibold text-gray-700 mb-2" htmlFor="paymentMode">Payment Type</label>
             <select
               id="paymentMode"
-              className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-lg transition-colors hover:border-blue-300"
+              className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-cyan-600 focus:ring-cyan-600 text-lg transition-colors hover:border-cyan-400"
               value={paymentMode}
               onChange={e => setPaymentMode(e.target.value as PaymentMode)}
             >
@@ -215,7 +209,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
               type="number"
               min="1"
               placeholder="10"
-              className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-lg transition-colors hover:border-blue-300"
+              className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-cyan-600 focus:ring-cyan-600 text-lg transition-colors hover:border-cyan-400"
               value={amortization}
               onChange={e => setAmortization(e.target.value.replace(/[^\d]/g, ""))}
               disabled={paymentMode === "interest_only"}
@@ -236,7 +230,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
                   inputMode="numeric"
                   pattern="[0-9,]*"
                   placeholder="$0"
-                  className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-lg transition-colors hover:border-blue-300"
+                  className="block w-full rounded-xl border-gray-300 pl-3 pr-12 shadow-sm focus:border-cyan-600 focus:ring-cyan-600 text-lg transition-colors hover:border-cyan-400"
                   value={paymentMode === "interest_only" ? "0" : downPayment}
                   onChange={e => {
                     if (paymentMode === "interest_only") {
@@ -260,7 +254,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
                     min="0"
                     max="100"
                     placeholder="0"
-                    className="block w-full rounded-xl border-gray-300 pl-3 pr-3 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-lg transition-colors hover:border-blue-300"
+                    className="block w-full rounded-xl border-gray-300 pl-3 pr-3 shadow-sm focus:border-cyan-600 focus:ring-cyan-600 text-lg transition-colors hover:border-cyan-400"
                     value={paymentMode === "interest_only" ? "0" : downPaymentPercent}
                     onChange={e => {
                       if (paymentMode === "interest_only") {
@@ -295,7 +289,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
         {error && <div className="text-red-600 text-sm text-center font-semibold">{error}</div>}
         <button
           type="submit"
-          className="w-full bg-gradient-to-r from-blue-700 via-blue-500 to-blue-700 text-white font-bold py-3 rounded-xl shadow-lg hover:from-blue-800 hover:to-blue-900 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 transition-all duration-200 text-lg tracking-wide active:scale-95"
+          className="w-full bg-gradient-to-r from-[#0b3345] via-[#15566d] to-[#0b3345] text-white font-bold py-3 rounded-xl shadow-lg hover:from-[#15566d] hover:to-[#071824] hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2 transition-all duration-200 text-lg tracking-wide active:scale-95"
           style={{ letterSpacing: '0.04em' }}
         >
           <span className="flex items-center justify-center gap-2">
@@ -306,32 +300,32 @@ const LoanPaymentCalculatorNew: React.FC = () => {
       </form>
       {results && (
         <>
-          <div className="mt-8 bg-gradient-to-br from-blue-600 to-blue-700 rounded-2xl p-6 text-white shadow-xl text-center">
+          <div className="mt-8 bg-gradient-to-br from-[#0b3345] to-[#15566d] rounded-2xl p-6 text-white shadow-xl text-center">
             <h2 className="text-xl font-semibold mb-2">Estimated Monthly Payment</h2>
             <div className="text-4xl font-bold mb-2">{formatCurrency(results.monthlyPayment)}</div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
               <div>
-                <div className="text-blue-100 text-sm">Total Interest Paid</div>
+                <div className="text-cyan-100 text-sm">Total Interest Paid</div>
                 <div className="text-lg font-semibold">{formatCurrency(results.totalInterest)}</div>
               </div>
               <div>
-                <div className="text-blue-100 text-sm">{results.paymentMode === "interest_only" ? "Full Draw Assumed" : "Down Payment"}</div>
+                <div className="text-cyan-100 text-sm">{results.paymentMode === "interest_only" ? "Full Draw Assumed" : "Down Payment"}</div>
                 <div className="text-lg font-semibold">
                   {results.paymentMode === "interest_only" ? "Yes" : formatCurrency(results.downPaymentAmount)}
                 </div>
               </div>
               <div>
-                <div className="text-blue-100 text-sm">Principal Financed</div>
+                <div className="text-cyan-100 text-sm">Principal Financed</div>
                 <div className="text-lg font-semibold">{formatCurrency(results.principal)}</div>
               </div>
               <div>
-                <div className="text-blue-100 text-sm">{results.paymentMode === "interest_only" ? "Payment Basis" : "Term"}</div>
+                <div className="text-cyan-100 text-sm">{results.paymentMode === "interest_only" ? "Payment Basis" : "Term"}</div>
                 <div className="text-lg font-semibold">
                   {results.paymentMode === "interest_only" ? "Amount x rate / 12" : (amortization || term) + " years"}
                 </div>
               </div>
             </div>
-            <div className="mt-4 text-xs text-blue-100 opacity-80">
+            <div className="mt-4 text-xs text-cyan-100 opacity-80">
               {results.paymentMode === "interest_only"
                 ? "This interest-only estimate assumes the full amount is drawn for the scenario entered here. Actual line utilization and lender billing may vary."
                 : "This is an estimate. Actual terms, rates, and payments may vary."}
@@ -340,22 +334,22 @@ const LoanPaymentCalculatorNew: React.FC = () => {
 
           {/* Amortization Schedule Table */}
           <div className="mt-8 bg-white rounded-2xl shadow-md p-6 text-gray-900 text-center">
-            <h3 className="text-xl font-bold mb-4 text-blue-900">
+            <h3 className="text-xl font-bold mb-4 text-slate-950">
               {results.paymentMode === "interest_only" ? "Annual Interest-Only Carry Schedule" : "Annual Amortization Schedule"}
             </h3>
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-blue-100">
+              <table className="min-w-full divide-y divide-slate-200">
                 <thead>
                   <tr>
-                    <th className="px-4 py-2 text-left text-xs font-semibold text-blue-700 uppercase tracking-wider">Year</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-blue-700 uppercase tracking-wider">Principal Paid</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-blue-700 uppercase tracking-wider">Interest Paid</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-blue-700 uppercase tracking-wider">Total Payment</th>
+                    <th className="px-4 py-2 text-left text-xs font-semibold text-cyan-800 uppercase tracking-wider">Year</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-cyan-800 uppercase tracking-wider">Principal Paid</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-cyan-800 uppercase tracking-wider">Interest Paid</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-cyan-800 uppercase tracking-wider">Total Payment</th>
                   </tr>
                 </thead>
                 <tbody>
                   {results.amortizationTable.map(row => (
-                    <tr key={row.year} className="odd:bg-blue-50 even:bg-white">
+                    <tr key={row.year} className="odd:bg-cyan-50/60 even:bg-white">
                       <td className="px-4 py-2 text-left font-semibold">{row.year}</td>
                       <td className="px-4 py-2 text-right">{formatCurrency(row.principalPaid)}</td>
                       <td className="px-4 py-2 text-right">{formatCurrency(row.interestPaid)}</td>

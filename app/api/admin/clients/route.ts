@@ -14,6 +14,7 @@ import {
   getGrantedTemplateTypes,
   normalizeDscrSnapshot,
 } from '@/lib/admin/client-dashboard';
+import { resolveApplicableLoanPurposes } from '@/lib/loan-packaging/requirement-resolution';
 
 const templateTypeSchema = z.enum([
   'balance_sheet',
@@ -158,7 +159,7 @@ export async function GET(req: NextRequest) {
     admin.auth.admin.listUsers({ page: 1, perPage: 2000 }),
     admin
       .from('loan_requests')
-      .select('id,user_id,service_type,status,business_name,loan_purpose,loan_amount,updated_at')
+      .select('id,user_id,service_type,status,business_name,loan_purpose,loan_amount,cover_letter_inputs,updated_at')
       .order('updated_at', { ascending: false })
       .limit(10000),
     admin
@@ -302,6 +303,7 @@ export async function GET(req: NextRequest) {
           requirements,
           String(latestLoanRequest.service_type ?? 'loan_packaging'),
           typeof latestLoanRequest.loan_purpose === 'string' ? latestLoanRequest.loan_purpose : null,
+          resolveApplicableLoanPurposes(latestLoanRequest as AnyRow).slice(1),
         );
         const packagingProgress = buildPackagingProgress(
           applicableRequirements,

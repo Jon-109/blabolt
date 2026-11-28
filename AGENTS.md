@@ -46,3 +46,11 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
   then falls back to `OPENAI_MODEL`, then `gpt-4.1-mini`. Extraction is opt-in per client workspace
   (`ai_extraction_enabled`) because uploaded financial documents are sent to the configured AI provider with
   OpenAI response storage disabled.
+
+## Lender outreach operations
+
+- Broker submissions create immutable logical snapshots in `loan_package_submissions` and copy submitted files into the private `broker-submission-snapshots` storage bucket.
+- The admin operating cockpit is `/admin/lender-outreach`; its API is `/api/admin/lender-outreach`.
+- Borrower-safe outreach status is exposed through `/api/loan-brokering/status` and shown on the loan-packaging dashboard after broker submission.
+- AI lender-feeler drafting uses `OPENAI_OUTREACH_MODEL` when set, then `OPENAI_MODEL`, then `gpt-4.1-mini`; without `OPENAI_API_KEY` it falls back to a deterministic template.
+- Borrower outreach emails use the existing Resend configuration and fail non-blockingly if email delivery is unavailable.

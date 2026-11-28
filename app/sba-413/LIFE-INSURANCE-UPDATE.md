@@ -21,7 +21,7 @@ Term life has no cash value and can be skipped.
 
 #### Face Amount
 **Label:** Face Amount *  
-**Subtext:** "The total coverage amount — the amount paid out by the insurer"
+**Subtext:** "The total coverage amount, the amount paid out by the insurer"
 
 **Why this helps:**
 - Many users don't know what "face amount" means

@@ -1,6 +1,9 @@
 import { randomUUID } from 'crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
-import { documentRequirementMatchesLoanPurpose, normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
+import {
+  requirementMatchesAnyPurpose,
+  resolveApplicableLoanPurposes,
+} from '@/lib/loan-packaging/requirement-resolution';
 import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
@@ -231,12 +234,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Document requirement not found' }, { status: 404 });
   }
 
-  if (
-    !documentRequirementMatchesLoanPurpose(
-      typeof requirement.loan_purpose === 'string' ? requirement.loan_purpose : null,
-      normalizeLoanPurpose(typeof loanRequest.loan_purpose === 'string' ? loanRequest.loan_purpose : null),
-    )
-  ) {
+  if (!requirementMatchesAnyPurpose(requirement.loan_purpose, resolveApplicableLoanPurposes(loanRequest as AnyRow))) {
     return NextResponse.json(
       { error: 'Document requirement does not apply to the current loan purpose' },
       { status: 400 },
