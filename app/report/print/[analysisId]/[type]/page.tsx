@@ -133,7 +133,7 @@ export default async function PrintReportPage({ params, searchParams }: any) {
         (sum: number, debt: any) => sum + Number(debt.monthlyPayment ?? 0) * 12,
         0
       );
-      annualizedLoanPayment = year === '2025' ? (finalLoanInfo.annualizedLoan ?? 0) : 0;
+      annualizedLoanPayment = finalLoanInfo.annualizedLoan ?? 0;
     }
     const totalDebtServiceForYear = debtService + annualizedLoanPayment;
     transformedDscr[year] = {
@@ -141,7 +141,7 @@ export default async function PrintReportPage({ params, searchParams }: any) {
       debtService,
       annualizedLoanPayment,
       totalDebtService: totalDebtServiceForYear,
-      dscr: totalDebtServiceForYear > 0 && (financialsForYear?.summary?.adjustedEbitda ?? 0) > 0
+      dscr: totalDebtServiceForYear > 0
         ? (financialsForYear?.summary?.adjustedEbitda ?? 0) / totalDebtServiceForYear
         : 0,
     };
@@ -150,7 +150,7 @@ export default async function PrintReportPage({ params, searchParams }: any) {
 
   // Populate annualizedLoanPayments for table display
   const annualizedLoanPayments: Record<string, number> = {
-    '2024': 0,
+    '2024': finalLoanInfo.annualizedLoan ?? 0,
     '2025': finalLoanInfo.annualizedLoan ?? 0,
     '2026YTD': ytdMonthNum > 0 ? ((finalLoanInfo.annualizedLoan ?? 0) * ytdMonthNum) / 12 : 0,
   };

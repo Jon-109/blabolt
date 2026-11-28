@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
+  calculateDscrBenchmarkMath,
   calculateMonthlyLoanPayment,
   calculatePrincipalFromPaymentCapacity,
   DSCR_BENCHMARK,
@@ -83,9 +84,9 @@ const formatRatioDollarAmount = (value: number): string => {
 const getMeaningHeadline = (bandId: DscrBandDefinition['id']): string => {
   switch (bandId) {
     case 'needs-improvement':
-      return 'Your current income does not appear to support this payment.';
+      return 'The cash flow entered does not cover this payment.';
     case 'very-tight':
-      return 'This request is likely too tight to qualify based on your income and debt.';
+      return 'This payment is technically covered, but the cushion is too thin.';
     case 'borderline':
       return 'This request is close, but still below a comfortable lender range.';
     case 'solid-start':
@@ -649,13 +650,13 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
 
   const validateRequiredFields = () => {
     if (values.monthlyNetIncome <= 0) {
-      setValidationError({ field: 'monthlyNetIncome', message: 'Please enter your monthly net income.' });
+      setValidationError({ field: 'monthlyNetIncome', message: 'Please enter your monthly cash flow before debt payments.' });
       focusField('monthlyNetIncome');
       return false;
     }
 
     if (principal <= 0) {
-      setValidationError({ field: 'dscr-calc-form-loan-amount', message: 'Please enter your loan amount.' });
+      setValidationError({ field: 'dscr-calc-form-loan-amount', message: 'Please enter your total project cost or funding need.' });
       focusField('dscr-calc-form-loan-amount');
       return false;
     }
@@ -710,12 +711,12 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
     debtNeededPerDollarEarned === null || dscr === null
       ? ''
       : dscr < 1
-        ? `For every $1.00 your business earns, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} is needed for debt payments. That means the debt load is running ahead of the cash flow supporting it.`
-        : `For every $1.00 your business earns, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} goes toward debt payments, leaving about ${formatRatioDollarAmount(debtLeftoverPerDollarEarned ?? 0)} after debt.`;
+        ? `For every $1.00 of monthly cash flow before debt, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} is needed for debt payments. The modeled debt load is running ahead of the cash flow supporting it.`
+        : `For every $1.00 of monthly cash flow before debt, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} goes toward debt payments, leaving about ${formatRatioDollarAmount(debtLeftoverPerDollarEarned ?? 0)} after debt.`;
   const isBelowBenchmark = dscr !== null && dscr < DSCR_BENCHMARK;
   const isBelowOneDscr = dscr !== null && dscr < 1;
   const shouldShowIncomeAdjustmentCallout = isBelowBenchmark && !isBelowOneDscr;
-  const shouldShowBenchmarkTargetBox = isBelowBenchmark && !isBelowOneDscr;
+  const shouldShowBenchmarkTargetBox = isBelowBenchmark;
   const defaultPurposeMeta = loanPurposeMeta['Working Capital']!;
   const selectedPurposeMeta = loanPurposeMeta[loanPurpose] ?? defaultPurposeMeta;
   const selectedPurposeTitle = selectedPurpose?.title ?? 'Choose Loan Purpose';
@@ -741,11 +742,29 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
   );
   const additionalCapacity = Math.max(maxLoanAmountAtBenchmark - principal, 0);
   const amountAboveBenchmarkTarget = Math.max(principal - maxLoanAmountAtBenchmark, 0);
+  const benchmarkMath = calculateDscrBenchmarkMath(values.monthlyNetIncome, totalProjectedDebtService);
+  const primaryIsPackaging = nextStepConfig?.primaryCtaKind === 'packaging';
   const estimatedPaymentSummary = isLineOfCreditPurpose
     ? `Assumes the full line is drawn. Estimated as ${formatCurrency(financedPrincipal)} x ${(selectedRate * 100).toFixed(2)}% / 12.`
     : selectedPaymentMode === 'interest_only'
       ? `Based on a ${selectedTerm}-month term at ${(selectedRate * 100).toFixed(2)}% interest-only`
       : `Based on a ${selectedTerm}-month term at ${(selectedRate * 100).toFixed(2)}%`;
+
+  const purposeSpecificCaution = (() => {
+    if (loanPurpose === 'Debt Refinance / Consolidation') {
+      return 'This quick check still counts every existing payment you entered. If the new loan will pay some of them off, the result may be too conservative. In the full analysis, model only the debts that will remain after closing.';
+    }
+    if (loanPurpose === 'Business Acquisition') {
+      return 'For an acquisition, use the target business\'s verified cash flow and post-close debt. Do not rely on your current company\'s numbers unless both businesses will support repayment.';
+    }
+    if (loanPurpose === 'Business Expansion / New Location') {
+      return 'Expansion revenue is projection, not proven cash flow. Lenders will usually require a supported budget, realistic ramp-up assumptions, and enough liquidity to survive delays.';
+    }
+    if (loanPurpose === 'Line of Credit') {
+      return 'This estimate assumes the full line is drawn and uses interest-only payments. A lender may qualify the line differently, so treat this as directional.';
+    }
+    return '';
+  })();
 
   const getDebtFieldMobileLayoutClassName = (fieldName: (typeof debtFieldMeta)[number]['name']) => {
     if (fieldName !== 'vehicleEquipment') return '';
@@ -877,7 +896,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                   Quick DSCR estimate.
                 </h1>
                 <p className="max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
-                  Enter income, monthly debt payments, and the loan request to estimate coverage fast.
+                  Enter cash flow before debt payments, current monthly debt payments, and the funding need to estimate coverage fast.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -916,11 +935,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
 
                 <div className="mt-2 grid grid-cols-2 gap-1.5 sm:gap-2">
                   <InputField
-                    label="Monthly Profit After Expenses"
+                    label="Monthly Cash Flow Before Debt"
                     name="monthlyNetIncome"
                     placeholder="10,000"
-                    tooltip="Use your business's average monthly profit after operating expenses, before any existing or new loan payments. If you only have an annual number, divide it by 12 for a quick estimate."
-                    description="What your business keeps each month after expenses."
+                    tooltip="Use a conservative recurring monthly amount available after ordinary operating expenses and needed owner compensation, but before any existing or proposed loan payments. Do not enter revenue. If the business is seasonal, use a cautious 6-12 month average."
+                    description="After expenses, before loan payments — not revenue."
                     errorMessage={validationError?.field === 'monthlyNetIncome' ? validationError.message : undefined}
                     value={values.monthlyNetIncome}
                     onChange={handleInputChange}
@@ -934,11 +953,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                     tabIndex={1}
                   />
                   <InputField
-                    label="Estimated Loan Amount"
+                    label="Loan / Project Amount"
                     name="loanAmount"
                     placeholder="100,000"
-                    tooltip="How much funding are you looking for?"
-                    description="How much funding you want to request"
+                    tooltip="Enter the total cost or funding need before any down payment. We subtract the down payment to estimate the financed amount."
+                    description="Total cost or funding need before down payment"
                     errorMessage={validationError?.field === 'dscr-calc-form-loan-amount' ? validationError.message : undefined}
                     value={parseInt(loanAmount.replace(/[$,]/g, '')) || 0}
                     onChange={handleLoanAmountChange}
@@ -1124,7 +1143,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                         <h3 className="mt-1 text-xl font-black tracking-[-0.04em] text-slate-950 sm:mt-2 sm:text-2xl">Here&apos;s How Your Request Looks</h3>
                         <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-600 sm:mt-2 sm:text-sm sm:leading-6">
                           <span className="sm:hidden">Request: {formatCurrency(principal)} for {selectedPurposeTitle}</span>
-                          <span className="hidden sm:inline">Based on a requested loan of {formatCurrency(principal)} for {selectedPurposeTitle}, your current cash flow produces:</span>
+                          <span className="hidden sm:inline">Based on a total project or funding need of {formatCurrency(principal)} for {selectedPurposeTitle}, your entered cash flow produces:</span>
                         </p>
                       </div>
                       <span className={`hidden rounded-full border px-3 py-1 text-xs font-semibold sm:inline-flex ${dscrStatus.badgeClassName}`}>
@@ -1139,7 +1158,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
 
                       <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:gap-3">
                         <div className="min-w-0 rounded-2xl border border-white/80 bg-white/90 p-2.5 sm:p-4">
-                          <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-slate-500 sm:text-[11px] sm:tracking-[0.16em]">Monthly Income</p>
+                          <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-slate-500 sm:text-[11px] sm:tracking-[0.16em]">Monthly Cash Flow</p>
                           <p className="mt-1 break-words text-lg font-black tracking-[-0.04em] text-emerald-700 sm:mt-2 sm:text-2xl">{formatCurrency(values.monthlyNetIncome)}</p>
                         </div>
                         <div className="min-w-0 rounded-2xl border border-white/80 bg-white/90 p-2.5 sm:p-4">
@@ -1151,7 +1170,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                           <p className="mt-1 break-words text-lg font-black tracking-[-0.04em] text-slate-950 sm:mt-2 sm:text-2xl">{formatCurrency(estimatedPayment)}<span className="text-xs font-semibold tracking-normal text-slate-500">/mo</span></p>
                         </div>
                         <div className="min-w-0 rounded-2xl border border-white/80 bg-white/90 p-2.5 sm:p-4">
-                          <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-slate-500 sm:text-[11px] sm:tracking-[0.16em]">Requested Loan</p>
+                          <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-slate-500 sm:text-[11px] sm:tracking-[0.16em]">Project / Funding Need</p>
                           <p className="mt-1 break-words text-lg font-black tracking-[-0.04em] text-slate-950 sm:mt-2 sm:text-2xl">{formatCurrency(principal)}</p>
                         </div>
                       </div>
@@ -1170,7 +1189,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                         {shouldShowIncomeAdjustmentCallout && (
                           <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-3">
                             <p className="text-sm leading-6 text-amber-950">
-                              This quick check does not include every possible income adjustment. In the full cash flow analysis, we look for valid items that may increase the income used in your DSCR and improve the result.
+                              This quick check uses only the cash flow you entered. The full analysis tests documented recurring income, non-cash expenses, one-time items, existing debt, and the proposed payment. Valid adjustments may improve the result, but the lender makes the final decision.
                             </p>
                             <Button
                               type="button"
@@ -1181,26 +1200,54 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                             </Button>
                           </div>
                         )}
-                        <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3 sm:hidden">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">Best next move</p>
-                          <p className="mt-1 text-sm font-semibold text-slate-950">If the rest of your file is clean, this request may be ready to package for lender review.</p>
-                          <Button
-                            type="button"
-                            onClick={() => handleExploreLoanPackaging('calculator_mobile_top_package', 'Package This Loan')}
-                            className="mt-2 h-10 w-full rounded-xl bg-slate-900 text-sm font-bold text-white transition-colors hover:bg-slate-800"
-                          >
-                            Package This Loan
-                          </Button>
-                          <Button
-                            type="button"
-                            onClick={() => handleExploreCashFlowAnalysis('calculator_mobile_top_analysis', 'Run Full Cash Flow Analysis')}
-                            className="mt-2 h-9 w-full rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-                          >
-                            Run Full Cash Flow Analysis
-                          </Button>
+                        <div className={`mt-3 rounded-2xl border p-3 sm:hidden ${primaryIsPackaging ? 'border-emerald-200 bg-emerald-50/80' : 'border-amber-200 bg-amber-50/80'}`}>
+                          <p className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${primaryIsPackaging ? 'text-emerald-700' : 'text-amber-700'}`}>Best next move</p>
+                          <p className="mt-1 text-sm font-semibold text-slate-950">{nextStepConfig?.title}</p>
+                          <p className="mt-1 text-xs leading-5 text-slate-700">{nextStepConfig?.description}</p>
+                          {primaryIsPackaging ? (
+                            <>
+                              <Button
+                                type="button"
+                                onClick={() => handleExploreLoanPackaging('calculator_mobile_top_package', 'Package This Loan')}
+                                className="mt-2 h-10 w-full rounded-xl bg-slate-900 text-sm font-bold text-white transition-colors hover:bg-slate-800"
+                              >
+                                Package This Loan
+                              </Button>
+                              <Button
+                                type="button"
+                                onClick={() => handleExploreCashFlowAnalysis('calculator_mobile_top_analysis', 'Validate Full Cash Flow First')}
+                                className="mt-2 h-9 w-full rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                              >
+                                Validate Full Cash Flow First
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Button
+                                type="button"
+                                onClick={() => handleStartComprehensiveAnalysis('calculator_mobile_top_analysis')}
+                                className="mt-2 h-10 w-full rounded-xl bg-slate-900 text-sm font-bold text-white transition-colors hover:bg-slate-800"
+                              >
+                                Start Free Bank-Level Analysis
+                              </Button>
+                              <Button
+                                type="button"
+                                onClick={() => handleExploreLoanPackaging('calculator_mobile_top_services', 'Explore Loan Services')}
+                                className="mt-2 h-9 w-full rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                              >
+                                Explore Loan Services
+                              </Button>
+                            </>
+                          )}
                         </div>
+                        {purposeSpecificCaution ? (
+                          <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Purpose-specific check</p>
+                            <p className="mt-1 text-xs leading-5 text-slate-700">{purposeSpecificCaution}</p>
+                          </div>
+                        ) : null}
                         <p className="mt-3 text-xs leading-5 text-slate-500">
-                          This is a high-level estimate based on the numbers entered here. A lender will still look deeper at tax returns, bank statements, trends, and the overall deal structure.
+                          Directional estimate only. Lenders may recalculate cash flow and required debt payments from tax returns, financial statements, bank statements, credit reports, and their own payment assumptions. This is not an approval or commitment.
                         </p>
                       </div>
                     </div>
@@ -1216,12 +1263,12 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                         <details className="rounded-2xl border border-slate-200 bg-slate-50">
                           <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">How we calculated this</summary>
                           <div className="border-t border-slate-200 px-3 py-2.5">
-                            <p className="text-xs font-semibold text-slate-700">Monthly Income / Monthly Debt Service = DSCR</p>
+                            <p className="text-xs font-semibold text-slate-700">Monthly Cash Flow Before Debt / Monthly Debt Service = DSCR</p>
                             <p className="mt-1 text-base font-bold tracking-[-0.03em] text-slate-950">
                               {formatCurrency(values.monthlyNetIncome)} / {formatCurrency(totalProjectedDebtService)} = <span className={dscrStatus.valueClassName}>{dscr.toFixed(2)}</span>
                             </p>
                             <p className="mt-1.5 text-xs leading-5 text-slate-600">
-                              Lenders compare monthly net income to required monthly debt payments. Many want to see at least {DSCR_BENCHMARK.toFixed(2)}x.
+                              Lenders compare cash flow available for debt service with required debt payments. Many use at least {DSCR_BENCHMARK.toFixed(2)}x as a benchmark, but policy varies.
                             </p>
                           </div>
                         </details>
@@ -1315,12 +1362,12 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                       <div className="grid gap-3">
                         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">DSCR Formula</p>
-                          <p className="mt-2 text-sm font-semibold text-slate-700">Monthly Income / Monthly Debt Service = DSCR</p>
+                          <p className="mt-2 text-sm font-semibold text-slate-700">Monthly Cash Flow Before Debt / Monthly Debt Service = DSCR</p>
                           <p className="mt-2 text-lg font-bold tracking-[-0.03em] text-slate-950">
                             {formatCurrency(values.monthlyNetIncome)} / {formatCurrency(totalProjectedDebtService)} = <span className={dscrStatus.valueClassName}>{dscr.toFixed(2)}</span>
                           </p>
                           <p className="mt-2 text-sm leading-6 text-slate-600">
-                            Lenders compare your monthly net income to your total required monthly debt payments. Most want to see at least {DSCR_BENCHMARK.toFixed(2)}x.
+                            Lenders compare cash flow available for debt service with required debt payments. Many use at least {DSCR_BENCHMARK.toFixed(2)}x as a benchmark, but policy varies.
                           </p>
                         </div>
                       </div>
@@ -1412,7 +1459,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                               <p className="mt-1 text-sm font-semibold text-slate-950">{selectedPurposeTitle}</p>
                             </div>
                             <div className="rounded-2xl border border-white bg-white px-4 py-3">
-                              <p className="text-xs font-medium text-slate-500">Requested Amount</p>
+                              <p className="text-xs font-medium text-slate-500">Project / Funding Need</p>
                               {isEditingAssumptions ? (
                                 <div className="relative mt-2">
                                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
@@ -1545,17 +1592,20 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                             <div>
                               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-700">{DSCR_BENCHMARK.toFixed(2)}x Target</p>
                               <h4 className="mt-1 text-lg font-bold tracking-[-0.03em] text-slate-950">
-                                {maxLoanAmountAtBenchmark > 0 ? `Estimated Loan Amount You Could Afford At ${DSCR_BENCHMARK.toFixed(2)}x` : `Current Numbers May Not Support A New Loan At ${DSCR_BENCHMARK.toFixed(2)}x`}
+                                {maxLoanAmountAtBenchmark > 0 ? `Estimated Total Amount Supported At ${DSCR_BENCHMARK.toFixed(2)}x` : `No New Loan Payment Fits At ${DSCR_BENCHMARK.toFixed(2)}x`}
                               </h4>
                               <p className="mt-2 text-sm leading-6 text-slate-700">
                                 {maxLoanAmountAtBenchmark > 0
-                                  ? `Based on your current income, existing monthly debt, and the loan assumptions above, this is the estimated loan amount that would bring your DSCR up to the common ${DSCR_BENCHMARK.toFixed(2)}x benchmark.`
-                                  : `Based on your current income and existing monthly debt payments, this quick check does not show room for an additional loan while staying at ${DSCR_BENCHMARK.toFixed(2)}x DSCR.`}
+                                  ? `Based on your entered cash flow, existing monthly debt, and these loan assumptions, this is the estimated total project or funding amount that would keep the result at the common ${DSCR_BENCHMARK.toFixed(2)}x benchmark.`
+                                  : `Based on your entered cash flow and existing monthly debt payments, this quick check does not show room for an additional loan payment while staying at ${DSCR_BENCHMARK.toFixed(2)}x DSCR.`}
+                              </p>
+                              <p className="mt-2 text-sm font-semibold leading-6 text-slate-900">
+                                To reach {DSCR_BENCHMARK.toFixed(2)}x with the current request, either reduce total monthly debt service by about {formatCurrency(benchmarkMath.debtServiceReductionNeeded)} or document about {formatCurrency(benchmarkMath.cashFlowIncreaseNeeded)} more monthly cash flow. These are alternatives, not additive.
                               </p>
                             </div>
                             <div className="rounded-2xl border border-amber-200 bg-white/90 px-4 py-3 text-center sm:min-w-52">
                               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                                {maxLoanAmountAtBenchmark > 0 ? 'Estimated Affordable Loan' : 'Estimated Affordable Loan'}
+                                Estimated Supported Amount
                               </p>
                               <p className="mt-2 text-3xl font-black tracking-[-0.05em] text-amber-700">{formatCurrency(maxLoanAmountAtBenchmark)}</p>
                             </div>
@@ -1574,7 +1624,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                             </div>
                           ) : (
                             <p className="mt-3 text-sm leading-6 text-slate-700">
-                              In plain terms, the current debt payments are already taking up too much of the monthly income this tool is using. That means a lender may want to see lower debt, stronger income, or a different structure before a new loan makes sense.
+                              In plain terms, the existing debt payments already use too much of the cash flow entered here. Reduce existing debt, document stronger recurring cash flow, or improve operations before adding another payment.
                             </p>
                           )}
                         </div>
@@ -1603,7 +1653,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                   placement={analyticsPlacement}
                 />
 
-                {dscr >= DSCR_BENCHMARK && maxLoanAmountAtBenchmark > 0 && (
+                {dscr >= DSCR_BENCHMARK && additionalCapacity > 0 && (
                   <section className="rounded-[1.5rem] border border-emerald-200 bg-[linear-gradient(135deg,rgba(236,253,245,0.96)_0%,rgba(255,255,255,1)_52%,rgba(240,253,250,0.98)_100%)] p-3 shadow-[0_24px_60px_-42px_rgba(16,185,129,0.35)] sm:rounded-[2rem] sm:p-5">
                     <div className="grid gap-3 sm:gap-5 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
                       <div>
@@ -1612,30 +1662,30 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                         </div>
                         <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 sm:mt-3 sm:text-xs sm:tracking-[0.2em]">Bonus Insight</p>
                         <h3 className="mt-1 text-xl font-black tracking-[-0.04em] text-slate-950 sm:mt-2 sm:text-2xl">
-                          <span className="sm:hidden">You may qualify for more</span>
-                          <span className="hidden sm:inline">You May Qualify For a Larger Loan</span>
+                          <span className="sm:hidden">You may have room for more</span>
+                          <span className="hidden sm:inline">You May Have Room For a Larger Request</span>
                         </h3>
                         <p className="mt-1.5 text-xs leading-5 text-slate-700 sm:mt-3 sm:text-sm sm:leading-6">
                           <span className="sm:hidden">Your DSCR is above the common {DSCR_BENCHMARK.toFixed(2)}x benchmark, which may leave room for additional funding.</span>
-                          <span className="hidden sm:inline">Based on your current numbers, your business is performing above the typical lender benchmark of {DSCR_BENCHMARK.toFixed(2)}x DSCR.</span>
+                          <span className="hidden sm:inline">Based on the numbers entered, coverage is above the common {DSCR_BENCHMARK.toFixed(2)}x benchmark.</span>
                         </p>
                         <p className="mt-3 hidden text-sm leading-6 text-slate-700 sm:block">
-                          This means you may be able to support a larger loan while still staying within a comfortable approval range.
+                          This means you may be able to support a larger request while staying near the common coverage benchmark. It is capacity math, not an approval range.
                         </p>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 sm:gap-3">
                         <div className="rounded-2xl border border-emerald-200 bg-white/95 p-3 sm:p-4">
-                          <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-slate-500 sm:text-[11px] sm:tracking-[0.16em]">Estimated Max Loan</p>
+                          <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-slate-500 sm:text-[11px] sm:tracking-[0.16em]">Estimated Max Total Amount</p>
                           <p className="mt-1 text-lg font-black tracking-[-0.05em] text-emerald-700 sm:mt-2 sm:text-3xl">{formatCurrency(maxLoanAmountAtBenchmark)}</p>
                         </div>
                         <div className="rounded-2xl border border-emerald-200 bg-white/95 p-3 sm:p-4">
-                          <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-slate-500 sm:text-[11px] sm:tracking-[0.16em]">Additional Funding Available</p>
+                          <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-slate-500 sm:text-[11px] sm:tracking-[0.16em]">Additional Project / Funding Capacity</p>
                           <p className="mt-1 text-lg font-black tracking-[-0.05em] text-emerald-700 sm:mt-2 sm:text-3xl">{formatCurrency(additionalCapacity)}</p>
                         </div>
                         <div className="col-span-2 rounded-2xl border border-white/90 bg-white/85 px-3 py-2.5 sm:px-4 sm:py-3">
                           <p className="text-xs font-medium text-slate-600 sm:text-sm">Current request: <span className="font-semibold text-slate-950">{formatCurrency(principal)}</span></p>
-                          <p className="mt-2 hidden text-sm leading-6 text-emerald-800 sm:block">Want help structuring this for the best approval odds? We can guide you.</p>
+                          <p className="mt-2 hidden text-sm leading-6 text-emerald-800 sm:block">Use this as sizing guidance only. More debt is not automatically better simply because the model shows capacity.</p>
                         </div>
                       </div>
                     </div>
@@ -1658,7 +1708,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                         <div className="mt-3 grid gap-2 sm:grid-cols-3">
                           <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3">
                             <p className="text-sm font-semibold text-white">1. Review the numbers</p>
-                            <p className="mt-1 text-xs leading-5 text-slate-300">Confirm income, debt, and payment assumptions.</p>
+                            <p className="mt-1 text-xs leading-5 text-slate-300">Confirm cash flow, debt, and payment assumptions.</p>
                           </div>
                           <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3">
                             <p className="text-sm font-semibold text-white">2. Adjust the request</p>

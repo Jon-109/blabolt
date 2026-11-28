@@ -117,9 +117,9 @@ export default function BlogPost() {
           <h3 className="text-xl font-bold text-slate-800 mb-2">Mistake 2: Misreading Your DSCR <span className="font-normal">(Capacity)</span></h3>
           <div className="mb-1 text-slate-700"><span className="font-semibold text-red-600">Debt Service Coverage Ratio = Net Operating Income ÷ Annual Debt Payments</span></div>
           <ul className="mb-2 pl-6 list-disc text-slate-700">
-            <li><span className="font-semibold">1.25+</span> = lenders breathe easy</li>
-            <li><span className="font-semibold">1.00-1.24</span> = borderline; needs compensating factors</li>
-            <li><span className="font-semibold">&lt; 1.00</span> = almost always “decline”</li>
+            <li><span className="font-semibold">1.25+</span> = lenders breathe easy</li>
+            <li><span className="font-semibold">1.00-1.24</span> = borderline; needs compensating factors</li>
+            <li><span className="font-semibold">&lt; 1.00</span> = almost always “decline”</li>
           </ul>
           <div className="bg-blue-50 border-l-4 border-blue-400 rounded-lg p-4 mt-2">
             <span className="font-semibold text-blue-900">Quick fix:</span>

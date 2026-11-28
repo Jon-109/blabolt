@@ -389,7 +389,7 @@ export function buildAnnualizedLoanPayments(
   const months = getYtdMonthNumber(ytdMonth);
 
   return {
-    '2024': 0,
+    '2024': annualizedLoanValue,
     '2025': annualizedLoanValue,
     '2026YTD': months > 0 ? (annualizedLoanValue * months) / 12 : 0,
   };
@@ -445,7 +445,7 @@ export function calculateDscrForYear(
   const denominator = annualDebtService + annualizedLoanPayment;
   const numerator = parseCurrencyLike(summary?.adjustedEbitda);
 
-  if (denominator <= 0 || numerator <= 0) {
+  if (denominator <= 0) {
     return null;
   }
 

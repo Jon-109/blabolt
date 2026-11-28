@@ -191,53 +191,53 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
     minInclusive: Number.NEGATIVE_INFINITY,
     maxExclusive: 1,
     quickStatus: {
-      label: 'Needs Improvement',
+      label: 'Does Not Cover Debt',
       badgeClassName: 'border-rose-200 bg-rose-50 text-rose-700',
       valueClassName: 'text-rose-600',
       borderClassName: 'border-rose-200',
       panelClassName: 'bg-rose-50/70',
       summary:
-        'This payment does not appear supportable based on the cash flow entered here. The business is not showing enough monthly income to cover the full debt load and still leave a safe cushion.',
+        'The cash flow entered does not cover the modeled debt payments. This request is not ready to submit as structured.',
       lenderRead:
-        'Most lenders would likely see this as a request that needs to be reduced, restructured, or reviewed more deeply before it is ready. A lower payment, smaller loan amount, stronger documented income, or different loan structure may be needed.',
+        'Most lenders would view this as a high-decline-risk file because the business is short before any safety cushion. Credit, collateral, or a good story usually will not overcome a coverage shortfall by themselves.',
     },
     nextStep: {
-      title: 'Strengthen Your Financial Position Before You Apply',
+      title: 'Do Not Apply Yet — Fix The Structure First',
       description:
-        'This request likely needs a smaller loan size, a lower monthly payment, or better loan terms such as a longer repayment period or lower interest rate before it looks financeable to most lenders.',
-      businessAge: '2+ Years Preferred',
-      businessAgeNote: 'Time in business helps, but cash flow is still the main issue at this range.',
-      creditRange: 'Often 700+',
-      creditNote: 'Better credit helps, but it usually will not offset a DSCR below 1.00 by itself.',
+        'Reduce the financed amount, increase the down payment, lower existing debt, extend the term, or document stronger recurring cash flow before lender outreach.',
+      businessAge: 'Lender-specific',
+      businessAgeNote: 'Operating history helps, but it does not replace enough cash flow.',
+      creditRange: 'No universal minimum',
+      creditNote: 'Strong credit may improve pricing, but it usually will not overcome DSCR below 1.00.',
       serviceEyebrow: 'Recommended First Step',
-      serviceTitle: 'Start With A Bank-Level Analysis',
+      serviceTitle: 'Find The Constraint Before You Apply',
       serviceDescription:
-        'Before packaging the request, see how the file is likely to read to a lender and where the structure may need work.',
-      serviceSupportLine:
-        'Best for figuring out whether to lower the request, change the structure, or wait before applying.',
-      primaryCtaLabel: 'Get My Bank-Level Analysis',
+        'Use the full analysis to see whether the real problem is the loan size, payment structure, existing debt load, or unsupported cash flow.',
+      serviceSupportLine: 'Best for avoiding wasted applications and choosing the right fix before lender outreach.',
+      primaryCtaLabel: 'Find My Best Fix',
       primaryCtaKind: 'analysis',
     },
     card: {
-      lenderOutlook: 'High risk as structured.',
+      lenderOutlook: 'High decline risk as structured.',
       explanation:
-        'This level usually tells a lender the business is not generating enough cash flow to comfortably cover the full debt burden being tested.',
+        'The business is not showing enough cash flow to cover the modeled debt payments, before any cushion for volatility or lender adjustments.',
       nextSteps:
-        'Use the full cash flow analysis first, then decide whether the request needs to be reduced, restructured, or delayed.',
+        'Do not apply yet. Resize or restructure the request, reduce existing debt, or validate documented cash-flow support first.',
     },
     report: {
-      heading: 'Below 1.00 (Needs Improvement)',
+      heading: 'Below 1.00 (Does Not Cover Debt)',
       rangeLabel: 'Below 1.00',
-      lead: 'Your DSCR is under 1.00, which is a major warning sign for most lenders.',
+      lead: 'The business does not generate enough cash flow in this analysis to cover the modeled debt payments.',
       lenderPerspective:
-        'This suggests the business is not currently generating enough cash flow to cover the debt load in the structure being reviewed.',
+        'This is normally a restructure-first file. Most lenders will not rely on projections, credit, collateral, or character to offset a direct coverage shortfall without strong verifiable support.',
       bullets: [
-        'Many lenders would pause or decline the request as structured.',
-        'The deal usually needs a smaller request, lower payment, or stronger cash flow support.',
-        'A deeper review may still uncover valid add-backs or structure changes worth testing.',
+        'Do not submit this request as structured.',
+        'Test a smaller financed amount, larger equity injection, longer term, lower rate, or reduced existing debt.',
+        'Document only legitimate recurring cash flow and lender-acceptable add-backs; do not rely on optimistic growth.',
+        'If cash flow is negative or already consumed by current debt, stabilize operations before taking on new debt.',
       ],
       bottomLine:
-        'Bottom line: this is usually a restructure-first situation, not a packaging-first situation.',
+        'Bottom line: fix coverage first. Packaging a below-1.00 file usually makes a weak request look more polished, not more financeable.',
       containerClassName: 'bg-red-50 border-l-4 border-red-400 text-gray-800',
       accentTextClassName: 'text-red-700',
     },
@@ -254,46 +254,47 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
       borderClassName: 'border-orange-200',
       panelClassName: 'bg-orange-50/70',
       summary:
-        'Even though the payment is technically covered, the cushion is too thin for most lenders. A small drop in income or increase in expenses could make the request unsupported.',
+        'The payment is technically covered, but there is almost no cushion. One weak month, expense increase, or lender adjustment could push coverage below 1.00.',
       lenderRead:
-        'Most lenders would likely see this as not ready yet. The request may need a lower payment, smaller loan amount, stronger documented income, or better terms before it looks financeable.',
+        'Many lenders would treat this as too fragile unless the rest of the file is unusually strong. Expect scrutiny of income consistency, existing debt, liquidity, credit, and whether the payment estimate is realistic.',
     },
     nextStep: {
-      title: 'Get The Structure Tighter First',
+      title: 'Create Cushion Before You Apply',
       description:
-        'You may be close, but this still looks tight enough that most lenders would want a cleaner structure or stronger support.',
-      businessAge: '2+ Years Preferred',
-      businessAgeNote: 'A longer operating track record can help, but the request may still feel strained here.',
-      creditRange: 'Often 680-720+',
-      creditNote: 'Stronger credit can help, but many lenders would still want the request improved.',
+        'You are close, but close is not the same as financeable. First test a smaller financed amount, larger down payment, longer term, lower payment, or reduced existing debt.',
+      businessAge: 'Lender-specific',
+      businessAgeNote: 'A longer track record helps, but the thin cushion remains the main issue.',
+      creditRange: 'No universal minimum',
+      creditNote: 'Strong credit can help the file, but it does not replace repayment cushion.',
       serviceEyebrow: 'Recommended First Step',
-      serviceTitle: 'Use The Bank-Level Analysis First',
+      serviceTitle: 'Build A Safer Structure',
       serviceDescription:
-        'Pressure-test the request before you spend time packaging it. This is usually the smarter move in a very tight range.',
-      serviceSupportLine: 'Best for identifying what needs to change before you present the file to lenders.',
-      primaryCtaLabel: 'Get My Bank-Level Analysis',
+        'Use the full analysis to quantify exactly how much payment reduction or documented cash-flow improvement is needed to reach a stronger range.',
+      serviceSupportLine: 'Best for turning an almost-working request into a cleaner lender conversation.',
+      primaryCtaLabel: 'Measure The Gap',
       primaryCtaKind: 'analysis',
     },
     card: {
-      lenderOutlook: 'Barely supportable on a quick read.',
+      lenderOutlook: 'Technically covered, but fragile.',
       explanation:
-        'A lender may see mathematical coverage, but usually not enough cushion to feel comfortable without stronger support elsewhere in the file.',
+        'The numbers show coverage without meaningful room for normal business volatility or underwriting adjustments.',
       nextSteps:
-        'Use the full analysis to check whether adjustments or structure changes can move the request into a more financeable zone.',
+        'Create more cushion before applying: lower the payment, reduce other debt, increase equity, or validate stronger recurring cash flow.',
     },
     report: {
       heading: '1.00 to 1.09 (Very Tight)',
       rangeLabel: '1.00 - 1.09',
-      lead: 'Your DSCR clears basic debt coverage, but the cushion is extremely thin.',
+      lead: 'The business covers the modeled debt, but the margin is too thin to treat the request as comfortably financeable.',
       lenderPerspective:
-        'A lender can still see this as too tight because there is very little room for softer revenue, expense pressure, or underwriting adjustments.',
+        'A lender may still review the file, but this range often requires strong compensating factors and clean documentation because there is little room for error.',
       bullets: [
-        'Requests in this range often need a smaller amount or lower payment.',
-        'Lenders usually want stronger compensating factors before moving forward.',
-        'This is a good range for a bank-style review before you package anything.',
+        'Do not mistake mathematical coverage for lender readiness.',
+        'Use the right-sized amount estimate before applying; even a modest payment reduction can materially improve the file.',
+        'Recheck omitted debts, owner compensation needs, cash taxes, capital expenditures, and seasonal swings.',
+        'Move forward only if the structure improves or the rest of the file is clearly strong.',
       ],
       bottomLine:
-        'Bottom line: close enough to investigate, but still too tight to treat as comfortably financeable.',
+        'Bottom line: workable only after tightening the structure or proving stronger recurring cash flow.',
       containerClassName: 'bg-orange-50 border-l-4 border-orange-400 text-gray-800',
       accentTextClassName: 'text-orange-700',
     },
@@ -310,47 +311,47 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
       borderClassName: 'border-amber-200',
       panelClassName: 'bg-amber-50/70',
       summary:
-        'This request may be workable, but the cushion is still thinner than many lenders prefer. The business appears to cover the payment, but there is not much extra room after debt.',
+        'The request may be workable, but it is still below the common 1.25x benchmark. There is some cushion, just not enough for many lenders to call it comfortable.',
       lenderRead:
-        'A lender may see potential here, but may still want a lower payment, smaller loan amount, stronger documented income, or better loan terms before feeling comfortable moving forward.',
+        'Some lenders may consider this with strong credit, liquidity, collateral, or a compelling use of funds. Others will ask for a smaller amount, better terms, more equity, or cleaner support before moving forward.',
     },
     nextStep: {
-      title: 'You May Be Close, But The Structure Needs Work',
+      title: 'Tune The Structure Before Lender Outreach',
       description:
-        'There may be a workable deal here, but many lenders would still want a lower payment, smaller loan amount, stronger documented income, or better loan terms before moving forward.',
-      businessAge: '2+ Years Is Common',
-      businessAgeNote: 'More operating history can make a borderline request easier to explain.',
-      creditRange: 'Often 660-700+',
-      creditNote: 'This is the zone where credit quality and a clean package start mattering more.',
+        'This is a decision point: quantify the gap to 1.25x, test practical structure changes, then package only if the full file supports the request.',
+      businessAge: 'Lender-specific',
+      businessAgeNote: 'Stable operating history can help explain the file, especially if cash flow is consistent.',
+      creditRange: 'No universal minimum',
+      creditNote: 'Credit quality matters more in this range because the coverage cushion alone is not decisive.',
       serviceEyebrow: 'Recommended First Step',
-      serviceTitle: 'Review The Request Before Packaging',
+      serviceTitle: 'Close The Benchmark Gap',
       serviceDescription:
-        'A deeper review can help you decide whether the loan amount, payment, or terms should be adjusted before moving forward.',
-      serviceSupportLine:
-        'Best when the request may be financeable, but the payment or terms may need improvement before lender outreach.',
-      primaryCtaLabel: 'Get My Bank-Level Analysis',
+        'Measure the exact payment reduction or cash-flow support needed, then decide whether the best move is restructuring, validating, or packaging.',
+      serviceSupportLine: 'Best for avoiding a premature application when a modest structural change could improve the outcome.',
+      primaryCtaLabel: 'Close My DSCR Gap',
       primaryCtaKind: 'analysis',
     },
     card: {
-      lenderOutlook: 'Promising, but still below bank comfort.',
+      lenderOutlook: 'Possible, but below common comfort.',
       explanation:
-        'This range can show potential, but many lenders still want more cushion than this before they feel confident about the request.',
+        'The request is not automatically weak, but many lenders will want more cushion or stronger compensating factors.',
       nextSteps:
-        'Use the deeper analysis to validate the structure, then package only if the fuller lender read still holds up.',
+        'Quantify the gap to 1.25x, improve the structure if practical, and package only after the full review holds up.',
     },
     report: {
       heading: '1.10 to 1.24 (Borderline)',
       rangeLabel: '1.10 - 1.24',
-      lead: 'Your DSCR is getting closer to a comfortable lender range, but it is still below the common 1.25 benchmark.',
+      lead: 'The business shows some repayment cushion, but coverage remains below the common 1.25x benchmark.',
       lenderPerspective:
-        'A lender may see a workable file here, but often wants better structure, more support, or a clearer story before feeling fully comfortable.',
+        'This is often a judgment-call range. Lender policy, credit, liquidity, collateral, industry risk, documentation quality, and cash-flow consistency can all determine whether the file moves forward.',
       bullets: [
-        'This range often triggers tighter scrutiny on credit, liquidity, and documentation.',
-        'Small changes in payment structure can materially improve lender comfort here.',
-        'A fuller review is often valuable before you package or apply.',
+        'Use the benchmark gap before deciding whether to apply.',
+        'Test practical structure changes first: amount, term, rate, equity injection, or refinancing expensive existing debt.',
+        'Validate add-backs with source documents; unsupported add-backs usually do not survive underwriting.',
+        'If the rest of the file is strong, selective lender outreach may be reasonable; otherwise tighten the structure first.',
       ],
       bottomLine:
-        'Bottom line: possible, but this is still a tune-the-structure range rather than an easy green light.',
+        'Bottom line: possible, but not a clean green light. Make the structure stronger or the support clearer before broad outreach.',
       containerClassName: 'bg-amber-50 border-l-4 border-amber-400 text-gray-800',
       accentTextClassName: 'text-amber-700',
     },
@@ -361,53 +362,53 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
     minInclusive: 1.25,
     maxExclusive: 1.4,
     quickStatus: {
-      label: 'Solid Starting Point',
+      label: 'Meets Benchmark',
       badgeClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
       valueClassName: 'text-emerald-600',
       borderClassName: 'border-emerald-200',
       panelClassName: 'bg-emerald-50/80',
       summary:
-        'This request looks reasonably supportable on a first pass. The business appears to have enough monthly income to cover debt and still keep a modest cushion.',
+        'The modeled payment meets the common 1.25x benchmark, but the cushion is still moderate. This is a credible starting point, not an approval signal.',
       lenderRead:
-        'Many lenders would view this as a workable starting point, but they will still test the consistency of the cash flow, credit quality, tax returns, and the overall story of the file.',
+        'Many lenders will view this as potentially workable if the cash flow is consistent and verifiable. They will still test credit, liquidity, collateral, debt accuracy, taxes, industry, and the use of funds.',
     },
     nextStep: {
-      title: 'You Look Close To Packaging-Ready',
+      title: 'Validate The File, Then Package It',
       description:
-        'You are above the common 1.25x benchmark, which usually means it makes sense to start organizing the file the way a lender expects to see it.',
-      businessAge: '2+ Years Is Common',
-      businessAgeNote: 'That track record is often enough for packaging to make sense if the rest of the file is clean.',
-      creditRange: 'Often 640-680+',
-      creditNote: 'Stronger bank channels may still prefer 680+, but this is a realistic starting zone.',
+        'You clear a common benchmark. The next job is proving the inputs, keeping the request disciplined, and presenting the file clearly.',
+      businessAge: 'Lender-specific',
+      businessAgeNote: 'Consistent operating history makes this coverage level more credible.',
+      creditRange: 'No universal minimum',
+      creditNote: 'Credit and liquidity can determine lender options even when coverage meets benchmark.',
       serviceEyebrow: 'Recommended Next Step',
-      serviceTitle: 'Start Building Your Loan Package',
+      serviceTitle: 'Prepare A Clean Lender File',
       serviceDescription:
-        'Turn this high-level result into a polished lender-ready file with the right documents, summaries, and story.',
-      serviceSupportLine:
-        'Best for businesses that look financeable and want lender-ready packaging, with brokering available if they want help approaching lenders.',
-      primaryCtaLabel: 'Explore Loan Packaging Or Brokering',
+        'Organize tax returns, financial statements, debt verification, use of funds, and the cash-flow narrative before approaching lenders.',
+      serviceSupportLine: 'Best for borrowers who appear financeable and want the file presented without avoidable inconsistencies.',
+      primaryCtaLabel: 'Prepare My Lender File',
       primaryCtaKind: 'packaging',
     },
     card: {
-      lenderOutlook: 'A bankable starting zone.',
+      lenderOutlook: 'Credible starting point.',
       explanation:
-        'This usually reads as supportable on a first pass, but lenders still want the broader file, documentation quality, and business story to hold together.',
+        'Coverage meets a common benchmark, but lender comfort still depends on whether the supporting documents tell the same story.',
       nextSteps:
-        'Package the request well, but consider validating the deeper lender view before you lean too hard on the quick result alone.',
+        'Validate the numbers, keep the request disciplined, and package the file cleanly before lender outreach.',
     },
     report: {
-      heading: '1.25 to 1.39 (Solid Starting Point)',
+      heading: '1.25 to 1.39 (Meets Benchmark)',
       rangeLabel: '1.25 - 1.39',
-      lead: 'Your DSCR is above the common lender benchmark, which is a meaningful positive sign.',
+      lead: 'Coverage meets the common 1.25x benchmark, which makes the request credible enough to prepare for lender review.',
       lenderPerspective:
-        'This usually reads as a supportable payment at first glance, though lenders still care about the quality and consistency of the rest of the file.',
+        'This is not an automatic approval range. It means repayment coverage is no longer the obvious objection, so the quality and consistency of the rest of the file become decisive.',
       bullets: [
-        'This range often supports moving into packaging and lender preparation.',
-        'Credit, documentation, and cash flow consistency still matter here.',
-        'A deeper review can confirm whether the strength holds up in fuller underwriting.',
+        'Move into validation and packaging rather than shopping casually.',
+        'Do not increase the request just because the model shows some capacity.',
+        'Verify debt balances and payments, cash-flow consistency, liquidity, credit, and use-of-funds support.',
+        'Watch declining trends: a 1.25x average can still concern lenders if recent performance is weakening.',
       ],
       bottomLine:
-        'Bottom line: a credible starting point for packaging, provided the rest of the file is clean.',
+        'Bottom line: credible if verified. Package carefully and keep the request disciplined.',
       containerClassName: 'bg-emerald-50 border-l-4 border-emerald-400 text-gray-800',
       accentTextClassName: 'text-emerald-700',
     },
@@ -424,46 +425,47 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
       borderClassName: 'border-teal-200',
       panelClassName: 'bg-teal-50/80',
       summary:
-        'This request looks comfortably supportable based on the numbers entered. The business appears to have meaningful room above the required debt payments.',
+        'The modeled payment has meaningful cushion. Cash flow coverage is a strength in this file, assuming the inputs are complete and verifiable.',
       lenderRead:
-        'A lender will often read this as a stronger repayment position, especially if the documents and business profile tell the same story. Good packaging can help that strength come through clearly.',
+        'Many lenders will read this as a stronger repayment position. The next differentiators are documentation quality, credit, liquidity, collateral, industry, loan purpose, and whether the requested structure makes sense.',
     },
     nextStep: {
-      title: 'You Look Ready To Package This Well',
+      title: 'Package The Strength — Do Not Waste It',
       description:
-        'This is a stronger repayment position. If your credit and business history are in range, packaging the request is often the right move.',
-      businessAge: '2+ Years Is Common',
-      businessAgeNote: 'A solid operating history plus this DSCR usually creates a more comfortable lender conversation.',
-      creditRange: 'Often 620-680+',
-      creditNote: 'Stronger credit can still improve lender options, pricing, and flexibility.',
+        'Use the strong coverage position to present a clean, consistent file and compare appropriate lenders instead of rushing into the first application.',
+      businessAge: 'Lender-specific',
+      businessAgeNote: 'Stable operations plus this coverage range can create a more productive lender conversation.',
+      creditRange: 'No universal minimum',
+      creditNote: 'Better credit may improve pricing and lender choice more than basic eligibility.',
       serviceEyebrow: 'Recommended Next Step',
-      serviceTitle: 'Package The File Before You Apply',
+      serviceTitle: 'Build A Lender-Ready Package',
       serviceDescription:
-        'A strong DSCR deserves a polished submission. We help organize the numbers, documents, and narrative the way lenders want to see them.',
-      serviceSupportLine: 'Best for borrowers who look solid on paper and want lender-ready packaging, with brokering available if they want help taking it to lenders.',
-      primaryCtaLabel: 'Explore Loan Packaging Or Brokering',
+        'Turn strong coverage into a coherent request with verified financials, clear use of funds, debt support, and a lender-ready narrative.',
+      serviceSupportLine: 'Best for borrowers who look strong on paper and want better lender conversations.',
+      primaryCtaLabel: 'Package My Strong File',
       primaryCtaKind: 'packaging',
     },
     card: {
-      lenderOutlook: 'Strong repayment position.',
+      lenderOutlook: 'Strong repayment coverage.',
       explanation:
-        'This generally tells lenders the business has comfortable room above the modeled debt service, which improves the quality of the initial read.',
+        'The business shows meaningful room above modeled debt service, assuming expenses and debts are complete.',
       nextSteps:
-        'Move into packaging, then use the full review if you want a more complete lender-facing validation before outreach.',
+        'Package the request professionally, verify the inputs, and use the stronger position to compare lender fit and terms.',
     },
     report: {
       heading: '1.40 to 1.74 (Strong Position)',
       rangeLabel: '1.40 - 1.74',
-      lead: 'Your DSCR shows a stronger cushion above debt service, which usually improves lender comfort.',
+      lead: 'The business shows meaningful repayment cushion, making cash flow a strength in the file.',
       lenderPerspective:
-        'A lender often reads this as a file with solid repayment room, assuming the tax returns, statements, and overall business profile support the same story.',
+        'Lenders will generally view this as a stronger starting point, but final terms still depend on verification, credit, liquidity, collateral, industry, and the specific loan purpose.',
       bullets: [
-        'This range tends to support a stronger first impression in underwriting.',
-        'Good packaging can help that strength come through more clearly.',
-        'A deeper analysis can still add confidence before you shop the request.',
+        'Package the file before outreach so the strength is easy to verify.',
+        'Use the position to compare lender fit, structure, pricing, and covenants rather than accepting the first offer.',
+        'Do not overborrow simply because additional capacity appears available.',
+        'Recheck unusually strong results for omitted debts, understated expenses, or unsustainable one-time income.',
       ],
       bottomLine:
-        'Bottom line: this is a strong zone to package and present well.',
+        'Bottom line: strong coverage. The best use of that strength is a disciplined, well-packaged request.',
       containerClassName: 'bg-teal-50 border-l-4 border-teal-400 text-gray-800',
       accentTextClassName: 'text-teal-700',
     },
@@ -479,46 +481,47 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
       borderClassName: 'border-cyan-200',
       panelClassName: 'bg-cyan-50/80',
       summary:
-        'This request looks very comfortably supportable from a cash flow standpoint. The business appears to have a wide margin between income and required debt payments.',
+        'The modeled payment has a wide cushion. That is a strong repayment signal, but unusually high coverage is also a reason to recheck whether expenses or debts were omitted.',
       lenderRead:
-        'Many lenders would see this as a strong repayment signal. It does not guarantee approval, but it can make the request easier to support when the rest of the file is clean.',
+        'If verified, many lenders will view coverage as a major strength. Approval and pricing still depend on credit, liquidity, collateral, industry, documentation, loan purpose, and lender fit.',
     },
     nextStep: {
-      title: 'You Are In A Strong Position To Package',
+      title: 'Verify The Inputs, Then Shop From Strength',
       description:
-        'This level of coverage gives you real room to present the request from a position of strength, assuming the rest of the file is clean.',
-      businessAge: '2+ Years Still Helps',
-      businessAgeNote: 'Lenders still care about operating history, but this DSCR gives you a stronger starting point.',
-      creditRange: 'Often 620+; stricter banks may prefer 680+',
-      creditNote: 'At this level, stronger credit can broaden your lender options more than it changes basic eligibility.',
+        'Confirm the result is real, then package the file and compare lenders. Strong coverage can improve options, but only if underwriting reaches the same conclusion.',
+      businessAge: 'Lender-specific',
+      businessAgeNote: 'Operating history still matters, especially if cash flow is volatile or recently changed.',
+      creditRange: 'No universal minimum',
+      creditNote: 'At this level, credit may affect pricing and lender choice more than basic repayment coverage.',
       serviceEyebrow: 'Recommended Next Step',
-      serviceTitle: 'Turn A Strong File Into A Lender-Ready Package',
+      serviceTitle: 'Turn Strong Coverage Into Better Terms',
       serviceDescription:
-        'If the business is performing this well, the next smart move is packaging the request cleanly so the strength of the file comes through.',
-      serviceSupportLine: 'Best for borrowers who appear ready and want lender-ready packaging, with brokering available if they want help carrying the file to lenders.',
-      primaryCtaLabel: 'Explore Loan Packaging Or Brokering',
+        'Prepare a verifiable lender file so the strength survives underwriting and can be used to compare structure, pricing, and lender fit.',
+      serviceSupportLine: 'Best for borrowers with strong coverage who want a polished file and better lender options.',
+      primaryCtaLabel: 'Use My Strong Position',
       primaryCtaKind: 'packaging',
     },
     card: {
       lenderOutlook: 'Excellent repayment cushion.',
       explanation:
-        'This level usually reads as very comfortable debt coverage on a quick pass and can support a stronger lender conversation when the broader file is also clean.',
+        'Coverage appears very strong, but the result should be validated because omitted debts or understated expenses can inflate it.',
       nextSteps:
-        'Package the request professionally so the strength of the numbers translates into a polished lender-facing file.',
+        'Verify the inputs, package the file, and compare lenders from a position of strength.',
     },
     report: {
       heading: '1.75 And Higher (Excellent Cushion)',
       rangeLabel: '1.75+',
-      lead: 'Your DSCR shows a wide repayment cushion, which is one of the strongest quick signals a lender can see.',
+      lead: 'The business shows a wide repayment cushion, which is a strong cash-flow signal if the inputs are complete.',
       lenderPerspective:
-        'At this level, the payment often looks comfortably affordable from a cash flow standpoint, assuming no other major weaknesses show up in underwriting.',
+        'This level can support confident lender conversations, but lenders will still verify the same calculation and evaluate credit, liquidity, collateral, industry, documentation, and deal structure.',
       bullets: [
-        'This range can support stronger lender confidence and cleaner conversations.',
-        'The file can still benefit from polished packaging and positioning.',
-        'Credit, documentation quality, and structure still influence final terms and lender choice.',
+        'Recheck the inputs before celebrating: omitted debts, missing expenses, one-time income, or owner compensation needs can inflate coverage.',
+        'Package the file cleanly so the strength is easy for a lender to verify.',
+        'Use the position to compare lender fit, pricing, structure, and covenants.',
+        'Do not treat strong coverage as permission to overborrow or ignore post-close liquidity.',
       ],
       bottomLine:
-        'Bottom line: a very strong quick-read position that deserves a polished lender-facing presentation.',
+        'Bottom line: excellent if verified. Validate first, then use the strength to negotiate from a better position.',
       containerClassName: 'bg-cyan-50 border-l-4 border-cyan-400 text-gray-800',
       accentTextClassName: 'text-cyan-700',
     },
@@ -527,6 +530,9 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
 ] as const;
 
 export function getDscrBand(value: number): DscrBandDefinition {
+  if (!Number.isFinite(value)) {
+    return value === Number.POSITIVE_INFINITY ? DSCR_BANDS[DSCR_BANDS.length - 1]! : DSCR_BANDS[0]!;
+  }
   return (
     DSCR_BANDS.find((band) => value >= band.minInclusive && (band.maxExclusive === undefined || value < band.maxExclusive)) ??
     DSCR_BANDS[DSCR_BANDS.length - 1]!
@@ -539,7 +545,7 @@ export function calculateMonthlyLoanPayment(
   termMonths: number,
   isInterestOnly: boolean = false,
 ) {
-  if (!principal || !annualRate) return 0;
+  if (!principal || annualRate < 0) return 0;
   const monthlyRate = annualRate / 12;
 
   if (isInterestOnly) {
@@ -547,6 +553,7 @@ export function calculateMonthlyLoanPayment(
   }
 
   if (!termMonths) return 0;
+  if (monthlyRate === 0) return principal / termMonths;
 
   return (principal * monthlyRate * Math.pow(1 + monthlyRate, termMonths)) / (Math.pow(1 + monthlyRate, termMonths) - 1);
 }
@@ -570,4 +577,31 @@ export function calculatePrincipalFromPaymentCapacity(
 
   const factor = (Math.pow(1 + monthlyRate, termMonths) - 1) / (monthlyRate * Math.pow(1 + monthlyRate, termMonths));
   return monthlyPaymentCapacity * factor;
+}
+
+export interface DscrBenchmarkMath {
+  targetDebtServiceAtBenchmark: number;
+  debtServiceReductionNeeded: number;
+  cashFlowIncreaseNeeded: number;
+  cashFlowSurplusAfterDebt: number;
+  additionalDebtServiceCapacity: number;
+}
+
+export function calculateDscrBenchmarkMath(
+  cashFlowAvailableForDebt: number,
+  totalDebtService: number,
+  benchmark: number = DSCR_BENCHMARK,
+): DscrBenchmarkMath {
+  const safeCashFlow = Number.isFinite(cashFlowAvailableForDebt) ? cashFlowAvailableForDebt : 0;
+  const safeDebtService = Number.isFinite(totalDebtService) ? Math.max(totalDebtService, 0) : 0;
+  const safeBenchmark = benchmark > 0 ? benchmark : DSCR_BENCHMARK;
+  const targetDebtServiceAtBenchmark = Math.max(safeCashFlow / safeBenchmark, 0);
+
+  return {
+    targetDebtServiceAtBenchmark,
+    debtServiceReductionNeeded: Math.max(safeDebtService - targetDebtServiceAtBenchmark, 0),
+    cashFlowIncreaseNeeded: Math.max((safeDebtService * safeBenchmark) - safeCashFlow, 0),
+    cashFlowSurplusAfterDebt: safeCashFlow - safeDebtService,
+    additionalDebtServiceCapacity: Math.max(targetDebtServiceAtBenchmark - safeDebtService, 0),
+  };
 }

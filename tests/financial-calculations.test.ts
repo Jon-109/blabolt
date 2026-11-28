@@ -3,7 +3,10 @@ import {
   calculateAdjustedEBITDA,
   calculateEBITDA,
   calculateNetIncome,
+  buildAnnualizedLoanPayments,
+  calculateDscrForYear,
 } from '@/lib/financial/calculations';
+import { calculateDscrBenchmarkMath, calculateMonthlyLoanPayment, getDscrBand } from '@/lib/financial/dscr';
 
 describe('cash-flow financial calculations', () => {
   it('calculates reported net income and lender adjusted EBITDA without double-counting dedicated expense fields', () => {
@@ -40,5 +43,61 @@ describe('cash-flow financial calculations', () => {
     };
 
     expect(calculateAdjustedEBITDA(input)).toBe(300);
+  });
+});
+
+
+describe('DSCR banding and benchmark math', () => {
+  it('assigns exact boundary values to the intended bands', () => {
+    expect(getDscrBand(0.99).id).toBe('needs-improvement');
+    expect(getDscrBand(1).id).toBe('very-tight');
+    expect(getDscrBand(1.1).id).toBe('borderline');
+    expect(getDscrBand(1.25).id).toBe('solid-start');
+    expect(getDscrBand(1.4).id).toBe('strong-position');
+    expect(getDscrBand(1.75).id).toBe('excellent-cushion');
+    expect(getDscrBand(Number.NaN).id).toBe('needs-improvement');
+  });
+
+
+  it('amortizes zero-interest loans instead of treating the payment as zero', () => {
+    expect(calculateMonthlyLoanPayment(12_000, 0, 12, false)).toBe(1_000);
+    expect(calculateMonthlyLoanPayment(12_000, 0, 12, true)).toBe(0);
+  });
+
+
+  it('preserves zero and negative cash-flow coverage instead of hiding it', () => {
+    expect(calculateDscrForYear({ adjustedEbitda: 0 }, 5_000, 5_000)).toBe(0);
+    expect(calculateDscrForYear({ adjustedEbitda: -2_000 }, 5_000, 5_000)).toBe(-0.2);
+    expect(calculateDscrForYear({ adjustedEbitda: 10_000 }, 0, 0)).toBeNull();
+  });
+
+  it('calculates the two alternative levers needed to reach benchmark', () => {
+    const result = calculateDscrBenchmarkMath(10_000, 10_000);
+
+    expect(result.targetDebtServiceAtBenchmark).toBe(8_000);
+    expect(result.debtServiceReductionNeeded).toBe(2_000);
+    expect(result.cashFlowIncreaseNeeded).toBe(2_500);
+    expect(result.cashFlowSurplusAfterDebt).toBe(0);
+    expect(result.additionalDebtServiceCapacity).toBe(0);
+  });
+
+  it('calculates surplus debt-service capacity above benchmark', () => {
+    const result = calculateDscrBenchmarkMath(15_000, 10_000);
+
+    expect(result.targetDebtServiceAtBenchmark).toBe(12_000);
+    expect(result.debtServiceReductionNeeded).toBe(0);
+    expect(result.cashFlowIncreaseNeeded).toBe(0);
+    expect(result.cashFlowSurplusAfterDebt).toBe(5_000);
+    expect(result.additionalDebtServiceCapacity).toBe(2_000);
+  });
+});
+
+describe('pro forma debt-service timing', () => {
+  it('applies the proposed annual payment to every pro forma year and prorates YTD', () => {
+    expect(buildAnnualizedLoanPayments(12_000, '03')).toEqual({
+      '2024': 12_000,
+      '2025': 12_000,
+      '2026YTD': 3_000,
+    });
   });
 });

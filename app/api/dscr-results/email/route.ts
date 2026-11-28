@@ -18,7 +18,7 @@ const requestSchema = z.object({
   website: z.string().max(200).optional().default(''),
   marketingConsent: z.boolean().optional().default(false),
   result: z.object({
-    dscr: z.number().finite().nonnegative().max(1000),
+    dscr: z.number().finite().min(-1000).max(1000),
     loanPurpose: z.string().trim().min(1).max(120),
     requestedAmount: z.number().finite().positive().max(10_000_000),
     monthlyNetIncome: z.number().finite().min(-10_000_000).max(10_000_000),
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
   }
 
   const calculatedDscr = payload.result.monthlyNetIncome / payload.result.totalMonthlyDebtService;
-  const normalizedDscr = Math.max(calculatedDscr, 0);
+  const normalizedDscr = calculatedDscr;
   if (Math.abs(normalizedDscr - payload.result.dscr) > 0.02) {
     return NextResponse.json({ error: 'The calculator result no longer matches the supplied inputs.' }, { status: 400 });
   }

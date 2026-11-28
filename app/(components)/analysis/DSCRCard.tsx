@@ -30,7 +30,7 @@ const DSCRCard: React.FC<DSCRCardProps> = ({ value }) => {
                 </button>
               </TooltipTrigger>
               <TooltipContent side="top" className="max-w-xs text-sm bg-gray-800 text-white p-2 rounded">
-                <p><strong>Debt Service Coverage Ratio (DSCR)</strong> measures your cash flow available to pay current debt obligations. Lenders use it to assess loan repayment risk.</p>
+                <p><strong>Debt Service Coverage Ratio (DSCR)</strong> compares cash flow available for debt service with required existing and proposed debt payments. Lenders use it to assess repayment risk.</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -44,7 +44,7 @@ const DSCRCard: React.FC<DSCRCardProps> = ({ value }) => {
         <div className={cn('mx-auto mb-4 inline-flex rounded-full border px-3 py-1 text-xs font-semibold', badgeClassName)}>
           {label}
         </div>
-        <p className="text-sm text-gray-500 mb-4">Typical Lender Benchmark: {DSCR_BENCHMARK.toFixed(2)}x</p>
+        <p className="text-sm text-gray-500 mb-4">Common Benchmark: {DSCR_BENCHMARK.toFixed(2)}x (lender policy varies)</p>
 
         {/* Lender Outlook */}
         <div className="text-left mb-4 p-3 rounded-lg border bg-white">

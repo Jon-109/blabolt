@@ -44,8 +44,8 @@ export default function LoanServiceReadinessModal({ children, className = '', in
                 <div className="flex items-start gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-100 text-cyan-800"><BarChart3 className="h-4 w-4" /></span>
                   <div className="min-w-0">
-                    <p className="text-sm font-black leading-5 text-slate-950">1. Banks typically want to see a DSCR of 1.25 or higher</p>
-                    <p className="mt-1.5 text-xs leading-5 text-slate-600">This common lender benchmark means the business has about $1.25 in cash flow for every $1.00 of debt payments. Below 1.00 means cash flow is not covering the full debt load.</p>
+                    <p className="text-sm font-black leading-5 text-slate-950">1. Many lenders use 1.25x DSCR as a benchmark</p>
+                    <p className="mt-1.5 text-xs leading-5 text-slate-600">That means about $1.25 in cash flow for every $1.00 of debt payments. Below 1.00 means cash flow is not covering the full debt load. Policy varies, and meeting the benchmark is not an approval.</p>
                     <Link href="/#loan-readiness-check" onClick={() => setOpen(false)} className="mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-900 hover:text-cyan-700">Run Free DSCR Check <ArrowRight className="h-3.5 w-3.5" /></Link>
                   </div>
                 </div>

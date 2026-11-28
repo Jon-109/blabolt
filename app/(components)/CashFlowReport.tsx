@@ -2,7 +2,7 @@ import React from 'react';
 import { InfoIcon } from 'lucide-react';
 import CashFlowBusinessDebtSummaryTemplate from '@/app/(components)/cash-flow/CashFlowBusinessDebtSummaryTemplate';
 import { calculateFinancialSummary, formatLoanTermLabel } from '@/lib/financial/calculations';
-import { DSCR_BENCHMARK, DSCR_GAUGE_MAX, getDscrBand } from '@/lib/financial/dscr';
+import { calculateDscrBenchmarkMath, DSCR_BENCHMARK, DSCR_GAUGE_MAX, getDscrBand } from '@/lib/financial/dscr';
 
 // --- Type Definitions ---
 
@@ -115,6 +115,15 @@ export const formatPercentage = (value: number | null | undefined, digits: numbe
 
 const formatRatioDollarAmount = (value: number): string => {
   return `$${value.toFixed(2)}`;
+};
+
+const toReportNumber = (value: unknown): number => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'string') {
+    const parsed = Number.parseFloat(value.replace(/[^0-9.-]/g, ''));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
 };
 
 const ReportDscrGauge: React.FC<{ value: number }> = ({ value }) => {
@@ -234,10 +243,11 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
   });
 
   // Robust YTD column header logic
-  const ytdKey = '2026YTD';
+  const ytdKey = '2026YTD' as const;
   // Only index into the flat financials object, which is type-safe
   const ytdMonthRaw = safeFinancials?.[ytdKey]?.ytdMonth;
   let ytdMonthName = '';
+  let ytdMonthNumber = 0;
   let ytdColumnHeader = '2026 YTD';
   if (ytdMonthRaw) {
     const monthNum = parseInt(ytdMonthRaw, 10);
@@ -246,9 +256,12 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
       'July', 'August', 'September', 'October', 'November', 'December'
     ];
     if (!isNaN(monthNum) && monthNum >= 1 && monthNum <= 12) {
+      ytdMonthNumber = monthNum;
       ytdMonthName = monthNames[monthNum - 1] ?? '';
       ytdColumnHeader = `2026 YTD - ${ytdMonthName}`;
     } else {
+      const namedMonthIndex = monthNames.findIndex((month) => month.toLowerCase() === String(ytdMonthRaw).trim().toLowerCase());
+      ytdMonthNumber = namedMonthIndex >= 0 ? namedMonthIndex + 1 : 0;
       // If user entered a string month (e.g., "March"), use it directly
       ytdColumnHeader = `2026 YTD - ${ytdMonthRaw}`;
     }
@@ -278,7 +291,10 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
   
 
   const renderDSCRCell = (dscrValue: number | undefined | null, paddingClass: string = 'p-1') => {
-    const value = dscrValue ?? 0;
+    if (dscrValue == null || !Number.isFinite(dscrValue)) {
+      return <td className={`border border-slate-200 ${paddingClass} text-center font-semibold tabular-nums bg-slate-100 text-slate-500`}>N/A</td>;
+    }
+    const value = dscrValue;
     const isSufficient = value >= DSCR_BENCHMARK;
     const textColor = isSufficient ? 'text-emerald-950' : 'text-rose-950';
     const bgColor = isSufficient ? 'bg-emerald-200' : 'bg-rose-200';
@@ -296,16 +312,101 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
     ? debts as DebtSummaryFields
     : {};
   const annualDebtService = debtSummaryObj.annualDebtService || debtSummaryObj.annualDebtServices || {};
-  const annualizedLoanPayments = debtSummaryObj.annualizedLoanPayments || {};
-  const adjustedEbitda2025 = financials2025?.adjustedEbitda ?? 0;
-  const existingDebtService2025 = annualDebtService['2025'] ?? dscr2025?.debtService ?? 0;
-  const currentLoanAnnualPayment2025 = annualizedLoanPayments['2025'] ?? safeLoanInfo?.annualizedLoan ?? 0;
-  const currentRequestAmount = safeLoanInfo.proposedLoanAmount ?? safeLoanInfo.desiredAmount ?? 0;
-  const benchmarkTotalDebtCapacity2025 = adjustedEbitda2025 > 0 ? adjustedEbitda2025 / DSCR_BENCHMARK : 0;
-  const benchmarkNewLoanPaymentCapacity2025 = Math.max(benchmarkTotalDebtCapacity2025 - existingDebtService2025, 0);
-  const benchmarkLoanAmountEstimate = currentRequestAmount > 0 && currentLoanAnnualPayment2025 > 0
-    ? Math.max(0, Math.round(currentRequestAmount * (benchmarkNewLoanPaymentCapacity2025 / currentLoanAnnualPayment2025)))
+  const storedAnnualizedLoanPayments = debtSummaryObj.annualizedLoanPayments || {};
+  const proposedAnnualLoanPayment = toReportNumber(safeLoanInfo.annualizedLoan);
+  const annualizedLoanPayments: Record<string, number> = {
+    '2024': proposedAnnualLoanPayment || toReportNumber(storedAnnualizedLoanPayments['2024']),
+    '2025': proposedAnnualLoanPayment || toReportNumber(storedAnnualizedLoanPayments['2025']),
+    [ytdKey]: proposedAnnualLoanPayment > 0 && ytdMonthNumber > 0
+      ? (proposedAnnualLoanPayment * ytdMonthNumber) / 12
+      : toReportNumber(storedAnnualizedLoanPayments[ytdKey]),
+  };
+
+  type ReportYearKey = '2024' | '2025' | '2026YTD';
+  const financialsByYear: Record<ReportYearKey, FinancialYearData | null> = {
+    '2024': financials2024,
+    '2025': financials2025,
+    '2026YTD': financials2026,
+  };
+  const dscrInputByYear: Record<ReportYearKey, DscrYearData | null> = {
+    '2024': dscr2024,
+    '2025': dscr2025,
+    '2026YTD': dscr2026,
+  };
+  const shownByYear: Record<ReportYearKey, boolean> = {
+    '2024': show2024,
+    '2025': show2025,
+    '2026YTD': show2026,
+  };
+  const getExistingDebtService = (year: ReportYearKey) => annualDebtService[year] ?? dscrInputByYear[year]?.debtService ?? 0;
+  const getTotalDebtService = (year: ReportYearKey) => getExistingDebtService(year) + (annualizedLoanPayments[year] ?? 0);
+  const calculateProFormaDscr = (year: ReportYearKey): number | null => {
+    const denominator = getTotalDebtService(year);
+    if (denominator <= 0) return null;
+    return (financialsByYear[year]?.adjustedEbitda ?? 0) / denominator;
+  };
+  const dscrByYear: Record<ReportYearKey, number | null> = {
+    '2024': calculateProFormaDscr('2024'),
+    '2025': calculateProFormaDscr('2025'),
+    '2026YTD': calculateProFormaDscr('2026YTD'),
+  };
+  const latestFullYearWithDscr: ReportYearKey | null =
+    shownByYear['2025'] && dscrByYear['2025'] != null ? '2025'
+      : shownByYear['2024'] && dscrByYear['2024'] != null ? '2024'
+        : null;
+  const latestFullYearDscr = latestFullYearWithDscr ? dscrByYear[latestFullYearWithDscr] : null;
+  const ytdDscrForPrimary = shownByYear['2026YTD'] ? dscrByYear['2026YTD'] : null;
+  const primaryDscrYear: ReportYearKey | null =
+    latestFullYearWithDscr && ytdDscrForPrimary != null && latestFullYearDscr != null && ytdDscrForPrimary < latestFullYearDscr - 0.1
+      ? '2026YTD'
+      : latestFullYearWithDscr ?? (ytdDscrForPrimary != null ? '2026YTD' : null);
+  const primaryDscr = primaryDscrYear ? dscrByYear[primaryDscrYear] : null;
+  const primaryNumerator = primaryDscrYear ? financialsByYear[primaryDscrYear]?.adjustedEbitda ?? 0 : 0;
+  const primaryDenominator = primaryDscrYear ? getTotalDebtService(primaryDscrYear) : 0;
+  const primaryBenchmarkMath = calculateDscrBenchmarkMath(primaryNumerator, primaryDenominator);
+  const currentFinancedAmount = toReportNumber(safeLoanInfo.proposedLoanAmount) || toReportNumber(safeLoanInfo.desiredAmount);
+  const currentLoanPaymentForPrimaryPeriod = primaryDscrYear ? toReportNumber(annualizedLoanPayments[primaryDscrYear]) : proposedAnnualLoanPayment;
+  const benchmarkNewLoanPaymentCapacity = primaryDscrYear
+    ? Math.max(primaryBenchmarkMath.targetDebtServiceAtBenchmark - getExistingDebtService(primaryDscrYear), 0)
     : 0;
+  const benchmarkLoanAmountEstimate = currentFinancedAmount > 0 && currentLoanPaymentForPrimaryPeriod > 0
+    ? Math.max(0, Math.round(currentFinancedAmount * (benchmarkNewLoanPaymentCapacity / currentLoanPaymentForPrimaryPeriod)))
+    : 0;
+  const primaryYearLabel = primaryDscrYear === '2026YTD' ? ytdColumnHeader : primaryDscrYear ?? 'selected period';
+  const fullYearDscr = dscrByYear['2025'] ?? dscrByYear['2024'];
+  const ytdDscr = dscrByYear['2026YTD'];
+  const trendMessage = fullYearDscr != null && ytdDscr != null
+    ? ytdDscr >= fullYearDscr + 0.15
+      ? `Improving: ${ytdColumnHeader} DSCR is ${ytdDscr.toFixed(2)}x versus ${fullYearDscr.toFixed(2)}x in the latest full-year comparison.`
+      : ytdDscr <= fullYearDscr - 0.15
+        ? `Declining: ${ytdColumnHeader} DSCR is ${ytdDscr.toFixed(2)}x versus ${fullYearDscr.toFixed(2)}x in the latest full-year comparison. Lenders may weight the weaker recent trend heavily.`
+        : `Consistent: ${ytdColumnHeader} DSCR is ${ytdDscr.toFixed(2)}x versus ${fullYearDscr.toFixed(2)}x in the latest full-year comparison.`
+    : '';
+  const purposeSpecificReportNote = safeLoanInfo.loanPurpose === 'Debt Refinance / Consolidation'
+    ? 'Refinance caution: if this loan pays off existing debts, this report may be conservative because those current payments are still included. Model only post-close remaining debt before relying on the result.'
+    : safeLoanInfo.loanPurpose === 'Business Acquisition'
+      ? "Acquisition caution: the relevant cash flow is normally the target business's verified post-close cash flow, not the buyer's current business alone."
+      : safeLoanInfo.loanPurpose === 'Business Expansion / New Location'
+        ? 'Expansion caution: historical cash flow does not prove expansion projections. Lenders will expect a supported budget, realistic ramp-up, and post-close liquidity.'
+        : '';
+
+  const primaryBand = primaryDscr != null ? getDscrBand(primaryDscr) : null;
+  const debtNeededPerDollarEarned = primaryDscr != null && primaryDscr > 0 ? 1 / primaryDscr : null;
+  const debtLeftoverPerDollarEarned = primaryDscr != null && primaryDscr > 0 ? Math.max(1 - (1 / primaryDscr), 0) : null;
+  const primaryDollarTranslation = primaryDscr == null
+    ? ''
+    : primaryDscr <= 0
+      ? 'Adjusted EBITDA is zero or negative in this period, so the business is not showing positive cash flow available to support the modeled debt load.'
+      : debtNeededPerDollarEarned == null
+        ? ''
+        : primaryDscr < 1
+      ? `For every $1.00 of adjusted EBITDA, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} is needed for debt payments. The modeled debt load is running ahead of the cash flow supporting it.`
+      : `For every $1.00 of adjusted EBITDA, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} goes toward debt payments, leaving about ${formatRatioDollarAmount(debtLeftoverPerDollarEarned ?? 0)} after debt.`;
+  const benchmarkActionMessage = primaryDscr == null
+    ? ''
+    : primaryDscr < DSCR_BENCHMARK
+      ? `To reach ${DSCR_BENCHMARK.toFixed(2)}x in this period, either reduce debt service in this period by about ${formatCurrency(primaryBenchmarkMath.debtServiceReductionNeeded)} or document about ${formatCurrency(primaryBenchmarkMath.cashFlowIncreaseNeeded)} more cash flow in this period. These are alternatives, not additive.`
+      : `At ${DSCR_BENCHMARK.toFixed(2)}x, the model shows about ${formatCurrency(primaryBenchmarkMath.additionalDebtServiceCapacity)} of debt-service capacity beyond the current payments in this period. Treat that as a sizing ceiling, not a recommendation to borrow more.`;
 
   const loanPurposeDetailItems = [
     {
@@ -459,142 +560,133 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                   {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(financials2026?.adjustedEbitda ?? 0)}</td>}
                 </tr>
                 <tr className="bg-orange-100">
-                  <td className="border border-slate-200 p-1 text-center font-medium text-slate-700">Annualized Existing Debt (-)</td>
+                  <td className="border border-slate-200 p-1 text-center font-medium text-slate-700">Existing Debt Service (-)</td>
                   {show2024 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualDebtService['2024'] ?? dscr2024?.debtService ?? 0)}</td>}
                   {show2025 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualDebtService['2025'] ?? dscr2025?.debtService ?? 0)}</td>}
                   {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualDebtService[ytdKey] ?? dscr2026?.debtService ?? 0)}</td>}
                 </tr>
                 <tr className="bg-orange-200/80">
-                  <td className="border border-slate-200 p-1 text-center font-medium text-slate-700">Annualized Loan Payment (-)</td>
+                  <td className="border border-slate-200 p-1 text-center font-medium text-slate-700">Pro Forma New Loan Payment (-)</td>
                   {show2024 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualizedLoanPayments['2024'] ?? 0)}</td>}
-                  {show2025 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualizedLoanPayments['2025'] ?? safeLoanInfo?.annualizedLoan ?? 0)}</td>}
-                  {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualizedLoanPayments[ytdKey] ?? safeLoanInfo?.annualizedLoan ?? 0)}</td>}
+                  {show2025 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualizedLoanPayments['2025'] ?? 0)}</td>}
+                  {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualizedLoanPayments[ytdKey] ?? 0)}</td>}
                 </tr>
                 <tr className="bg-amber-200 font-semibold">
                   <td className="border border-slate-200 p-1 text-center text-slate-900">Total Debt Service</td>
                   {show2024 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-950">{formatCurrency((annualDebtService['2024'] ?? dscr2024?.debtService ?? 0) + (annualizedLoanPayments['2024'] ?? 0))}</td>}
-                  {show2025 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-950">{formatCurrency((annualDebtService['2025'] ?? dscr2025?.debtService ?? 0) + (annualizedLoanPayments['2025'] ?? safeLoanInfo?.annualizedLoan ?? 0))}</td>}
-                  {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-950">{formatCurrency((annualDebtService[ytdKey] ?? dscr2026?.debtService ?? 0) + (annualizedLoanPayments[ytdKey] ?? safeLoanInfo?.annualizedLoan ?? 0))}</td>}
+                  {show2025 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-950">{formatCurrency((annualDebtService['2025'] ?? dscr2025?.debtService ?? 0) + (annualizedLoanPayments['2025'] ?? 0))}</td>}
+                  {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-950">{formatCurrency((annualDebtService[ytdKey] ?? dscr2026?.debtService ?? 0) + (annualizedLoanPayments[ytdKey] ?? 0))}</td>}
                 </tr>
                 <tr className="bg-blue-900 font-bold text-white">
-                  <td className="border border-slate-300 p-1 text-center text-white">Business DSCR</td>
-                  {show2024 && renderDSCRCell((financials2024?.adjustedEbitda ?? 0) / ((annualDebtService['2024'] ?? dscr2024?.debtService ?? 0) + (annualizedLoanPayments['2024'] ?? 0)), 'p-1')}
-                  {show2025 && renderDSCRCell((financials2025?.adjustedEbitda ?? 0) / ((annualDebtService['2025'] ?? dscr2025?.debtService ?? 0) + (annualizedLoanPayments['2025'] ?? safeLoanInfo?.annualizedLoan ?? 0)), 'p-1')}
-                  {show2026 && renderDSCRCell((financials2026?.adjustedEbitda ?? 0) / ((annualDebtService[ytdKey] ?? dscr2026?.debtService ?? 0) + (annualizedLoanPayments[ytdKey] ?? safeLoanInfo?.annualizedLoan ?? 0)), 'p-1')}
+                  <td className="border border-slate-300 p-1 text-center text-white">Pro Forma Business DSCR</td>
+                  {show2024 && renderDSCRCell(dscrByYear['2024'], 'p-1')}
+                  {show2025 && renderDSCRCell(dscrByYear['2025'], 'p-1')}
+                  {show2026 && renderDSCRCell(dscrByYear['2026YTD'], 'p-1')}
                 </tr>
               </tbody>
             </table>
             <p className="mt-2 text-center text-[13px] font-medium text-slate-600">
-              Bank Preference: At Least {DSCR_BENCHMARK.toFixed(2)}x
+              Common Benchmark: At Least {DSCR_BENCHMARK.toFixed(2)}x. Full-year columns use annual amounts; the YTD column uses elapsed-month amounts for both cash flow and debt service.
             </p>
           </section>
 
-          {/* --- Understanding Your Debt Service Coverage Ratio (DSCR) - 2025 (Optimized) --- */}
+          {/* --- Understanding Your Pro Forma Debt Service Coverage Ratio (DSCR) --- */}
           <section className="mb-2 print:mb-1">
-            <h3 className="text-lg font-semibold border-b pb-1 mb-1">Understanding Your DSCR for 2025</h3>
+            <h3 className="text-lg font-semibold border-b pb-1 mb-1">Understanding Your Pro Forma DSCR — {primaryYearLabel}</h3>
             <div className="bg-white rounded-xl p-3 md:p-4 flex flex-col md:flex-row print:flex-row gap-4 items-stretch">
               {/* Gauge and Score */}
               <div className="md:w-1/3 print:w-1/3 flex flex-col items-center justify-start self-start mb-6 md:mb-0">
-                {/* Calculate DSCR for 2025 once and reuse */}
-                {(() => {
-                  const dscr2025Calc = (financials2025?.adjustedEbitda ?? 0) /
-                    ((annualDebtService['2025'] ?? dscr2025?.debtService ?? 0) + (annualizedLoanPayments['2025'] ?? safeLoanInfo?.annualizedLoan ?? 0));
-                  const numerator = financials2025?.adjustedEbitda ?? 0;
-                  const denominator = (annualDebtService['2025'] ?? dscr2025?.debtService ?? 0) + (annualizedLoanPayments['2025'] ?? safeLoanInfo?.annualizedLoan ?? 0);
-                  return (
-                    <>
-                      <ReportDscrGauge value={dscr2025Calc} />
-                      {Number.isFinite(dscr2025Calc) && denominator > 0 ? (
-                        <div className="mt-2 flex flex-col items-center">
-                          <div className="border-l-4 border-blue-400 bg-blue-50 p-2 w-full">
-                            <span className="block text-sm text-blue-900 font-semibold mb-1">How We Calculated Your Score:</span>
-                            <span className="block text-blue-900 text-sm">
-                              <span className="font-bold">DSCR = Adjusted EBITDA ÷ Total Debt Service</span><br/>
-                              <span className="block mt-1">
-                                {formatCurrency(numerator)}
-                                <span className="mx-2 text-blue-700 font-bold">÷</span>
-                                {formatCurrency(denominator)}
-                                <span className="mx-2 text-blue-700 font-bold">=</span>
-                                <span className="font-bold text-blue-900">{dscr2025Calc.toFixed(2)}</span>
-                              </span>
-                            </span>
+                {primaryDscr != null ? (
+                  <>
+                    <ReportDscrGauge value={primaryDscr} />
+                    <div className="mt-2 flex w-full flex-col items-center">
+                      <div className="w-full border-l-4 border-blue-400 bg-blue-50 p-2">
+                        <span className="mb-1 block text-sm font-semibold text-blue-900">How We Calculated Your Score:</span>
+                        <span className="block text-sm text-blue-900">
+                          <span className="font-bold">DSCR = Adjusted EBITDA ÷ Total Debt Service</span><br/>
+                          <span className="mt-1 block">
+                            {formatCurrency(primaryNumerator)}
+                            <span className="mx-2 font-bold text-blue-700">÷</span>
+                            {formatCurrency(primaryDenominator)}
+                            <span className="mx-2 font-bold text-blue-700">=</span>
+                            <span className="font-bold text-blue-900">{primaryDscr.toFixed(2)}</span>
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                    {currentFinancedAmount > 0 && currentLoanPaymentForPrimaryPeriod > 0 && (
+                      <div className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Benchmark Sizing Estimate</p>
+                            <p className="mt-1 whitespace-nowrap text-[11px] leading-4 text-slate-600">
+                              {primaryDscr >= DSCR_BENCHMARK
+                                ? `Estimated max financed amount at ${DSCR_BENCHMARK.toFixed(2)}x`
+                                : `Estimated right-sized financed amount at ${DSCR_BENCHMARK.toFixed(2)}x`}
+                            </p>
+                          </div>
+                          <div className={`text-right text-lg font-bold tracking-[-0.03em] tabular-nums ${
+                            primaryDscr >= DSCR_BENCHMARK ? 'text-emerald-700' : 'text-amber-700'
+                          }`}>
+                            {formatCurrency(benchmarkLoanAmountEstimate)}
                           </div>
                         </div>
-                      ) : (
-                        <span className="block text-blue-900 text-sm">Calculation data not available.</span>
-                      )}
-                      {currentRequestAmount > 0 && currentLoanAnnualPayment2025 > 0 && (
-                        <div className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">DSCR Capacity Insight</p>
-                              <p className="mt-1 whitespace-nowrap text-[11px] leading-4 text-slate-600">
-                                {dscr2025Calc >= DSCR_BENCHMARK
-                                  ? `Estimated max loan at ${DSCR_BENCHMARK.toFixed(2)}x`
-                                  : `Estimated right-sized loan at ${DSCR_BENCHMARK.toFixed(2)}x`}
-                              </p>
-                            </div>
-                            <div className={`text-right text-lg font-bold tracking-[-0.03em] tabular-nums ${
-                              dscr2025Calc >= DSCR_BENCHMARK ? 'text-emerald-700' : 'text-amber-700'
-                            }`}>
-                              {formatCurrency(benchmarkLoanAmountEstimate)}
-                            </div>
-                          </div>
-                          <p className="mt-2 border-t border-slate-200 pt-2 text-[11px] leading-4 text-slate-600">
-                            {dscr2025Calc >= DSCR_BENCHMARK
-                              ? 'At the current terms, cash flow may support a larger request while staying near the common lender benchmark.'
-                              : 'At the current terms, this is the approximate loan size that would align more closely with the common lender benchmark.'}
-                          </p>
-                        </div>
-                      )}
-                    </>
-                  );
-                })()}
+                        <p className="mt-2 border-t border-slate-200 pt-2 text-[11px] leading-4 text-slate-600">
+                          This estimate assumes the amount scales proportionally at the same rate, term, and payment structure. It is sizing math, not an approval range or a recommendation to borrow more.
+                        </p>
+                      </div>
+                    )}
+                    {trendMessage && (
+                      <div className="mt-2 w-full rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-left text-[11px] leading-4 text-cyan-950">
+                        <span className="font-semibold">Trend check:</span> {trendMessage}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <span className="block text-sm text-blue-900">DSCR calculation data is not available because total debt service is missing or zero.</span>
+                )}
               </div>
 
               {/* Explanation and Calculation */}
               <div className="md:w-2/3 print:w-2/3 flex flex-col">
-                {(() => {
-                  const dscr2025Calc = (financials2025?.adjustedEbitda ?? 0) /
-                    ((annualDebtService['2025'] ?? dscr2025?.debtService ?? 0) + (annualizedLoanPayments['2025'] ?? safeLoanInfo?.annualizedLoan ?? 0));
-                  if (!Number.isFinite(dscr2025Calc)) return null;
-                  const band = getDscrBand(dscr2025Calc);
-                  const debtNeededPerDollarEarned = dscr2025Calc > 0 ? 1 / dscr2025Calc : null;
-                  const debtLeftoverPerDollarEarned = dscr2025Calc > 0 ? Math.max(1 - (1 / dscr2025Calc), 0) : null;
-                  const dollarTranslation =
-                    debtNeededPerDollarEarned === null
-                      ? ''
-                      : dscr2025Calc < 1
-                        ? `Based on your current DSCR of ${dscr2025Calc.toFixed(2)}x, for every $1.00 your business earns, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} is needed for debt payments. That means the debt load is running ahead of the cash flow supporting it.`
-                        : `Based on your current DSCR of ${dscr2025Calc.toFixed(2)}x, for every $1.00 your business earns, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} goes toward debt payments, leaving about ${formatRatioDollarAmount(debtLeftoverPerDollarEarned ?? 0)} after debt.`;
-
-                  return (
-                    <>
-                      <p className="mb-2 text-xs leading-snug text-slate-600 md:text-sm">
-                        <span className="font-semibold text-slate-900">Your Debt Service Coverage Ratio (DSCR)</span>{' '}
-                        shows whether your business brings in enough income to cover all required debt payments.{' '}
-                        {dollarTranslation}{' '}
-                        <span className="font-semibold text-slate-900">Banks tend to prefer a DSCR of at least {DSCR_BENCHMARK.toFixed(2)}x</span>{' '}
-                        so there is a stronger cushion above required debt payments.
+                {primaryDscr != null && primaryBand ? (
+                  <>
+                    <p className="mb-2 text-xs leading-snug text-slate-600 md:text-sm">
+                      <span className="font-semibold text-slate-900">Your pro forma Debt Service Coverage Ratio (DSCR)</span>{' '}
+                      tests whether each period&apos;s adjusted EBITDA can support existing debt payments plus the proposed new loan payment.{' '}
+                      {primaryDollarTranslation}{' '}
+                      <span className="font-semibold text-slate-900">Many lenders use {DSCR_BENCHMARK.toFixed(2)}x as a benchmark,</span>{' '}
+                      but policy varies by lender, industry, collateral, and loan structure.
+                    </p>
+                    <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-700">
+                      <p className="font-semibold text-slate-950">Exact coverage math for {primaryYearLabel}</p>
+                      <p className="mt-1">{benchmarkActionMessage}</p>
+                      <p className="mt-2 text-xs leading-5 text-slate-600">
+                        Important limitation: adjusted EBITDA is not free cash flow. It does not automatically reserve for capital expenditures, cash taxes, working-capital needs, owner compensation or distributions, or future growth costs. Lenders may deduct those items and may apply their own global cash-flow rules.
                       </p>
-                      <div className={`${band.report.containerClassName} mb-4 rounded p-4 text-sm`}>
-                        <div className="mb-1 flex items-center">
-                          <span className={`font-semibold ${band.report.accentTextClassName}`}>
-                            {band.report.heading}
-                          </span>
-                        </div>
-                        <div className="mb-1">{band.report.lead}</div>
-                        <div className="mb-2">{band.report.lenderPerspective}</div>
-                        <ul className="mb-2 list-disc pl-5">
-                          {band.report.bullets.map((bullet) => (
-                            <li key={bullet}>{bullet}</li>
-                          ))}
-                        </ul>
-                        <div className={`font-semibold ${band.report.accentTextClassName}`}>{band.report.bottomLine}</div>
+                    </div>
+                    {purposeSpecificReportNote && (
+                      <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
+                        <span className="font-semibold">Purpose-specific caution:</span> {purposeSpecificReportNote}
                       </div>
-                    </>
-                  );
-                })()}
+                    )}
+                    <div className={`${primaryBand.report.containerClassName} mb-4 rounded p-4 text-sm`}>
+                      <div className="mb-1 flex items-center">
+                        <span className={`font-semibold ${primaryBand.report.accentTextClassName}`}>
+                          {primaryBand.report.heading}
+                        </span>
+                      </div>
+                      <div className="mb-1">{primaryBand.report.lead}</div>
+                      <div className="mb-2">{primaryBand.report.lenderPerspective}</div>
+                      <ul className="mb-2 list-disc pl-5">
+                        {primaryBand.report.bullets.map((bullet) => (
+                          <li key={bullet}>{bullet}</li>
+                        ))}
+                      </ul>
+                      <div className={`font-semibold ${primaryBand.report.accentTextClassName}`}>{primaryBand.report.bottomLine}</div>
+                    </div>
+                  </>
+                ) : null}
               </div>
             </div>
           </section>
@@ -765,7 +857,7 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                 <span className="text-sm font-bold text-blue-900 leading-tight">Net Income</span>
               </div>
               <div className="text-gray-700 text-sm md:text-base leading-snug">
-                Money left after all regular costs: COGS, expenses, interest, and taxes. Shows what you truly earn from your business after everything is paid.
+                Accounting profit after operating costs, interest, taxes, depreciation, and amortization. It is not the same as cash available for debt because principal payments, capital expenditures, working capital, and owner distributions are not deducted.
               </div>
             </div>
             {/* EBITDA Box */}
@@ -777,7 +869,7 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                 <span className="text-sm font-bold text-green-900 leading-tight">EBITDA</span>
               </div>
               <div className="text-gray-700 text-sm md:text-base leading-snug">
-                Earnings before interest, taxes, depreciation, and amortization. Shows core operating cash flow, ignoring non-cash and non-operating items.
+                Earnings before interest, taxes, depreciation, and amortization. It is a proxy for operating earning power, not literal free cash flow.
               </div>
             </div>
             {/* Adjusted EBITDA Box */}
@@ -789,12 +881,12 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                 <span className="text-sm font-bold text-yellow-900 leading-tight">Adjusted EBITDA</span>
               </div>
               <div className="text-gray-700 text-sm md:text-base leading-snug">
-                Starts with EBITDA, then adjusts for unusual, one-time income/expenses. Lenders use this to judge your true, recurring earning power for loans.
+                Starts with EBITDA, then removes one-time income and adds back one-time expenses. Lenders use it to estimate recurring earning power, but they decide which adjustments are acceptable.
               </div>
             </div>
           </div>
           <p className="text-sm md:text-base text-blue-900 font-semibold leading-snug mt-2 print:mt-0">
-            <span className="font-bold">Why do lenders care about these metrics?</span> They want to know your business's ability to generate cash and repay loans. Net income shows your profitability, EBITDA highlights your core cash flow, and Adjusted EBITDA gives a clearer picture of your sustainable earning power.
+            <span className="font-bold">Why do lenders care about these metrics?</span> They are trying to estimate whether recurring business performance can repay debt. Adjusted EBITDA is the starting point used in this report, not final proof of free cash flow or approval.
           </p>
         </div>
       </section>

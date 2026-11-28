@@ -273,7 +273,7 @@ const LoanPaymentCalculator = React.forwardRef<HTMLDivElement, LoanPaymentCalcul
                 <div className="flex flex-col items-center text-center">
                   <h4 className="text-lg font-semibold text-green-800 mb-2">Can Your Business Support This Payment?</h4>
                   <p className="text-green-700 mb-5 max-w-lg">
-                    Banks use the critical Debt Service Coverage Ratio (DSCR) to determine if your business can comfortably afford this payment. Our free cash flow analysis will calculate your DSCR and show exactly how strong your position is.
+                    Lenders often use Debt Service Coverage Ratio (DSCR) to test whether business cash flow can support this payment. Our free cash-flow analysis estimates your DSCR and shows the coverage gap or cushion.
                   </p>
                   <Link 
                     href="/cash-flow-analysis"
@@ -282,7 +282,7 @@ const LoanPaymentCalculator = React.forwardRef<HTMLDivElement, LoanPaymentCalcul
                     Calculate Your DSCR Now →
                   </Link>
                   <p className="mt-4 text-sm text-green-600 font-medium">
-                    Most banks require a DSCR of at least 1.25 to approve financing
+                    Many lenders use 1.25x as a benchmark, but policy varies and meeting it does not guarantee approval.
                   </p>
                 </div>
               </div>
