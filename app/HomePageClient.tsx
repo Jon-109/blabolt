@@ -318,7 +318,7 @@ export default function Home() {
                 <Landmark className="h-4 w-4 shrink-0" /><span className="sm:hidden">Dec 1 launch · Partner OS</span><span className="hidden sm:inline">December 1 launch · Partner Portfolio OS</span>
               </div>
               <h1 className={`${headingFont.className} mx-auto mt-4 max-w-[18ch] text-[2rem] font-extrabold leading-[1] tracking-[-0.045em] text-white text-balance sm:text-5xl lg:mx-0 lg:text-[3.65rem]`}>
-                <span className="sm:hidden">The<br />pre-underwriting<br />operating system<br />for business lending.</span><span className="hidden sm:inline">The pre-underwriting operating system for business lending.</span>
+                <span className="sm:hidden">The<br /><span className="whitespace-nowrap">pre-underwriting</span><br />operating system<br />for business lending.</span><span className="hidden sm:inline">The <span className="whitespace-nowrap">pre-underwriting</span> operating system for business lending.</span>
               </h1>
               <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7 lg:mx-0">
                 BLA turns scattered borrower financials, documents, and loan narratives into structured, review-ready files — while giving bankers, brokers, CPAs, and advisors portfolio-level visibility before a deal reaches underwriting.
