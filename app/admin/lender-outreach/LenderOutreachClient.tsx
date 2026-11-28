@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { deriveAverageHoursToFirstLenderResponse, deriveLenderResponseRate, isFollowUpOverdue, lenderOutcomeLabel, LENDER_OUTCOME_ACTIVITY_TYPES, LENDER_OUTREACH_OUTCOMES, LENDER_REQUIRED_ACTIVITY_TYPES, type LenderOutreachOutcome } from '@/lib/lender-outreach/operations';
 import { supabase } from '@/supabase/helpers/client';
 
 type Submission = {
@@ -17,6 +19,7 @@ type Submission = {
   documentManifest: Array<Record<string, unknown>>;
   packageSnapshot: Record<string, unknown>;
   coverLetterSnapshot?: string | null;
+  coverLetterInputs?: Record<string, unknown>;
   brokerFeeAgreement?: Record<string, unknown>;
   clientAccount?: Record<string, unknown> | null;
 };
@@ -41,9 +44,13 @@ type Activity = {
   lender_id?: string | null;
   activity_type: string;
   outcome?: string | null;
+  lender_outcome?: LenderOutreachOutcome | null;
   subject?: string | null;
   body?: string | null;
   occurred_at: string;
+  follow_up_due_at?: string | null;
+  follow_up_completed_at?: string | null;
+  follow_up_completion_note?: string | null;
 };
 
 const STATUSES = [
@@ -70,6 +77,8 @@ const ACTIVITY_TYPES = [
   'closed_lost',
 ] as const;
 
+const OUTCOME_ACTIVITY_TYPES = LENDER_OUTCOME_ACTIVITY_TYPES;
+
 function money(value: number | null | undefined) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'N/A';
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
@@ -95,6 +104,8 @@ function statusClasses(status: string) {
 }
 
 export default function LenderOutreachClient() {
+  const requestedSubmissionId = useSearchParams().get('submission');
+  const deepLinkApplied = useRef(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,23 +114,30 @@ export default function LenderOutreachClient() {
   const [lenders, setLenders] = useState<Lender[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [queueSearch, setQueueSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('active');
   const [stage, setStage] = useState('submitted');
   const [stageNote, setStageNote] = useState('');
   const [activityType, setActivityType] = useState('note');
   const [activityLenderId, setActivityLenderId] = useState('');
   const [activitySubject, setActivitySubject] = useState('');
   const [activityBody, setActivityBody] = useState('');
-  const [lenderForm, setLenderForm] = useState({ name: '', lenderType: '', contactEmail: '', minLoanAmount: '', maxLoanAmount: '', loanPurposes: '', creditBoxNotes: '' });
+  const [lenderOutcome, setLenderOutcome] = useState('');
+  const [followUpDueAt, setFollowUpDueAt] = useState('');
+  const [completingFollowUpId, setCompletingFollowUpId] = useState<string | null>(null);
+  const [completionOutcome, setCompletionOutcome] = useState('');
+  const [completionNote, setCompletionNote] = useState('');
+  const [lenderForm, setLenderForm] = useState({ name: '', lenderType: '', website: '', contactName: '', contactEmail: '', contactPhone: '', minLoanAmount: '', maxLoanAmount: '', loanPurposes: '', industries: '', geographies: '', creditBoxNotes: '', notes: '' });
 
-  const getAuthHeaders = async (): Promise<Record<string, string>> => {
+  const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
     return headers;
-  };
+  }, []);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -136,27 +154,91 @@ export default function LenderOutreachClient() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [getAuthHeaders]);
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [load]);
 
   const selected = useMemo(() => submissions.find((submission) => submission.id === selectedId) ?? null, [submissions, selectedId]);
   useEffect(() => {
-    if (selected) setStage(selected.status);
-  }, [selected?.id, selected?.status]);
+    if (!deepLinkApplied.current && requestedSubmissionId && submissions.some((submission) => submission.id === requestedSubmissionId)) {
+      deepLinkApplied.current = true;
+      setSelectedId(requestedSubmissionId);
+    }
+  }, [requestedSubmissionId, submissions]);
+
+  const selectedSubmissionId = selected?.id ?? null;
+  const selectedStatus = selected?.status ?? null;
+  useEffect(() => {
+    if (selectedSubmissionId && selectedStatus) setStage(selectedStatus);
+  }, [selectedSubmissionId, selectedStatus]);
 
   const selectedActivities = useMemo(
     () => activities.filter((activity) => activity.submission_id === selectedId).slice(0, 20),
     [activities, selectedId],
   );
 
+  const visibleSubmissions = useMemo(() => {
+    const query = queueSearch.trim().toLowerCase();
+    return submissions.filter((submission) => {
+      if (statusFilter === 'active' && ['funded', 'closed_lost'].includes(submission.status)) return false;
+      if (statusFilter !== 'active' && statusFilter !== 'all' && submission.status !== statusFilter) return false;
+      if (!query) return true;
+      return [submission.businessName, submission.loanPurpose ?? '', String(submission.loanAmount ?? '')].join(' ').toLowerCase().includes(query);
+    });
+  }, [queueSearch, statusFilter, submissions]);
+
   const queueStats = useMemo(() => {
     const active = submissions.filter((submission) => !['funded', 'closed_lost'].includes(submission.status)).length;
     const interested = submissions.filter((submission) => ['lender_interested', 'connected', 'funded'].includes(submission.status)).length;
     const funded = submissions.filter((submission) => submission.status === 'funded').length;
     const feelersSent = activities.filter((activity) => activity.activity_type === 'feeler_sent').length;
-    return { active, interested, funded, feelersSent };
+    const overdueFollowUps = activities.filter((activity) => isFollowUpOverdue(activity)).length;
+    return { active, interested, funded, feelersSent, overdueFollowUps };
   }, [activities, submissions]);
+
+  const funnelMetrics = useMemo(() => {
+    const total = submissions.length;
+    const countAtOrBeyond = (stages: string[]) => submissions.filter((submission) => stages.includes(submission.status)).length;
+    const outreachStarted = countAtOrBeyond(['outreach_in_progress', 'lender_interested', 'connected', 'funded']);
+    const interested = countAtOrBeyond(['lender_interested', 'connected', 'funded']);
+    const connected = countAtOrBeyond(['connected', 'funded']);
+    const funded = countAtOrBeyond(['funded']);
+    const responseRate = deriveLenderResponseRate(activities);
+    const averageHoursToFirstResponse = deriveAverageHoursToFirstLenderResponse(activities);
+    const hoursToFirstFeeler = submissions.flatMap((submission) => {
+      if (!submission.submittedAt) return [];
+      const firstFeeler = activities
+        .filter((activity) => activity.submission_id === submission.id && activity.activity_type === 'feeler_sent')
+        .sort((a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime())[0];
+      if (!firstFeeler) return [];
+      return [(new Date(firstFeeler.occurred_at).getTime() - new Date(submission.submittedAt).getTime()) / 36e5];
+    });
+    const averageHoursToFirstFeeler = hoursToFirstFeeler.length
+      ? Math.round(hoursToFirstFeeler.reduce((sum, value) => sum + value, 0) / hoursToFirstFeeler.length)
+      : null;
+    return {
+      total,
+      outreachStarted,
+      interested,
+      connected,
+      funded,
+      responseRate,
+      averageHoursToFirstResponse,
+      averageHoursToFirstFeeler,
+    };
+  }, [activities, submissions]);
+
+  const nextOpenFollowUpBySubmission = useMemo(() => {
+    const map = new Map<string, Activity>();
+    for (const activity of activities) {
+      if (!activity.follow_up_due_at || activity.follow_up_completed_at) continue;
+      const current = map.get(activity.submission_id);
+      if (!current || new Date(activity.follow_up_due_at).getTime() < new Date(current.follow_up_due_at ?? '').getTime()) {
+        map.set(activity.submission_id, activity);
+      }
+    }
+    return map;
+  }, [activities]);
 
   const lenderSuggestions = useMemo(() => {
     if (!selected) return [];
@@ -171,9 +253,23 @@ export default function LenderOutreachClient() {
           reasons.push('loan size fit');
         }
       }
-      if (selected.loanPurpose && lender.loan_purposes?.some((purpose) => purpose.toLowerCase() === selected.loanPurpose?.toLowerCase())) {
+      const selectedPurpose = selected.loanPurpose?.toLowerCase() ?? '';
+      if (selectedPurpose && lender.loan_purposes?.some((purpose) => {
+        const lenderPurpose = purpose.toLowerCase();
+        return lenderPurpose === selectedPurpose || lenderPurpose.includes(selectedPurpose) || selectedPurpose.includes(lenderPurpose);
+      })) {
         score += 8;
         reasons.push('purpose fit');
+      }
+      const industry = typeof selected.coverLetterInputs?.industry === 'string' ? selected.coverLetterInputs.industry.toLowerCase() : '';
+      if (industry && lender.industries?.some((value) => industry.includes(value.toLowerCase()) || value.toLowerCase().includes(industry))) {
+        score += 6;
+        reasons.push('industry fit');
+      }
+      const locationText = [selected.coverLetterInputs?.businessLocation, selected.coverLetterInputs?.businessLocationDetails].filter((value): value is string => typeof value === 'string').join(' ').toLowerCase();
+      if (locationText && lender.geographies?.some((value) => locationText.includes(value.toLowerCase()))) {
+        score += 5;
+        reasons.push('geography fit');
       }
       if (lender.credit_box_notes) score += 1;
       return { lender, score, reasons };
@@ -216,7 +312,28 @@ export default function LenderOutreachClient() {
       setActivityLenderId(lenderId);
       setActivitySubject(String(result.feeler.subject ?? ''));
       setActivityBody(String(result.feeler.body ?? ''));
-      setNotice('Feeler drafted. Review or edit it below, then record it as sent after outreach is actually sent.');
+      setNotice('Feeler drafted. Review or edit it below, optionally schedule the first follow-up, then send it.');
+    }
+  };
+
+  const sendFeeler = async () => {
+    if (!selected || !activityLenderId) {
+      setError('Choose a lender before sending the feeler.');
+      return;
+    }
+    const result = await postAction({
+      action: 'send_feeler',
+      submissionId: selected.id,
+      lenderId: activityLenderId,
+      subject: activitySubject,
+      body: activityBody,
+      followUpDueAt: followUpDueAt ? new Date(followUpDueAt).toISOString() : undefined,
+    });
+    if (result) {
+      setActivitySubject('');
+      setActivityBody('');
+      setFollowUpDueAt('');
+      setNotice(followUpDueAt ? 'Lender feeler sent and follow-up scheduled. The file is now marked as outreach in progress.' : 'Lender feeler sent and recorded. The file is now marked as outreach in progress.');
     }
   };
 
@@ -229,11 +346,32 @@ export default function LenderOutreachClient() {
       activityType,
       subject: activitySubject,
       body: activityBody,
+      lenderOutcome: OUTCOME_ACTIVITY_TYPES.has(activityType) && lenderOutcome ? lenderOutcome : undefined,
+      followUpDueAt: ['follow_up_scheduled', 'feeler_sent'].includes(activityType) && followUpDueAt ? new Date(followUpDueAt).toISOString() : undefined,
     });
     if (result) {
       setActivitySubject('');
       setActivityBody('');
+      setLenderOutcome('');
+      setFollowUpDueAt('');
       setNotice('Outreach activity recorded.');
+    }
+  };
+
+  const completeFollowUp = async (activityId: string) => {
+    if (!selected) return;
+    const result = await postAction({
+      action: 'complete_follow_up',
+      submissionId: selected.id,
+      activityId,
+      lenderOutcome: completionOutcome || undefined,
+      completionNote: completionNote || undefined,
+    });
+    if (result) {
+      setCompletingFollowUpId(null);
+      setCompletionOutcome('');
+      setCompletionNote('');
+      setNotice('Follow-up marked complete. Positive lender outcomes automatically update the outreach stage and borrower-safe timeline.');
     }
   };
 
@@ -243,15 +381,21 @@ export default function LenderOutreachClient() {
       lender: {
         name: lenderForm.name,
         lenderType: lenderForm.lenderType,
+        website: lenderForm.website,
+        contactName: lenderForm.contactName,
         contactEmail: lenderForm.contactEmail,
+        contactPhone: lenderForm.contactPhone,
         minLoanAmount: lenderForm.minLoanAmount ? Number(lenderForm.minLoanAmount) : null,
         maxLoanAmount: lenderForm.maxLoanAmount ? Number(lenderForm.maxLoanAmount) : null,
         loanPurposes: lenderForm.loanPurposes.split(',').map((value) => value.trim()).filter(Boolean),
+        industries: lenderForm.industries.split(',').map((value) => value.trim()).filter(Boolean),
+        geographies: lenderForm.geographies.split(',').map((value) => value.trim()).filter(Boolean),
         creditBoxNotes: lenderForm.creditBoxNotes,
+        notes: lenderForm.notes,
       },
     });
     if (result) {
-      setLenderForm({ name: '', lenderType: '', contactEmail: '', minLoanAmount: '', maxLoanAmount: '', loanPurposes: '', creditBoxNotes: '' });
+      setLenderForm({ name: '', lenderType: '', website: '', contactName: '', contactEmail: '', contactPhone: '', minLoanAmount: '', maxLoanAmount: '', loanPurposes: '', industries: '', geographies: '', creditBoxNotes: '', notes: '' });
       setNotice('Lender added to the outreach database.');
     }
   };
@@ -268,12 +412,13 @@ export default function LenderOutreachClient() {
           <a href="/admin" className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-900">Back to Admin</a>
         </div>
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {[
             ['Active outreach files', queueStats.active],
             ['Feelers sent', queueStats.feelersSent],
             ['Interested or connected', queueStats.interested],
             ['Funded outcomes', queueStats.funded],
+            ['Overdue follow-ups', queueStats.overdueFollowUps],
           ].map(([statLabel, value]) => (
             <div key={statLabel} className="rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3">
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">{statLabel}</p>
@@ -282,14 +427,52 @@ export default function LenderOutreachClient() {
           ))}
         </div>
 
+        <section className="mt-5 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h2 className="text-sm font-black text-white">Broker funnel performance</h2>
+              <p className="mt-1 text-xs text-slate-500">Submission-to-funding conversion and lender response metrics from live outreach activity.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-6">
+              {[
+                ['Submitted', funnelMetrics.total],
+                ['Outreach', funnelMetrics.outreachStarted],
+                ['Interested', funnelMetrics.interested],
+                ['Connected', funnelMetrics.connected],
+                ['Funded', funnelMetrics.funded],
+                ['Response rate', `${funnelMetrics.responseRate}%`],
+              ].map(([labelText, value]) => (
+                <div key={labelText} className="rounded-xl bg-slate-950 px-3 py-2">
+                  <p className="text-lg font-black text-white">{value}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{labelText}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">
+            Average time from submission to first feeler: <span className="font-bold text-slate-300">{funnelMetrics.averageHoursToFirstFeeler == null ? 'Not enough data yet' : `${funnelMetrics.averageHoursToFirstFeeler} hours`}</span>
+            <span className="mx-2 text-slate-700">·</span>
+            Average time from feeler to first lender response: <span className="font-bold text-slate-300">{funnelMetrics.averageHoursToFirstResponse == null ? 'Not enough data yet' : `${funnelMetrics.averageHoursToFirstResponse} hours`}</span>
+          </p>
+        </section>
+
         {error ? <div className="mt-5 rounded-xl border border-rose-800 bg-rose-950/60 px-4 py-3 text-sm text-rose-100">{error}</div> : null}
         {notice ? <div className="mt-5 rounded-xl border border-emerald-800 bg-emerald-950/60 px-4 py-3 text-sm text-emerald-100">{notice}</div> : null}
 
         {loading ? <div className="mt-10 text-sm text-slate-400">Loading outreach queue...</div> : (
           <div className="mt-8 grid gap-6 xl:grid-cols-[390px_1fr]">
             <section className="space-y-3">
+              <div className="grid gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-3">
+                <input value={queueSearch} onChange={(event) => setQueueSearch(event.target.value)} placeholder="Search business, purpose, amount..." className="h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm" />
+                <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm">
+                  <option value="active">Active files</option>
+                  <option value="all">All files</option>
+                  {STATUSES.map((status) => <option key={status} value={status}>{label(status)}</option>)}
+                </select>
+              </div>
               {submissions.length === 0 ? <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">No broker submissions yet.</div> : null}
-              {submissions.map((submission) => (
+              {visibleSubmissions.length === 0 && submissions.length > 0 ? <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">No files match the current filters.</div> : null}
+              {visibleSubmissions.map((submission) => (
                 <button key={submission.id} type="button" onClick={() => setSelectedId(submission.id)} className={`w-full rounded-2xl border p-4 text-left transition ${selectedId === submission.id ? 'border-emerald-500 bg-emerald-950/40' : 'border-slate-800 bg-slate-900 hover:border-slate-700'}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -299,6 +482,11 @@ export default function LenderOutreachClient() {
                     <span className={`rounded-full border px-2 py-1 text-[11px] font-bold ${statusClasses(submission.status)}`}>{label(submission.status)}</span>
                   </div>
                   <p className="mt-3 text-xs text-slate-500">Submitted {dateTime(submission.submittedAt)}</p>
+                  {nextOpenFollowUpBySubmission.get(submission.id) ? (
+                    <p className={`mt-1 text-xs font-bold ${new Date(String(nextOpenFollowUpBySubmission.get(submission.id)?.follow_up_due_at)).getTime() < Date.now() ? 'text-rose-400' : 'text-amber-300'}`}>
+                      Follow-up due {dateTime(nextOpenFollowUpBySubmission.get(submission.id)?.follow_up_due_at)}
+                    </p>
+                  ) : null}
                 </button>
               ))}
             </section>
@@ -362,13 +550,19 @@ export default function LenderOutreachClient() {
                       <div className="mt-3 grid gap-2 sm:grid-cols-2">
                         <input value={lenderForm.name} onChange={(e) => setLenderForm({ ...lenderForm, name: e.target.value })} placeholder="Lender name *" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
                         <input value={lenderForm.lenderType} onChange={(e) => setLenderForm({ ...lenderForm, lenderType: e.target.value })} placeholder="Type: bank, credit union..." className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
+                        <input value={lenderForm.contactName} onChange={(e) => setLenderForm({ ...lenderForm, contactName: e.target.value })} placeholder="Contact name" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
                         <input value={lenderForm.contactEmail} onChange={(e) => setLenderForm({ ...lenderForm, contactEmail: e.target.value })} placeholder="Contact email" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
+                        <input value={lenderForm.contactPhone} onChange={(e) => setLenderForm({ ...lenderForm, contactPhone: e.target.value })} placeholder="Contact phone" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
+                        <input value={lenderForm.website} onChange={(e) => setLenderForm({ ...lenderForm, website: e.target.value })} placeholder="Website" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
                         <input value={lenderForm.loanPurposes} onChange={(e) => setLenderForm({ ...lenderForm, loanPurposes: e.target.value })} placeholder="Purposes, comma separated" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
                         <input value={lenderForm.minLoanAmount} onChange={(e) => setLenderForm({ ...lenderForm, minLoanAmount: e.target.value })} placeholder="Min amount" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
                         <input value={lenderForm.maxLoanAmount} onChange={(e) => setLenderForm({ ...lenderForm, maxLoanAmount: e.target.value })} placeholder="Max amount" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
+                        <input value={lenderForm.industries} onChange={(e) => setLenderForm({ ...lenderForm, industries: e.target.value })} placeholder="Industries, comma separated" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
+                        <input value={lenderForm.geographies} onChange={(e) => setLenderForm({ ...lenderForm, geographies: e.target.value })} placeholder="Geographies, comma separated" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
                       </div>
                       <textarea value={lenderForm.creditBoxNotes} onChange={(e) => setLenderForm({ ...lenderForm, creditBoxNotes: e.target.value })} placeholder="Credit box notes" className="mt-2 min-h-20 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
-                      <button type="button" disabled={saving || lenderForm.name.trim().length < 2} onClick={() => void createLender()} className="mt-3 rounded-xl bg-blue-500 px-4 py-2 text-sm font-black text-white hover:bg-blue-400 disabled:opacity-50">Add Lender</button>
+                      <textarea value={lenderForm.notes} onChange={(e) => setLenderForm({ ...lenderForm, notes: e.target.value })} placeholder="Relationship notes" className="mt-2 min-h-16 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" />
+                      <button type="button" disabled={saving || lenderForm.name.trim().length < 2 || Boolean(lenderForm.minLoanAmount && lenderForm.maxLoanAmount && Number(lenderForm.minLoanAmount) > Number(lenderForm.maxLoanAmount))} onClick={() => void createLender()} className="mt-3 rounded-xl bg-blue-500 px-4 py-2 text-sm font-black text-white hover:bg-blue-400 disabled:opacity-50">Add Lender</button>
                     </div>
                   </section>
 
@@ -383,9 +577,26 @@ export default function LenderOutreachClient() {
                         {lenders.map((lender) => <option key={lender.id} value={lender.id}>{lender.name}</option>)}
                       </select>
                     </div>
+                    {activityType === 'follow_up_scheduled' || activityType === 'feeler_sent' ? (
+                      <label className="mt-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+                        {activityType === 'feeler_sent' ? 'Optional first follow-up due' : 'Follow-up due'}
+                        <input type="datetime-local" value={followUpDueAt} onChange={(event) => setFollowUpDueAt(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm normal-case tracking-normal text-slate-100" />
+                      </label>
+                    ) : null}
+                    {OUTCOME_ACTIVITY_TYPES.has(activityType) ? (
+                      <select value={lenderOutcome} onChange={(event) => setLenderOutcome(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm">
+                        <option value="">Select lender outcome</option>
+                        {LENDER_OUTREACH_OUTCOMES.map((outcome) => <option key={outcome} value={outcome}>{lenderOutcomeLabel(outcome)}</option>)}
+                      </select>
+                    ) : null}
                     <input value={activitySubject} onChange={(event) => setActivitySubject(event.target.value)} placeholder="Subject" className="mt-2 h-10 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm" />
                     <textarea value={activityBody} onChange={(event) => setActivityBody(event.target.value)} placeholder="Notes, lender response, follow-up details, or feeler summary" className="mt-2 min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
-                    <button type="button" disabled={saving} onClick={() => void logActivity()} className="mt-3 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-black text-emerald-950 hover:bg-emerald-400 disabled:opacity-50">Record Activity</button>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button type="button" disabled={saving || (activityType === 'follow_up_scheduled' && !followUpDueAt) || (LENDER_REQUIRED_ACTIVITY_TYPES.has(activityType) && !activityLenderId)} onClick={() => void logActivity()} className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-black text-emerald-950 hover:bg-emerald-400 disabled:opacity-50">Record Activity</button>
+                      {activityType === 'feeler_sent' ? (
+                        <button type="button" disabled={saving || !activityLenderId || !activitySubject.trim() || !activityBody.trim()} onClick={() => void sendFeeler()} className="rounded-xl bg-blue-500 px-4 py-2 text-sm font-black text-white hover:bg-blue-400 disabled:opacity-50">Send Feeler Email</button>
+                      ) : null}
+                    </div>
 
                     <h4 className="mt-6 font-bold">Timeline</h4>
                     <div className="mt-3 space-y-3">
@@ -393,6 +604,30 @@ export default function LenderOutreachClient() {
                         <div key={activity.id} className="border-l-2 border-slate-700 pl-3">
                           <p className="text-sm font-bold text-white">{activity.subject ?? label(activity.activity_type)}</p>
                           <p className="text-xs text-slate-500">{label(activity.activity_type)} · {dateTime(activity.occurred_at)}</p>
+                          {activity.lender_outcome ? <p className="mt-1 text-xs font-bold text-blue-300">Outcome: {lenderOutcomeLabel(activity.lender_outcome)}</p> : null}
+                          {activity.follow_up_due_at ? (
+                            <p className={`mt-1 text-xs font-bold ${activity.follow_up_completed_at ? 'text-emerald-400' : isFollowUpOverdue(activity) ? 'text-rose-400' : 'text-amber-300'}`}>
+                              Follow-up {activity.follow_up_completed_at ? `completed ${dateTime(activity.follow_up_completed_at)}` : `due ${dateTime(activity.follow_up_due_at)}`}
+                            </p>
+                          ) : null}
+                          {activity.follow_up_completion_note ? <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-emerald-200">Completion note: {activity.follow_up_completion_note}</p> : null}
+                          {activity.follow_up_due_at && !activity.follow_up_completed_at ? (
+                            completingFollowUpId === activity.id ? (
+                              <div className="mt-2 grid gap-2 rounded-xl border border-slate-700 bg-slate-950 p-3">
+                                <select value={completionOutcome} onChange={(event) => setCompletionOutcome(event.target.value)} className="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs">
+                                  <option value="">Select lender outcome</option>
+                                  {LENDER_OUTREACH_OUTCOMES.map((outcome) => <option key={outcome} value={outcome}>{lenderOutcomeLabel(outcome)}</option>)}
+                                </select>
+                                <textarea value={completionNote} onChange={(event) => setCompletionNote(event.target.value)} placeholder="Completion note, requested documents, decline reason, or next step" className="min-h-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs" />
+                                <div className="flex gap-2">
+                                  <button type="button" disabled={saving} onClick={() => void completeFollowUp(activity.id)} className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-emerald-950 disabled:opacity-50">Complete follow-up</button>
+                                  <button type="button" onClick={() => { setCompletingFollowUpId(null); setCompletionOutcome(''); setCompletionNote(''); }} className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-300">Cancel</button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button type="button" onClick={() => { setCompletingFollowUpId(activity.id); setCompletionOutcome(''); setCompletionNote(''); }} className="mt-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-800">Mark follow-up complete</button>
+                            )
+                          ) : null}
                           {activity.body ? <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-400">{activity.body}</p> : null}
                         </div>
                       ))}

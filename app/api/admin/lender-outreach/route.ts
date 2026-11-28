@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminApiIdentity } from '@/lib/server/admin-api-auth';
 import { sendBrokerOutreachStageEmail } from '@/lib/server/broker-outreach-notifications';
+import { getEmailConfig, getResendClient } from '@/lib/email';
+import { activityTypeForLenderOutcome, lenderOutcomeLabel, LENDER_OUTREACH_OUTCOMES, LENDER_REQUIRED_ACTIVITY_TYPES, positiveSubmissionStatus, shouldAdvanceSubmissionStatus } from '@/lib/lender-outreach/operations';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 
 export const runtime = 'nodejs';
@@ -35,8 +37,9 @@ const activityTypeSchema = z.enum([
 ]);
 
 const outreachActionSchema = z.object({
-  action: z.enum(['update_stage', 'log_activity', 'create_lender', 'generate_feeler']),
+  action: z.enum(['update_stage', 'log_activity', 'create_lender', 'generate_feeler', 'complete_follow_up', 'send_feeler']),
   submissionId: z.string().uuid().optional(),
+  activityId: z.string().uuid().optional(),
   status: submissionStatusSchema.optional(),
   note: z.string().trim().max(2000).optional(),
   lenderId: z.string().uuid().nullable().optional(),
@@ -44,6 +47,9 @@ const outreachActionSchema = z.object({
   subject: z.string().trim().max(240).optional(),
   body: z.string().trim().max(4000).optional(),
   outcome: z.string().trim().max(160).optional(),
+  lenderOutcome: z.enum(LENDER_OUTREACH_OUTCOMES).optional(),
+  completionNote: z.string().trim().max(1000).optional(),
+  followUpDueAt: z.string().datetime({ offset: true }).optional(),
   lender: z.object({
     name: z.string().trim().min(2).max(180),
     lenderType: z.string().trim().max(100).optional().default(''),
@@ -203,6 +209,105 @@ function normalizeSubmission(row: AnyRow) {
   };
 }
 
+async function sendBorrowerStageEmail({
+  admin,
+  submission,
+  status,
+  note,
+}: {
+  admin: ReturnType<typeof getSupabaseAdmin>;
+  submission: AnyRow;
+  status: z.infer<typeof submissionStatusSchema>;
+  note?: string | null;
+}) {
+  if (!submission.client_account_id) return;
+  try {
+    const { data: account } = await admin
+      .from('client_accounts')
+      .select('email,business_name,full_name')
+      .eq('id', String(submission.client_account_id))
+      .maybeSingle();
+    const email = normalizeText((account as AnyRow | null)?.email);
+    if (!email) return;
+    const loanRequest = snapshotLoanRequest(submission);
+    await sendBrokerOutreachStageEmail({
+      to: email,
+      businessName: normalizeText((account as AnyRow | null)?.business_name) ?? normalizeText(loanRequest.businessName) ?? 'your business',
+      status,
+      note,
+    });
+  } catch (emailError) {
+    console.error('[lender-outreach] Failed to send borrower stage update email:', emailError);
+  }
+}
+
+async function completeOpenFollowUpsForTerminalStage({
+  admin,
+  submissionId,
+  status,
+  nowIso,
+}: {
+  admin: ReturnType<typeof getSupabaseAdmin>;
+  submissionId: string;
+  status: z.infer<typeof submissionStatusSchema>;
+  nowIso: string;
+}) {
+  if (!['funded', 'closed_lost'].includes(status)) return;
+  await admin
+    .from('lender_outreach_activities')
+    .update({
+      follow_up_completed_at: nowIso,
+      follow_up_completion_note: `Automatically closed when outreach moved to ${status.replace(/_/g, ' ')}.`,
+    })
+    .eq('submission_id', submissionId)
+    .not('follow_up_due_at', 'is', null)
+    .is('follow_up_completed_at', null);
+}
+
+async function advanceSubmissionForPositiveOutcome({
+  admin,
+  submission,
+  lenderOutcome,
+  activityType,
+  note,
+  nowIso,
+}: {
+  admin: ReturnType<typeof getSupabaseAdmin>;
+  submission: AnyRow;
+  lenderOutcome: z.infer<typeof outreachActionSchema>['lenderOutcome'];
+  activityType?: string | null;
+  note?: string | null;
+  nowIso: string;
+}) {
+  if (!shouldAdvanceSubmissionStatus(submission.status, lenderOutcome, activityType)) return null;
+  const targetStatus = positiveSubmissionStatus(lenderOutcome, activityType);
+  if (!targetStatus) return null;
+
+  const { error: submissionUpdateError } = await admin
+    .from('loan_package_submissions')
+    .update({ status: targetStatus, updated_at: nowIso })
+    .eq('id', String(submission.id));
+  if (submissionUpdateError) return submissionUpdateError.message;
+
+  if (submission.client_account_id) {
+    const crm = stageCrmFields(targetStatus);
+    await admin
+      .from('client_accounts')
+      .update({
+        deal_stage: crm.dealStage,
+        lender_status: crm.lenderStatus,
+        next_step: crm.nextStep,
+        last_activity_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', String(submission.client_account_id));
+  }
+
+  await completeOpenFollowUpsForTerminalStage({ admin, submissionId: String(submission.id), status: targetStatus, nowIso });
+  await sendBorrowerStageEmail({ admin, submission, status: targetStatus, note });
+  return null;
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiIdentity(req);
   if (!auth.ok) return auth.response;
@@ -269,6 +374,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Lender details are required.' }, { status: 400 });
     }
 
+    if (payload.lender.minLoanAmount != null && payload.lender.maxLoanAmount != null && payload.lender.minLoanAmount > payload.lender.maxLoanAmount) {
+      return NextResponse.json({ error: 'Minimum loan amount cannot exceed maximum loan amount.' }, { status: 400 });
+    }
+
     const { data, error } = await admin
       .from('lender_outreach_lenders')
       .insert({
@@ -309,6 +418,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (payload.action === 'generate_feeler') {
+    if (['funded', 'closed_lost'].includes(String(submission.status ?? ''))) {
+      return NextResponse.json({ error: 'This outreach file is already terminal. Move it back to an active stage before generating more lender outreach.' }, { status: 409 });
+    }
     if (!payload.lenderId) {
       return NextResponse.json({ error: 'lenderId is required to generate a feeler.' }, { status: 400 });
     }
@@ -343,8 +455,133 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ feeler, activity });
   }
 
+  if (payload.action === 'send_feeler') {
+    if (['funded', 'closed_lost'].includes(String(submission.status ?? ''))) {
+      return NextResponse.json({ error: 'This outreach file is already terminal. Move it back to an active stage before sending more lender outreach.' }, { status: 409 });
+    }
+    if (!payload.lenderId) return NextResponse.json({ error: 'lenderId is required to send a feeler.' }, { status: 400 });
+    if (!payload.subject?.trim() || !payload.body?.trim()) return NextResponse.json({ error: 'Subject and body are required to send a feeler.' }, { status: 400 });
+
+    const lenderResult = await admin.from('lender_outreach_lenders').select('*').eq('id', payload.lenderId).eq('is_active', true).maybeSingle();
+    const lender = (lenderResult.data as AnyRow | null) ?? null;
+    const recipient = normalizeText(lender?.contact_email);
+    if (!lender || !recipient) return NextResponse.json({ error: 'The selected lender needs a contact email before outreach can be sent.' }, { status: 400 });
+
+    const config = getEmailConfig();
+    const emailResult = await getResendClient().emails.send({
+      from: config.from,
+      to: recipient,
+      replyTo: config.replyTo,
+      subject: payload.subject.trim(),
+      text: payload.body.trim(),
+    });
+    if (emailResult.error) return NextResponse.json({ error: emailResult.error.message }, { status: 502 });
+
+    const { data: activity, error: activityError } = await admin
+      .from('lender_outreach_activities')
+      .insert({
+        submission_id: payload.submissionId,
+        lender_id: payload.lenderId,
+        actor_user_id: auth.identity.id,
+        activity_type: 'feeler_sent',
+        subject: payload.subject.trim(),
+        body: payload.body.trim(),
+        follow_up_due_at: payload.followUpDueAt || null,
+        metadata: { emailId: emailResult.data?.id ?? null, recipient },
+      })
+      .select('*')
+      .single();
+    if (activityError) return NextResponse.json({ error: activityError.message }, { status: 500 });
+
+    if (!['outreach_in_progress', 'lender_interested', 'connected', 'funded', 'closed_lost'].includes(String(submission.status ?? ''))) {
+      await admin.from('loan_package_submissions').update({ status: 'outreach_in_progress', updated_at: nowIso }).eq('id', payload.submissionId);
+      if (submission.client_account_id) {
+        await admin.from('client_accounts').update({
+          deal_stage: 'lender_feeler_sent',
+          lender_status: 'feeler_sent',
+          next_step: 'Follow up with lenders and record responses.',
+          last_activity_at: nowIso,
+          updated_at: nowIso,
+        }).eq('id', String(submission.client_account_id));
+      }
+      await sendBorrowerStageEmail({ admin, submission, status: 'outreach_in_progress', note: 'Initial lender feeler sent.' });
+    }
+
+    return NextResponse.json({ activity });
+  }
+
+  if (payload.action === 'complete_follow_up') {
+    if (!payload.activityId) {
+      return NextResponse.json({ error: 'activityId is required to complete a follow-up.' }, { status: 400 });
+    }
+    const { data: existingActivityData, error: existingActivityError } = await admin
+      .from('lender_outreach_activities')
+      .select('*')
+      .eq('id', payload.activityId)
+      .eq('submission_id', payload.submissionId)
+      .maybeSingle();
+    const existingActivity = (existingActivityData as AnyRow | null) ?? null;
+    if (existingActivityError) return NextResponse.json({ error: existingActivityError.message }, { status: 500 });
+    if (!existingActivity) return NextResponse.json({ error: 'Follow-up activity not found.' }, { status: 404 });
+    if (!existingActivity.follow_up_due_at) return NextResponse.json({ error: 'This activity does not have a follow-up due date.' }, { status: 400 });
+    if (payload.lenderOutcome && !existingActivity.lender_id) {
+      return NextResponse.json({ error: 'A lender-specific outcome requires the follow-up to be attached to a lender.' }, { status: 400 });
+    }
+
+    const completionUpdate: AnyRow = { follow_up_completed_at: normalizeText(existingActivity.follow_up_completed_at) ?? nowIso };
+    if (payload.lenderOutcome) completionUpdate.lender_outcome = payload.lenderOutcome;
+    if (payload.completionNote?.trim()) completionUpdate.follow_up_completion_note = payload.completionNote.trim();
+
+    const { data: completedActivity, error: completeError } = await admin
+      .from('lender_outreach_activities')
+      .update(completionUpdate)
+      .eq('id', payload.activityId)
+      .eq('submission_id', payload.submissionId)
+      .select('*')
+      .single();
+    if (completeError) return NextResponse.json({ error: completeError.message }, { status: 500 });
+
+    let outcomeActivity: AnyRow | null = null;
+    if (payload.lenderOutcome) {
+      const { data: insertedOutcome, error: outcomeError } = await admin
+        .from('lender_outreach_activities')
+        .insert({
+          submission_id: payload.submissionId,
+          lender_id: existingActivity.lender_id,
+          actor_user_id: auth.identity.id,
+          activity_type: activityTypeForLenderOutcome(payload.lenderOutcome),
+          lender_outcome: payload.lenderOutcome,
+          subject: `Follow-up outcome: ${lenderOutcomeLabel(payload.lenderOutcome)}`,
+          body: payload.completionNote?.trim() || null,
+          metadata: { sourceFollowUpActivityId: payload.activityId },
+        })
+        .select('*')
+        .single();
+      if (outcomeError) return NextResponse.json({ error: outcomeError.message }, { status: 500 });
+      outcomeActivity = (insertedOutcome as AnyRow | null) ?? null;
+
+      const advancementError = await advanceSubmissionForPositiveOutcome({
+        admin,
+        submission,
+        lenderOutcome: payload.lenderOutcome,
+        activityType: activityTypeForLenderOutcome(payload.lenderOutcome),
+        note: payload.completionNote,
+        nowIso,
+      });
+      if (advancementError) return NextResponse.json({ error: advancementError }, { status: 500 });
+    }
+
+    return NextResponse.json({ activity: completedActivity, outcomeActivity });
+  }
+
   if (payload.action === 'log_activity') {
     const activityType = payload.activityType ?? 'note';
+    if (activityType === 'follow_up_scheduled' && !payload.followUpDueAt) {
+      return NextResponse.json({ error: 'Choose a follow-up due date before scheduling the follow-up.' }, { status: 400 });
+    }
+    if ((LENDER_REQUIRED_ACTIVITY_TYPES.has(activityType) || payload.lenderOutcome) && !payload.lenderId) {
+      return NextResponse.json({ error: 'Choose a lender before recording this outreach activity.' }, { status: 400 });
+    }
     const { data, error } = await admin
       .from('lender_outreach_activities')
       .insert({
@@ -353,6 +590,8 @@ export async function POST(req: NextRequest) {
         actor_user_id: auth.identity.id,
         activity_type: activityType,
         outcome: payload.outcome || null,
+        lender_outcome: payload.lenderOutcome ?? null,
+        follow_up_due_at: payload.followUpDueAt || null,
         subject: payload.subject || null,
         body: payload.body || payload.note || null,
         metadata: {},
@@ -361,6 +600,15 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    const advancementError = await advanceSubmissionForPositiveOutcome({
+      admin,
+      submission,
+      lenderOutcome: payload.lenderOutcome,
+      activityType,
+      note: payload.body || payload.note,
+      nowIso,
+    });
+    if (advancementError) return NextResponse.json({ error: advancementError }, { status: 500 });
     return NextResponse.json({ activity: data });
   }
 
@@ -414,26 +662,9 @@ export async function POST(req: NextRequest) {
       })
       .eq('id', String(submission.client_account_id));
 
-    try {
-      const { data: account } = await admin
-        .from('client_accounts')
-        .select('email,business_name,full_name')
-        .eq('id', String(submission.client_account_id))
-        .maybeSingle();
-      const email = normalizeText((account as AnyRow | null)?.email);
-      if (email) {
-        const loanRequest = snapshotLoanRequest(submission);
-        await sendBrokerOutreachStageEmail({
-          to: email,
-          businessName: normalizeText((account as AnyRow | null)?.business_name) ?? normalizeText(loanRequest.businessName) ?? 'your business',
-          status: payload.status,
-          note: payload.note,
-        });
-      }
-    } catch (emailError) {
-      console.error('[lender-outreach] Failed to send borrower stage update email:', emailError);
-    }
+    await sendBorrowerStageEmail({ admin, submission, status: payload.status, note: payload.note });
   }
+  await completeOpenFollowUpsForTerminalStage({ admin, submissionId: payload.submissionId, status: payload.status, nowIso });
 
   return NextResponse.json({ submission: updatedSubmission, activity });
 }
