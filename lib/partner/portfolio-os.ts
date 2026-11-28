@@ -90,6 +90,7 @@ export type WorkspaceSettings = {
   cashFlowRequired: boolean;
   loanPackagingEnabled: boolean;
   coverLetterEnabled: boolean;
+  coverLetterReviewRequired: boolean;
   borrowerCanUpload: boolean;
   partnerCanAssistTemplates: boolean;
   aiExtractionEnabled: boolean;
@@ -124,6 +125,7 @@ export function defaultWorkspaceSettings(): WorkspaceSettings {
     cashFlowRequired: true,
     loanPackagingEnabled: true,
     coverLetterEnabled: true,
+    coverLetterReviewRequired: false,
     borrowerCanUpload: true,
     partnerCanAssistTemplates: true,
     aiExtractionEnabled: false,

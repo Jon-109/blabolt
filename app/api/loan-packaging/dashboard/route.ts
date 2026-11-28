@@ -31,6 +31,7 @@ import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { applyRequirementOverride } from '@/lib/partner/portfolio-os';
 import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
+import { listCoverLetterVersions } from '@/lib/server/cover-letter-versions';
 
 export const runtime = 'nodejs';
 
@@ -913,6 +914,7 @@ async function buildDashboardPayload(
       templateSubmissions: [],
       legacyTemplateSubmissions: [],
       progress: buildPackagingProgress(requirements, []),
+      coverLetterVersions: [],
       sharedProfile,
       templateSharedContext,
       loanRequestTemplateContext,
@@ -941,7 +943,7 @@ async function buildDashboardPayload(
     ),
   );
 
-  const [documentResult, templateResult, legacyTemplateResult] = await Promise.all([
+  const [documentResult, templateResult, legacyTemplateResult, coverLetterVersions] = await Promise.all([
     admin
       .from('loan_request_documents')
       .select('*')
@@ -963,6 +965,7 @@ async function buildDashboardPayload(
         .in('template_type', templateTypes)
         .order('created_at', { ascending: true })
       : Promise.resolve({ data: [] as LegacyTemplateSubmissionRow[] }),
+    listCoverLetterVersions(admin, String(hydratedLoanRequest.id), 12),
   ]);
 
   const documents = (documentResult.data ?? []) as AnyRow[];
@@ -982,6 +985,7 @@ async function buildDashboardPayload(
     templateSubmissions,
     legacyTemplateSubmissions,
     progress: buildPackagingProgress(requirements, documentsWithDownloads),
+    coverLetterVersions,
     sharedProfile,
     templateSharedContext,
     loanRequestTemplateContext,
@@ -991,6 +995,7 @@ async function buildDashboardPayload(
     privacy: {
       partnerManaged: Boolean(workspacePrivacySettings),
       aiExtractionEnabled: workspacePrivacySettings?.aiExtractionEnabled === true,
+      coverLetterReviewRequired: workspacePrivacySettings?.coverLetterReviewRequired === true,
     },
   };
 }

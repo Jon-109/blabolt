@@ -28,6 +28,7 @@ const patchSchema = z.object({
   cashFlowRequired: z.boolean().optional(),
   loanPackagingEnabled: z.boolean().optional(),
   coverLetterEnabled: z.boolean().optional(),
+  coverLetterReviewRequired: z.boolean().optional(),
   borrowerCanUpload: z.boolean().optional(),
   partnerCanAssistTemplates: z.boolean().optional(),
   aiExtractionEnabled: z.boolean().optional(),
@@ -74,6 +75,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     if (parsed.data.cashFlowRequired !== undefined) update.cash_flow_required = parsed.data.cashFlowRequired;
     if (parsed.data.loanPackagingEnabled !== undefined) update.loan_packaging_enabled = parsed.data.loanPackagingEnabled;
     if (parsed.data.coverLetterEnabled !== undefined) update.cover_letter_enabled = parsed.data.coverLetterEnabled;
+    if (parsed.data.coverLetterReviewRequired !== undefined) update.cover_letter_review_required = parsed.data.coverLetterReviewRequired;
     if (parsed.data.borrowerCanUpload !== undefined) update.borrower_can_upload = parsed.data.borrowerCanUpload;
     if (parsed.data.partnerCanAssistTemplates !== undefined) update.partner_can_assist_templates = parsed.data.partnerCanAssistTemplates;
     if (parsed.data.aiExtractionEnabled !== undefined) update.ai_extraction_enabled = parsed.data.aiExtractionEnabled;

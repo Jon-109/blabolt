@@ -10,6 +10,7 @@ function mapWorkspaceRow(row: AnyRow): WorkspaceSettings {
     cashFlowRequired: row.cash_flow_required !== false,
     loanPackagingEnabled: row.loan_packaging_enabled !== false,
     coverLetterEnabled: row.cover_letter_enabled !== false,
+    coverLetterReviewRequired: row.cover_letter_review_required === true,
     borrowerCanUpload: row.borrower_can_upload !== false,
     partnerCanAssistTemplates: row.partner_can_assist_templates !== false,
     aiExtractionEnabled: row.ai_extraction_enabled === true,

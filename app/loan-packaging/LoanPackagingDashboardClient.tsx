@@ -38,6 +38,11 @@ import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-sta
 import { getIncomeStatementProgress } from '@/lib/templates/income-statement-progress';
 import { supabase } from '@/supabase/helpers/client';
 import { getTemplateSharedProfile, upsertTemplateSharedProfile } from '@/lib/templates/profile';
+import {
+  coverLetterReviewStatusLabel,
+  deriveCoverLetterReviewSummary,
+  type CoverLetterVersion,
+} from '@/lib/loan-packaging/cover-letter-versions';
 
 interface LoanPackagingDashboardClientProps {
   headingClassName: string;
@@ -163,9 +168,11 @@ interface DashboardPayload {
   cashFlowTemplatePrefill: Record<string, unknown>;
   latestCashFlowAnalysisId: string | null;
   cashFlowSummary: CashFlowSummary | null;
+  coverLetterVersions?: CoverLetterVersion[];
   privacy?: {
     partnerManaged: boolean;
     aiExtractionEnabled: boolean;
+    coverLetterReviewRequired?: boolean;
   };
   progress: {
     totalRequired: number;
@@ -1452,6 +1459,7 @@ export default function LoanPackagingDashboardClient({
   const [coverLetterDraft, setCoverLetterDraft] = useState('');
   const [generatingCoverLetter, setGeneratingCoverLetter] = useState(false);
   const [approvingCoverLetter, setApprovingCoverLetter] = useState(false);
+  const [submittingCoverLetterReview, setSubmittingCoverLetterReview] = useState(false);
   const [showCoverLetterValidation, setShowCoverLetterValidation] = useState(false);
   const [showCurrentBusinessTraitsDetails, setShowCurrentBusinessTraitsDetails] = useState(false);
   const [researchPanelDismissed, setResearchPanelDismissed] = useState(false);
@@ -1548,6 +1556,12 @@ export default function LoanPackagingDashboardClient({
   }, [dashboard?.progress]);
 
   const coverLetterComplete = dashboard?.loanRequest?.cover_letter_status === 'approved';
+  const coverLetterReview = useMemo(
+    () => deriveCoverLetterReviewSummary(dashboard?.coverLetterVersions ?? []),
+    [dashboard?.coverLetterVersions],
+  );
+  const latestCoverLetterVersion = coverLetterReview.latest;
+  const coverLetterChangedSinceLatestVersion = !latestCoverLetterVersion || coverLetterDraft !== latestCoverLetterVersion.content;
   const isLoanBrokeringRequest = dashboard?.loanRequest?.service_type === 'loan_brokering';
 
   const packageComplete = isLoanBrokeringRequest
@@ -3075,6 +3089,43 @@ export default function LoanPackagingDashboardClient({
     loanProfileMissingFields,
   ]);
 
+  const handleSubmitCoverLetterForReview = useCallback(async () => {
+    if (coverLetterDraft.trim().length < 50) {
+      setActiveCoverLetterTab('review');
+      setErrorMessage('Cover letter draft is too short to submit for review yet.');
+      return;
+    }
+
+    setSubmittingCoverLetterReview(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const loanRequestId = await ensureLoanRequest();
+      if (!loanRequestId) {
+        throw new Error('Unable to initialize loan request.');
+      }
+
+      await apiFetch('/api/loan-packaging/cover-letter', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          loanRequestId,
+          content: coverLetterDraft,
+          action: 'submit_for_review',
+        }),
+      });
+
+      await loadDashboard();
+      setStatusMessage('Cover letter submitted for partner review. You will see their decision and notes here.');
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Failed to submit cover letter for review',
+      );
+    } finally {
+      setSubmittingCoverLetterReview(false);
+    }
+  }, [apiFetch, coverLetterDraft, ensureLoanRequest, loadDashboard]);
+
   const handleApproveCoverLetter = useCallback(async () => {
     if (coverLetterDraft.trim().length < 50) {
       setActiveCoverLetterTab('review');
@@ -3097,6 +3148,7 @@ export default function LoanPackagingDashboardClient({
         body: JSON.stringify({
           loanRequestId,
           content: coverLetterDraft,
+          action: 'approve',
         }),
       });
 
@@ -4769,6 +4821,37 @@ export default function LoanPackagingDashboardClient({
                       </p>
                     </div>
 
+                    {latestCoverLetterVersion ? (
+                      <div className={`rounded-xl border p-4 ${
+                        latestCoverLetterVersion.reviewStatus === 'approved'
+                          ? 'border-emerald-200 bg-emerald-50'
+                          : latestCoverLetterVersion.reviewStatus === 'in_review'
+                            ? 'border-blue-200 bg-blue-50'
+                            : latestCoverLetterVersion.reviewStatus === 'changes_requested'
+                              ? 'border-amber-200 bg-amber-50'
+                              : 'border-slate-200 bg-slate-50'
+                      }`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-slate-900">
+                            Version {latestCoverLetterVersion.versionNumber} · {coverLetterReviewStatusLabel(latestCoverLetterVersion.reviewStatus)}
+                          </p>
+                          <p className="text-xs text-slate-500">{formatDate(latestCoverLetterVersion.createdAt)}</p>
+                        </div>
+                        {latestCoverLetterVersion.reviewStatus === 'in_review' ? (
+                          <p className="mt-2 text-sm leading-6 text-blue-900">Your partner is reviewing this version. Further edits can be resubmitted as a new review round.</p>
+                        ) : null}
+                        {latestCoverLetterVersion.reviewStatus === 'changes_requested' ? (
+                          <div className="mt-2 text-sm leading-6 text-amber-950">
+                            <p className="font-semibold">Partner review notes</p>
+                            <p className="mt-1 whitespace-pre-wrap">{latestCoverLetterVersion.reviewNotes || 'Please revise the cover letter and resubmit it for review.'}</p>
+                          </div>
+                        ) : null}
+                        {latestCoverLetterVersion.reviewStatus === 'approved' ? (
+                          <p className="mt-2 text-sm leading-6 text-emerald-900">This version is approved and ready to lead the lender package.</p>
+                        ) : null}
+                      </div>
+                    ) : null}
+
                     <div className="flex flex-wrap gap-3">
                       <button
                         onClick={handleGenerateCoverLetter}
@@ -4778,14 +4861,30 @@ export default function LoanPackagingDashboardClient({
                         {generatingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                         {coverLetterDraft.trim().length > 0 ? 'Regenerate Draft' : 'Generate Draft'}
                       </button>
-                      <button
-                        onClick={handleApproveCoverLetter}
-                        disabled={approvingCoverLetter || coverLetterDraft.trim().length < 50}
-                        className="inline-flex items-center gap-2 rounded-lg border border-slate-400 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-                      >
-                        {approvingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                        Approve & Save PDF
-                      </button>
+                      {dashboard?.privacy?.partnerManaged ? (
+                        <button
+                          onClick={handleSubmitCoverLetterForReview}
+                          disabled={submittingCoverLetterReview || coverLetterDraft.trim().length < 50 || (coverLetterReview.isPendingPartnerReview && !coverLetterChangedSinceLatestVersion)}
+                          className="inline-flex items-center gap-2 rounded-lg border border-blue-700 bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
+                        >
+                          {submittingCoverLetterReview ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                          {coverLetterReview.isPendingPartnerReview && !coverLetterChangedSinceLatestVersion
+                            ? 'Submitted for Review'
+                            : coverLetterReview.hasRequestedChanges
+                              ? 'Resubmit for Review'
+                              : 'Submit for Partner Review'}
+                        </button>
+                      ) : null}
+                      {!dashboard?.privacy?.coverLetterReviewRequired ? (
+                        <button
+                          onClick={handleApproveCoverLetter}
+                          disabled={approvingCoverLetter || coverLetterDraft.trim().length < 50}
+                          className="inline-flex items-center gap-2 rounded-lg border border-slate-400 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                        >
+                          {approvingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                          Approve & Save PDF
+                        </button>
+                      ) : null}
                     </div>
 
                     <label className="block space-y-2">
@@ -4797,13 +4896,34 @@ export default function LoanPackagingDashboardClient({
                         placeholder="Generate the cover letter to review and refine it here before approval."
                       />
                     </label>
+
+                    {(dashboard?.coverLetterVersions?.length ?? 0) > 0 ? (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <p className="text-sm font-semibold text-slate-900">Version history</p>
+                        <p className="mt-1 text-xs leading-5 text-slate-600">Each submission or approval preserves the exact lender-letter snapshot used for that review round.</p>
+                        <div className="mt-3 space-y-2">
+                          {(dashboard?.coverLetterVersions ?? []).slice(0, 4).map((version) => (
+                            <details key={version.id} className="rounded-lg bg-white px-3 py-2 text-sm shadow-sm">
+                              <summary className="cursor-pointer list-none font-semibold text-slate-800">
+                                <span>Version {version.versionNumber} · {coverLetterReviewStatusLabel(version.reviewStatus)}</span>
+                                <span className="float-right text-xs font-medium text-slate-500">{formatDate(version.createdAt)}</span>
+                              </summary>
+                              {version.reviewNotes ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">{version.reviewNotes}</p> : null}
+                              <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700">{version.content}</pre>
+                            </details>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
 
                 <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-sm text-slate-500">
                     {activeCoverLetterTab === 'review'
-                      ? 'Review the completion cards, add final notes if needed, and generate the lender-facing draft here.'
+                      ? dashboard?.privacy?.coverLetterReviewRequired
+                        ? 'Review the completion cards, generate the lender-facing draft, then submit it for partner approval.'
+                        : 'Review the completion cards, add final notes if needed, and generate the lender-facing draft here.'
                       : 'You can move section by section. Every tab saves into the same cover letter draft workflow.'}
                   </p>
                   <div className="flex flex-wrap gap-2">

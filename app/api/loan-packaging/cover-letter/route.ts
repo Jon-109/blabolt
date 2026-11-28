@@ -1,5 +1,3 @@
-import { createScopedRenderToken } from '@/lib/server/pdf-render-token';
-import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { z } from 'zod';
@@ -7,6 +5,10 @@ import { resolveServiceAccessForUser } from '@/lib/server/service-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
+import { createPartnerNotification } from '@/lib/server/partner-portfolio';
+import { recordPartnerAuditEvent } from '@/lib/server/partner-audit';
+import { approveCoverLetterAndStorePdf } from '@/lib/server/cover-letter-approval';
+import { createCoverLetterVersion, listCoverLetterVersions, transitionCoverLetterVersion } from '@/lib/server/cover-letter-versions';
 
 export const runtime = 'nodejs';
 
@@ -193,6 +195,7 @@ const coverLetterGenerateSchema = z.object({
 const coverLetterUpdateSchema = z.object({
   loanRequestId: z.string().uuid(),
   content: z.string().trim().min(50).max(20000),
+  action: z.enum(['approve', 'submit_for_review']).optional().default('approve'),
 });
 
 async function ensureLoanPackagingApiAccess(user: { id: string; email?: string | null }) {
@@ -202,70 +205,6 @@ async function ensureLoanPackagingApiAccess(user: { id: string; email?: string |
   });
 
   return access.canAccessLoanPackaging;
-}
-
-function getOrigin(req: NextRequest): string {
-  const configuredOrigin = process.env.SITE_URL || process.env.NEXT_PUBLIC_APP_URL;
-  if (configuredOrigin) {
-    return configuredOrigin;
-  }
-
-  const forwardedProto = req.headers.get('x-forwarded-proto');
-  const forwardedHost = req.headers.get('x-forwarded-host') || req.headers.get('host');
-  if (forwardedProto && forwardedHost) {
-    const forwardedOrigin = `${forwardedProto}://${forwardedHost}`;
-    if (!forwardedOrigin.includes('localhost') && !forwardedOrigin.includes('127.0.0.1')) {
-      return forwardedOrigin;
-    }
-  }
-
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
-  }
-
-  const origin = req.nextUrl.origin;
-  if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
-    throw new Error(
-      'Localhost is not reachable by Browserless. Set SITE_URL (or NEXT_PUBLIC_APP_URL) to a public tunnel URL and retry approval.',
-    );
-  }
-
-  return origin;
-}
-
-function getBrowserlessApiKey(): string {
-  const apiKey = process.env.BROWSERLESS_API_KEY;
-  if (!apiKey) {
-    throw new Error('PDF generation service is not configured');
-  }
-
-  return apiKey;
-}
-
-async function generatePdfBuffer(printUrl: string): Promise<Buffer> {
-  const browserlessApiKey = getBrowserlessApiKey();
-  const browserlessUrl = `https://production-sfo.browserless.io/pdf?token=${browserlessApiKey}`;
-  const response = await fetch(browserlessUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      url: printUrl,
-      options: {
-        format: 'Letter',
-        printBackground: true,
-        margin: { top: '16px', bottom: '16px', left: '10px', right: '10px' },
-      },
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Browserless PDF generation failed: ${response.status} ${await response.text()}`);
-  }
-
-  return Buffer.from(await response.arrayBuffer());
 }
 
 function formatCurrency(value: number | null | undefined): string {
@@ -840,10 +779,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
   }
 
+  const versions = await listCoverLetterVersions(admin, loanRequestId);
+
   return NextResponse.json({
     coverLetterStatus: loanRequest.cover_letter_status,
     coverLetterContent: loanRequest.cover_letter_content,
     coverLetterInputs: loanRequest.cover_letter_inputs,
+    versions,
   });
 }
 
@@ -998,12 +940,32 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: documentResult.error.message }, { status: 500 });
   }
 
+  const coverLetterVersion = await createCoverLetterVersion(admin, {
+    loanRequestId: payload.loanRequestId,
+    userId: auth.user.id,
+    content: coverLetterContent,
+    inputs: {
+      ...existingInputs,
+      ...structuredInputs,
+      businessName: coverLetterInput.businessName,
+      loanPurpose: coverLetterInput.loanPurpose,
+      loanAmount: coverLetterInput.loanAmount,
+      annualRevenue: coverLetterInput.annualRevenue,
+      generationSpecVersion: COVER_LETTER_SPEC_VERSION,
+    },
+    generationSpecVersion: COVER_LETTER_SPEC_VERSION,
+    source: generationSource,
+    reviewStatus: 'draft',
+    createdBy: auth.user.id,
+  });
+
   return NextResponse.json({
     coverLetterStatus: 'generated',
     coverLetterContent,
     coverLetterInputs: structuredInputs,
     generationSpecVersion: COVER_LETTER_SPEC_VERSION,
     generationSource,
+    coverLetterVersion,
   });
 }
 
@@ -1032,97 +994,174 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
   }
 
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
+  }
+  if (workspaceSettings && !workspaceSettings.coverLetterEnabled) {
+    return NextResponse.json({ error: 'Cover letter generation is not currently enabled for this workspace.' }, { status: 403 });
+  }
+
   const nowIso = new Date().toISOString();
+  const existingInputs = asRecord(loanRequest.cover_letter_inputs);
+  const generationSpecVersion = typeof existingInputs.generationSpecVersion === 'string'
+    ? existingInputs.generationSpecVersion
+    : null;
 
-  const { error: contentUpdateError } = await admin
-    .from('loan_requests')
-    .update({
-      cover_letter_status: 'generated',
-      cover_letter_content: payload.content,
-      updated_at: nowIso,
-    })
-    .eq('id', payload.loanRequestId)
-    .eq('user_id', auth.user.id);
+  if (payload.action === 'submit_for_review') {
+    if (!workspaceSettings) {
+      return NextResponse.json({ error: 'Partner review is only available for borrower workspaces connected to a partner organization.' }, { status: 409 });
+    }
 
-  if (contentUpdateError) {
-    return NextResponse.json({ error: contentUpdateError.message }, { status: 500 });
-  }
-
-  const origin = getOrigin(req);
-  const renderToken = createScopedRenderToken('cover-letter-print', payload.loanRequestId);
-  const printUrl = `${origin}/report/loan-packaging/cover-letter/${payload.loanRequestId}?renderToken=${encodeURIComponent(renderToken)}`;
-  const pdfBuffer = await generatePdfBuffer(printUrl);
-  const pdfPath = `${auth.user.id}/loan-packaging/cover-letter/cover-letter-${payload.loanRequestId}-${randomUUID()}.pdf`;
-
-  const uploadResult = await admin.storage
-    .from('pdfs')
-    .upload(pdfPath, pdfBuffer, {
-      contentType: 'application/pdf',
-      upsert: true,
-    });
-
-  if (uploadResult.error) {
-    return NextResponse.json({ error: uploadResult.error.message }, { status: 500 });
-  }
-
-  const documentResult = await admin.from('loan_request_documents').upsert(
-    {
-      loan_request_id: payload.loanRequestId,
-      user_id: auth.user.id,
-      requirement_key: 'cover_letter',
-      status: 'approved',
-      source: 'generated',
-      file_path: pdfPath,
-      mime_type: 'application/pdf',
-      file_size_bytes: pdfBuffer.length,
-      uploaded_at: nowIso,
-      metadata: {
+    const { error: submitUpdateError } = await admin
+      .from('loan_requests')
+      .update({
+        cover_letter_status: 'in_review',
+        cover_letter_content: payload.content,
         updated_at: nowIso,
+      })
+      .eq('id', payload.loanRequestId)
+      .eq('user_id', auth.user.id);
+
+    if (submitUpdateError) {
+      return NextResponse.json({ error: submitUpdateError.message }, { status: 500 });
+    }
+
+    const versions = await listCoverLetterVersions(admin, payload.loanRequestId, 5);
+    const latest = versions[0] ?? null;
+    let coverLetterVersion = latest && latest.content === payload.content && latest.reviewStatus === 'draft'
+      ? await transitionCoverLetterVersion(admin, latest.id, {
+          reviewStatus: 'in_review',
+          submittedAt: nowIso,
+          submittedBy: auth.user.id,
+          reviewedAt: null,
+          reviewedBy: null,
+          reviewNotes: null,
+        })
+      : null;
+
+    if (!coverLetterVersion) {
+      coverLetterVersion = await createCoverLetterVersion(admin, {
+        loanRequestId: payload.loanRequestId,
+        userId: auth.user.id,
+        content: payload.content,
+        inputs: existingInputs,
+        generationSpecVersion,
         source: 'manual_edit',
-        bucket: 'pdfs',
-        generated_at: nowIso,
-        original_file_name: 'cover-letter.pdf',
-        template: 'cover_letter_svg_v1',
-      },
-    },
-    { onConflict: 'loan_request_id,requirement_key' },
-  );
+        reviewStatus: 'in_review',
+        submittedAt: nowIso,
+        submittedBy: auth.user.id,
+        createdBy: auth.user.id,
+      });
+    }
 
-  if (documentResult.error) {
-    return NextResponse.json({ error: documentResult.error.message }, { status: 500 });
+    if (!coverLetterVersion) {
+      return NextResponse.json({ error: 'Cover letter review versioning is unavailable. Apply the latest database migration and retry.' }, { status: 500 });
+    }
+
+    try {
+      const { data: clientAccount } = await admin
+        .from('client_accounts')
+        .select('id,organization_id,business_name,full_name,email')
+        .eq('user_id', auth.user.id)
+        .not('organization_id', 'is', null)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (clientAccount?.id && clientAccount.organization_id) {
+        const clientName = String(clientAccount.business_name ?? clientAccount.full_name ?? clientAccount.email ?? 'Borrower');
+        await createPartnerNotification({
+          organizationId: String(clientAccount.organization_id),
+          clientAccountId: String(clientAccount.id),
+          notificationType: 'client_activity',
+          severity: 'info',
+          title: `Cover letter ready for review: ${clientName}`,
+          body: `Version ${coverLetterVersion.versionNumber} was submitted for partner review.`,
+          actionUrl: `/partner/clients/${clientAccount.id}`,
+          entityType: 'cover_letter_version',
+          entityId: coverLetterVersion.id,
+          dedupeKey: `cover-letter-review-${coverLetterVersion.id}-${nowIso}`,
+          metadata: { loanRequestId: payload.loanRequestId, versionNumber: coverLetterVersion.versionNumber },
+        });
+        await recordPartnerAuditEvent({
+          organizationId: String(clientAccount.organization_id),
+          actorUserId: auth.user.id,
+          actorRole: 'borrower',
+          action: 'cover_letter_submitted_for_review',
+          entityType: 'cover_letter_version',
+          entityId: coverLetterVersion.id,
+          clientAccountId: String(clientAccount.id),
+          metadata: { loanRequestId: payload.loanRequestId, versionNumber: coverLetterVersion.versionNumber },
+        });
+      }
+    } catch (notificationError) {
+      console.error('[cover-letter] Failed to create partner review notification:', notificationError);
+    }
+
+    return NextResponse.json({
+      coverLetterStatus: 'in_review',
+      reviewStatus: 'in_review',
+      coverLetterContent: payload.content,
+      coverLetterVersion,
+    });
   }
 
-  const reportResult = await admin.from('generated_reports').insert({
-    user_id: auth.user.id,
-    loan_request_id: payload.loanRequestId,
-    report_type: 'cover_letter_pdf',
-    source_type: 'cover_letter',
-    source_id: payload.loanRequestId,
-    file_path: pdfPath,
-    mime_type: 'application/pdf',
-    file_size_bytes: pdfBuffer.length,
-    visibility: 'private',
-  });
-
-  if (reportResult.error) {
-    console.error('[cover-letter] Failed to record generated report:', reportResult.error);
+  if (workspaceSettings?.coverLetterReviewRequired) {
+    return NextResponse.json({ error: 'This partner workspace requires partner review before the cover letter can be approved.' }, { status: 409 });
   }
 
-  const { error: approvalError } = await admin
-    .from('loan_requests')
-    .update({
-      cover_letter_status: 'approved',
-      updated_at: nowIso,
-    })
-    .eq('id', payload.loanRequestId)
-    .eq('user_id', auth.user.id);
+  try {
+    await approveCoverLetterAndStorePdf({
+      req,
+      admin,
+      userId: auth.user.id,
+      loanRequestId: payload.loanRequestId,
+      content: payload.content,
+      approvalSource: 'borrower_self_approval',
+      approvedByUserId: auth.user.id,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to approve cover letter' },
+      { status: 500 },
+    );
+  }
 
-  if (approvalError) {
-    return NextResponse.json({ error: approvalError.message }, { status: 500 });
+  const versions = await listCoverLetterVersions(admin, payload.loanRequestId, 5);
+  const latest = versions[0] ?? null;
+  let coverLetterVersion = latest && latest.content === payload.content
+    ? await transitionCoverLetterVersion(admin, latest.id, {
+        reviewStatus: 'approved',
+        submittedAt: latest.submittedAt ?? nowIso,
+        submittedBy: latest.submittedBy ?? auth.user.id,
+        reviewedAt: nowIso,
+        reviewedBy: auth.user.id,
+        reviewNotes: null,
+      })
+    : null;
+
+  if (!coverLetterVersion) {
+    coverLetterVersion = await createCoverLetterVersion(admin, {
+      loanRequestId: payload.loanRequestId,
+      userId: auth.user.id,
+      content: payload.content,
+      inputs: existingInputs,
+      generationSpecVersion,
+      source: 'manual_edit',
+      reviewStatus: 'approved',
+      submittedAt: nowIso,
+      submittedBy: auth.user.id,
+      reviewedAt: nowIso,
+      reviewedBy: auth.user.id,
+      createdBy: auth.user.id,
+    });
   }
 
   return NextResponse.json({
     coverLetterStatus: 'approved',
+    reviewStatus: coverLetterVersion?.reviewStatus ?? 'approved',
     coverLetterContent: payload.content,
+    coverLetterVersion,
   });
 }

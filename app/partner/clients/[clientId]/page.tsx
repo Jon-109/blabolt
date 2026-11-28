@@ -13,6 +13,7 @@ import {
   deriveLoanPortfolioMetrics,
 } from '@/lib/partner/portfolio-os';
 import { buildPackagingProgress, filterApplicableRequirements } from '@/lib/admin/client-dashboard';
+import { listCoverLetterVersions } from '@/lib/server/cover-letter-versions';
 import { PartnerClientWorkspace } from './PartnerClientWorkspace';
 
 export const dynamic = 'force-dynamic';
@@ -104,6 +105,9 @@ export default async function PartnerClientPage({ params }: PageProps) {
   const latestFinancialDscr = workspace.financialPeriods.find((period) => period.dscr != null)?.dscr ?? null;
   const effectiveDscr = latestFinancialDscr ?? cashFlowDscr;
   const loanRequest = (loanRequestResult.data as AnyRow | null) ?? null;
+  const coverLetterVersions = loanRequest?.id
+    ? await listCoverLetterVersions(admin, String(loanRequest.id), 10)
+    : [];
 
   let packageProgressPct: number | null = null;
   if (loanRequest?.id && borrowerUserId) {
@@ -185,6 +189,7 @@ export default async function PartnerClientPage({ params }: PageProps) {
             readiness,
           }}
           loanRequest={loanRequest}
+          initialCoverLetterVersions={coverLetterVersions}
         />
       </div>
     </main>

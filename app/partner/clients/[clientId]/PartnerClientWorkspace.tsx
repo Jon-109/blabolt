@@ -20,6 +20,11 @@ import {
   type PartnerClientLoan,
   type WorkspaceSettings,
 } from '@/lib/partner/portfolio-os';
+import {
+  coverLetterReviewStatusLabel,
+  deriveCoverLetterReviewSummary,
+  type CoverLetterVersion,
+} from '@/lib/loan-packaging/cover-letter-versions';
 
 type AnyRow = Record<string, unknown>;
 type Metrics = {
@@ -130,6 +135,7 @@ export function PartnerClientWorkspace({
   documentRequests,
   metrics,
   loanRequest,
+  initialCoverLetterVersions,
 }: {
   organizationId: string;
   organizationReadOnly: boolean;
@@ -142,6 +148,7 @@ export function PartnerClientWorkspace({
   documentRequests: AnyRow[];
   metrics: Metrics;
   loanRequest: AnyRow | null;
+  initialCoverLetterVersions: CoverLetterVersion[];
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [settings, setSettings] = useState<WorkspaceSettings>(initialSettings ?? defaultWorkspaceSettings());
@@ -149,6 +156,8 @@ export function PartnerClientWorkspace({
   const [financialPeriods, setFinancialPeriods] = useState(initialFinancialPeriods);
   const [insights, setInsights] = useState(initialInsights);
   const [currentLoanRequest, setCurrentLoanRequest] = useState<AnyRow | null>(loanRequest);
+  const [coverLetterVersions, setCoverLetterVersions] = useState<CoverLetterVersion[]>(initialCoverLetterVersions ?? []);
+  const [coverLetterReviewNotes, setCoverLetterReviewNotes] = useState('');
   const [assistedLoanForm, setAssistedLoanForm] = useState({
     businessName: String(loanRequest?.business_name ?? client.business_name ?? ''),
     loanPurpose: String(loanRequest?.loan_purpose ?? ''),
@@ -171,6 +180,7 @@ export function PartnerClientWorkspace({
 
   const clientName = text(client.business_name, text(client.full_name, text(client.email, 'Client')));
   const periodPlan = useMemo(() => buildFinancialPeriodPlan(settings.financialPeriodConfig), [settings.financialPeriodConfig]);
+  const coverLetterReview = useMemo(() => deriveCoverLetterReviewSummary(coverLetterVersions), [coverLetterVersions]);
   const activeLoans = loans.filter((loan) => ['active', 'watch', 'approved', 'closing', 'renewed'].includes(loan.status));
   const pipelineLoans = loans.filter((loan) => ['proposed', 'application', 'underwriting'].includes(loan.status));
   const historicalLoans = loans.filter((loan) => !activeLoans.includes(loan) && !pipelineLoans.includes(loan));
@@ -194,6 +204,41 @@ export function PartnerClientWorkspace({
       setNotice('Workspace settings saved.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reviewCoverLetter = async (action: 'approve' | 'request_changes') => {
+    if (action === 'request_changes' && !coverLetterReviewNotes.trim()) {
+      setError('Add review notes so the borrower knows what to change.');
+      return;
+    }
+
+    setBusy('cover-letter-review');
+    setError(null);
+    setNotice(null);
+    try {
+      const json = await api(`/api/partner/clients/${client.id}/cover-letter-review`, {
+        method: 'POST',
+        body: JSON.stringify({
+          organizationId,
+          action,
+          reviewNotes: coverLetterReviewNotes.trim() || null,
+        }),
+      });
+      const reviewedVersion = json.coverLetterVersion as CoverLetterVersion | undefined;
+      if (reviewedVersion?.id) {
+        setCoverLetterVersions((current) => [reviewedVersion, ...current.filter((version) => version.id !== reviewedVersion.id)]
+          .sort((left, right) => right.versionNumber - left.versionNumber));
+      }
+      if (typeof json.coverLetterStatus === 'string') {
+        setCurrentLoanRequest((current) => current ? { ...current, cover_letter_status: json.coverLetterStatus } : current);
+      }
+      setCoverLetterReviewNotes('');
+      setNotice(action === 'approve' ? 'Cover letter approved and saved as the package-ready PDF.' : 'Cover letter returned to the borrower with review notes.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to review cover letter');
     } finally {
       setBusy(null);
     }
@@ -521,7 +566,7 @@ export function PartnerClientWorkspace({
                   <div className="rounded-2xl border border-slate-200 p-4"><p className="text-xs font-bold text-slate-500">Active facilities</p><p className="mt-1 text-lg font-black">{metrics.loanMetrics.activeLoanCount}</p><p className="text-sm text-slate-500">{metrics.loanMetrics.watchCount} on watch · {metrics.loanMetrics.maturingSoonCount} maturing soon</p></div>
                   <div className="rounded-2xl border border-slate-200 p-4"><p className="text-xs font-bold text-slate-500">Weighted average rate</p><p className="mt-1 text-lg font-black">{pct(metrics.loanMetrics.weightedAverageRate)}</p><p className="text-sm text-slate-500">Across active recorded balances</p></div>
                   <div className="rounded-2xl border border-slate-200 p-4"><p className="text-xs font-bold text-slate-500">Loan request</p><p className="mt-1 text-lg font-black">{text(currentLoanRequest?.status, 'Not started')}</p><p className="text-sm text-slate-500">{text(currentLoanRequest?.loan_purpose, 'Purpose not set')} · {money(numericValue(currentLoanRequest?.loan_amount))}</p></div>
-                  <div className="rounded-2xl border border-slate-200 p-4"><p className="text-xs font-bold text-slate-500">Cover letter</p><p className="mt-1 text-lg font-black">{text(currentLoanRequest?.cover_letter_status)}</p><p className="text-sm text-slate-500">{settings.coverLetterEnabled ? 'Enabled for borrower workspace' : 'Disabled'}</p></div>
+                  <div className="rounded-2xl border border-slate-200 p-4"><p className="text-xs font-bold text-slate-500">Cover letter</p><p className="mt-1 text-lg font-black">{coverLetterReview.latest ? coverLetterReviewStatusLabel(coverLetterReview.latest.reviewStatus) : text(currentLoanRequest?.cover_letter_status)}</p><p className="text-sm text-slate-500">{settings.coverLetterEnabled ? (settings.coverLetterReviewRequired ? 'Partner review required' : 'Enabled for borrower workspace') : 'Disabled'}</p></div>
                 </div>
                 <div className="mt-6 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -551,6 +596,44 @@ export function PartnerClientWorkspace({
                 </div>
               </div>
               <div className="space-y-5">
+                <div className={`rounded-3xl border p-5 shadow-sm ${coverLetterReview.isPendingPartnerReview ? 'border-blue-200 bg-blue-50/70' : 'border-slate-200 bg-white'}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div><h2 className="text-xl font-black">Cover letter review</h2><p className="mt-1 text-sm text-slate-600">Versioned lender narrative approval before packaging.</p></div>
+                    {coverLetterReview.latest ? <span className={`rounded-full px-3 py-1 text-xs font-black ${coverLetterReview.latest.reviewStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' : coverLetterReview.latest.reviewStatus === 'in_review' ? 'bg-blue-100 text-blue-800' : coverLetterReview.latest.reviewStatus === 'changes_requested' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>{coverLetterReviewStatusLabel(coverLetterReview.latest.reviewStatus)}</span> : null}
+                  </div>
+                  {!currentLoanRequest?.id ? <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">No active loan packaging request yet.</p> : null}
+                  {currentLoanRequest?.id && !coverLetterReview.latest ? <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">No cover-letter version has been created yet.</p> : null}
+                  {coverLetterReview.latest ? (
+                    <div className="mt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-500"><span>Version {coverLetterReview.latest.versionNumber} · created {date(coverLetterReview.latest.createdAt)}</span><span>{coverLetterReview.latest.submittedAt ? `Submitted ${date(coverLetterReview.latest.submittedAt)}` : 'Not submitted'}</span></div>
+                      <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-slate-50 p-4 font-sans text-xs leading-5 text-slate-700">{coverLetterReview.latest.content}</pre>
+                      {coverLetterReview.latest.reviewNotes && coverLetterReview.latest.reviewStatus !== 'in_review' ? <div className="mt-3 rounded-2xl bg-amber-50 p-3 text-xs leading-5 text-amber-900"><p className="font-black">Latest review notes</p><p className="mt-1 whitespace-pre-wrap">{coverLetterReview.latest.reviewNotes}</p></div> : null}
+                      {coverLetterReview.latest.reviewStatus === 'in_review' ? (
+                        <div className="mt-4 space-y-3">
+                          <label className="block"><span className="text-xs font-bold uppercase tracking-wide text-slate-500">Review notes</span><textarea rows={3} value={coverLetterReviewNotes} disabled={organizationReadOnly || busy === 'cover-letter-review'} onChange={(event) => setCoverLetterReviewNotes(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" placeholder="Required when requesting changes; optional when approving." /></label>
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" disabled={organizationReadOnly || busy === 'cover-letter-review'} onClick={() => void reviewCoverLetter('approve')} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === 'cover-letter-review' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Approve & save PDF</button>
+                            <button type="button" disabled={organizationReadOnly || busy === 'cover-letter-review' || !coverLetterReviewNotes.trim()} onClick={() => void reviewCoverLetter('request_changes')} className="rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-bold text-amber-800 disabled:opacity-50">Request changes</button>
+                          </div>
+                        </div>
+                      ) : null}
+                      {coverLetterVersions.length > 1 ? (
+                        <details className="mt-4 rounded-2xl bg-slate-50 p-3 text-sm">
+                          <summary className="cursor-pointer font-bold text-slate-700">Prior versions ({coverLetterVersions.length - 1})</summary>
+                          <div className="mt-3 space-y-2">
+                            {coverLetterVersions.slice(1, 4).map((version) => (
+                              <details key={version.id} className="rounded-xl bg-white px-3 py-2 shadow-sm">
+                                <summary className="cursor-pointer text-xs font-bold text-slate-700">Version {version.versionNumber} · {coverLetterReviewStatusLabel(version.reviewStatus)} · {date(version.createdAt)}</summary>
+                                {version.reviewNotes ? <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-xs leading-5 text-amber-900">{version.reviewNotes}</p> : null}
+                                <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 font-sans text-xs leading-5 text-slate-700">{version.content}</pre>
+                              </details>
+                            ))}
+                          </div>
+                        </details>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
                 <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div><h2 className="text-xl font-black">File readiness</h2><p className="mt-1 text-sm text-slate-600">Evidence completeness, financial coverage, workflow health, and engagement.</p></div>
@@ -730,6 +813,7 @@ export function PartnerClientWorkspace({
                   ['cashFlowRequired', 'Cash-flow analysis required', 'Borrower should complete or have verified cash-flow data.'],
                   ['loanPackagingEnabled', 'Loan packaging workspace', 'Show the document checklist and package workflow.'],
                   ['coverLetterEnabled', 'Cover letter generator', 'Allow the lender narrative/cover letter workflow.'],
+                  ['coverLetterReviewRequired', 'Require cover-letter review', 'Borrower must submit the lender letter for partner approval before it becomes package-ready.'],
                   ['borrowerCanUpload', 'Borrower can upload evidence', 'Turn off only when your team is collecting evidence outside the portal.'],
                   ['partnerCanAssistTemplates', 'Banker-assisted template entry', 'Allow your team to pre-fill template/financial data for the borrower.'],
                   ['aiExtractionEnabled', 'AI document extraction', 'Opt in to secure server-side extraction. Uploaded PDF, DOCX, XLSX, CSV, TXT, PNG, or JPEG contents are sent to the configured AI provider with storage disabled, then converted into structured financial periods.'],
