@@ -5,10 +5,13 @@ import type { PartnerDocumentRequestStatus } from '@/lib/partner/document-reques
 import {
   applyRequirementOverride,
   buildFinancialPeriodPlan,
+  deriveAnnualizedDebtService,
   deriveFileReadinessScore,
   type BorrowerFileReadiness,
+  type PartnerLoanStatus,
 } from '@/lib/partner/portfolio-os';
 import { deriveMissingEvidence } from '@/lib/partner/missing-evidence';
+import { derivePackageConsistencyChecks } from '@/lib/partner/package-consistency';
 import { mapWorkspaceSettings } from '@/lib/server/partner-portfolio';
 
 export type PartnerClientSummary = {
@@ -33,6 +36,9 @@ export type PartnerClientSummary = {
   missingEvidenceCount: number;
   missingEvidenceUrgentCount: number;
   missingEvidenceTop: string | null;
+  consistencyIssueCount: number;
+  consistencyUrgentCount: number;
+  consistencyTop: string | null;
   readiness: BorrowerFileReadiness;
 };
 
@@ -90,13 +96,13 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
     const [cashFlowResult, loanRequestResult] = await Promise.all([
       admin
         .from('cash_flow_analyses')
-        .select('user_id,dscr,status,updated_at')
+        .select('user_id,dscr,status,desired_amount,financials,debts,updated_at')
         .in('user_id', userIds)
         .order('updated_at', { ascending: false })
         .limit(500),
       admin
         .from('loan_requests')
-        .select('id,user_id,status,service_type,loan_purpose,cover_letter_status,updated_at')
+        .select('id,user_id,status,service_type,loan_purpose,loan_amount,annual_revenue,cover_letter_status,cover_letter_inputs,updated_at')
         .in('user_id', userIds)
         .in('status', ['draft', 'in_progress', 'submitted', 'completed'])
         .order('updated_at', { ascending: false })
@@ -176,8 +182,9 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
 
   const workspaceSettingsByClient = new Map<string, ReturnType<typeof mapWorkspaceSettings>>();
   const financialPeriodRowsByClient = new Map<string, AnyRow[]>();
+  const portfolioLoanRowsByClient = new Map<string, AnyRow[]>();
   if (clientIds.length > 0) {
-    const [workspaceSettingsResult, financialPeriodsResult] = await Promise.all([
+    const [workspaceSettingsResult, financialPeriodsResult, portfolioLoansResult] = await Promise.all([
       admin
         .from('partner_client_workspace_settings')
         .select('*')
@@ -191,6 +198,12 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
         .in('client_account_id', clientIds)
         .order('period_year', { ascending: false })
         .limit(2000),
+      admin
+        .from('partner_client_loans')
+        .select('client_account_id,status,payment_amount,payment_frequency')
+        .eq('organization_id', organizationId)
+        .in('client_account_id', clientIds)
+        .limit(2000),
     ]);
 
     for (const row of (workspaceSettingsResult.data ?? []) as AnyRow[]) {
@@ -201,6 +214,11 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       const clientAccountId = String(row.client_account_id ?? '');
       if (!clientAccountId) continue;
       financialPeriodRowsByClient.set(clientAccountId, [...(financialPeriodRowsByClient.get(clientAccountId) ?? []), row]);
+    }
+    for (const row of (portfolioLoansResult.data ?? []) as AnyRow[]) {
+      const clientAccountId = String(row.client_account_id ?? '');
+      if (!clientAccountId) continue;
+      portfolioLoanRowsByClient.set(clientAccountId, [...(portfolioLoanRowsByClient.get(clientAccountId) ?? []), row]);
     }
   }
 
@@ -289,6 +307,35 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
 
     const workspaceConnected = Boolean(userId);
     const invitationPending = pendingInvitationClientIds.has(clientAccountId);
+    const portfolioAnnualDebtService = deriveAnnualizedDebtService(
+      (portfolioLoanRowsByClient.get(clientAccountId) ?? []).map((loanRow) => ({
+        status: String(loanRow.status ?? 'active') as PartnerLoanStatus,
+        paymentAmount: coerceNumber(loanRow.payment_amount),
+        paymentFrequency: String(loanRow.payment_frequency ?? 'monthly'),
+      })),
+    );
+    const packageConsistencyChecks = derivePackageConsistencyChecks({
+      loanAmount: loanRequest?.loan_amount,
+      applicationAnnualRevenue: loanRequest?.annual_revenue,
+      coverLetterInputs: loanRequest?.cover_letter_inputs,
+      cashFlowAnalysis: cashFlow
+        ? {
+            desiredAmount: cashFlow.desired_amount,
+            financials: cashFlow.financials,
+            debts: cashFlow.debts,
+          }
+        : null,
+      financialPeriods: financialPeriodRows.map((periodRow) => ({
+        periodKind: periodRow.period_kind,
+        periodYear: periodRow.period_year,
+        revenue: periodRow.revenue,
+        reviewStatus: periodRow.review_status,
+      })),
+      portfolioAnnualDebtService,
+    });
+    const consistencyUrgentCount = packageConsistencyChecks.filter((check) => check.severity === 'urgent').length;
+    const packageConsistencyHasInputs = Boolean(loanRequest?.id || cashFlow || financialPeriodRows.length);
+
     const readiness = deriveFileReadinessScore({
       workspaceConnected,
       invitationPending,
@@ -303,6 +350,8 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       submittedRequestCount: insight.submittedRequestCount,
       overdueRequestCount: insight.overdueRequestCount,
       aiReviewCount,
+      consistencyIssueCount: packageConsistencyHasInputs ? packageConsistencyChecks.length : undefined,
+      consistencyUrgentCount: packageConsistencyHasInputs ? consistencyUrgentCount : undefined,
       lastActivityAt,
     });
 
@@ -344,6 +393,9 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       missingEvidenceCount: missingEvidence.length,
       missingEvidenceUrgentCount: missingEvidence.filter((gap) => gap.severity === 'urgent').length,
       missingEvidenceTop: missingEvidence[0]?.title ?? null,
+      consistencyIssueCount: packageConsistencyChecks.length,
+      consistencyUrgentCount,
+      consistencyTop: packageConsistencyChecks[0]?.title ?? null,
       readiness,
     };
   });
@@ -375,6 +427,9 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       missingEvidenceCount: 1,
       missingEvidenceUrgentCount: 1,
       missingEvidenceTop: 'Borrower workspace is not connected',
+      consistencyIssueCount: 0,
+      consistencyUrgentCount: 0,
+      consistencyTop: null,
       readiness: deriveFileReadinessScore({
         workspaceConnected: false,
         invitationPending: true,

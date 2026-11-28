@@ -399,6 +399,31 @@ describe('borrower file readiness scoring', () => {
     ]));
   });
 
+  it('feeds package-consistency conflicts into workflow health and explainable blockers', () => {
+    const readiness = deriveFileReadinessScore({
+      workspaceConnected: true,
+      packageProgressPct: 45,
+      packageStatus: 'in_progress',
+      dscr: 1.05,
+      configuredFinancialPeriods: 3,
+      completedFinancialPeriods: 1,
+      waitingRequestCount: 2,
+      submittedRequestCount: 1,
+      overdueRequestCount: 1,
+      aiReviewCount: 1,
+      consistencyIssueCount: 2,
+      consistencyUrgentCount: 1,
+      lastActivityAt: '2026-05-08T12:00:00Z',
+    }, now);
+
+    expect(readiness.score).toBe(53);
+    expect(readiness.componentScores.workflowHealth).toBe(5);
+    expect(readiness.blockers).toEqual(expect.arrayContaining([
+      '1 urgent package consistency conflict is unresolved',
+      '1 package consistency warning is unresolved',
+    ]));
+  });
+
   it('does not let absence of workflow friction make an untouched file look ready', () => {
     const readiness = deriveFileReadinessScore({
       workspaceConnected: false,

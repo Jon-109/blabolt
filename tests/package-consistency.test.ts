@@ -41,6 +41,17 @@ describe('package consistency checks', () => {
     expect(checks).toEqual([]);
   });
 
+  it('prioritizes urgent consistency conflicts ahead of warnings', () => {
+    const checks = derivePackageConsistencyChecks({
+      loanAmount: 100000,
+      coverLetterInputs: { loanAmount: 98000 },
+      cashFlowAnalysis: { desiredAmount: 90000 },
+    });
+
+    expect(checks.map((check) => check.id)).toEqual(['cash-flow-desired-amount', 'cover-letter-loan-amount']);
+    expect(checks.map((check) => check.severity)).toEqual(['urgent', 'warning']);
+  });
+
   it('flags stale cover-letter loan amount and revenue snapshots', () => {
     const checks = derivePackageConsistencyChecks({
       loanAmount: 300000,

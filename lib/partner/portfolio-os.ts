@@ -549,6 +549,8 @@ export function deriveFileReadinessScore(input: {
   submittedRequestCount: number;
   overdueRequestCount: number;
   aiReviewCount?: number;
+  consistencyIssueCount?: number;
+  consistencyUrgentCount?: number;
   lastActivityAt: string | null;
 }, now = new Date()): BorrowerFileReadiness {
   const packagingEnabled = input.packagingEnabled !== false;
@@ -580,9 +582,12 @@ export function deriveFileReadinessScore(input: {
   const waitingPenalty = Math.min(5, Math.max(0, input.waitingRequestCount));
   const submittedPenalty = Math.min(3, Math.max(0, input.submittedRequestCount));
   const aiReviewPenalty = Math.min(4, Math.max(0, input.aiReviewCount ?? 0) * 2);
+  const consistencyIssueCount = Math.max(0, Math.trunc(input.consistencyIssueCount ?? 0));
+  const consistencyUrgentCount = Math.min(consistencyIssueCount, Math.max(0, Math.trunc(input.consistencyUrgentCount ?? 0)));
+  const consistencyPenalty = Math.min(8, consistencyUrgentCount * 3 + Math.max(0, consistencyIssueCount - consistencyUrgentCount) * 2);
   const hasSubstantiveWork = evidenceCompleteness > 0 || financialCoverage > 0;
   const workflowHealth = hasSubstantiveWork
-    ? Math.max(0, 20 - overduePenalty - waitingPenalty - submittedPenalty - aiReviewPenalty)
+    ? Math.max(0, 20 - overduePenalty - waitingPenalty - submittedPenalty - aiReviewPenalty - consistencyPenalty)
     : 0;
 
   let activityScore = 0;
@@ -659,6 +664,15 @@ export function deriveFileReadinessScore(input: {
   }
   if ((input.aiReviewCount ?? 0) > 0) {
     blockers.push(`${input.aiReviewCount} AI extraction review${input.aiReviewCount === 1 ? ' is' : 's are'} unresolved`);
+  }
+  if (consistencyUrgentCount > 0) {
+    blockers.push(`${consistencyUrgentCount} urgent package consistency conflict${consistencyUrgentCount === 1 ? ' is' : 's are'} unresolved`);
+  }
+  const consistencyWarningCount = consistencyIssueCount - consistencyUrgentCount;
+  if (consistencyWarningCount > 0) {
+    blockers.push(`${consistencyWarningCount} package consistency warning${consistencyWarningCount === 1 ? ' is' : 's are'} unresolved`);
+  } else if (input.consistencyIssueCount === 0) {
+    strengths.push('No package consistency conflicts detected');
   }
   if (!input.workspaceConnected || daysSinceActivity == null || daysSinceActivity > 14) {
     blockers.push('No recent workspace activity');

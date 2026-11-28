@@ -119,6 +119,9 @@ export function PartnerDashboardClient({
           missingEvidenceCount: 1,
           missingEvidenceUrgentCount: 1,
           missingEvidenceTop: 'Borrower workspace is not connected',
+          consistencyIssueCount: 0,
+          consistencyUrgentCount: 0,
+          consistencyTop: null,
           readiness: deriveFileReadinessScore({
             workspaceConnected: false,
             invitationPending: true,

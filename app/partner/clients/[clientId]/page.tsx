@@ -153,6 +153,23 @@ export default async function PartnerClientPage({ params }: PageProps) {
     (cashFlowResult.data as AnyRow | null)?.updated_at,
     loanRequest?.updated_at,
   ]);
+  const packageConsistencyHasInputs = Boolean(loanRequest?.id || (cashFlowResult.data as AnyRow | null)?.id || workspace.financialPeriods.length);
+  const packageConsistencyChecks = derivePackageConsistencyChecks({
+    loanAmount: loanRequest?.loan_amount,
+    applicationAnnualRevenue: loanRequest?.annual_revenue,
+    coverLetterInputs: loanRequest?.cover_letter_inputs,
+    cashFlowAnalysis: cashFlowResult.data
+      ? {
+          desiredAmount: (cashFlowResult.data as AnyRow).desired_amount,
+          financials: (cashFlowResult.data as AnyRow).financials,
+          debts: (cashFlowResult.data as AnyRow).debts,
+        }
+      : null,
+    financialPeriods: workspace.financialPeriods,
+    portfolioAnnualDebtService: deriveAnnualizedDebtService(workspace.loans),
+  });
+  const packageConsistencyUrgentCount = packageConsistencyChecks.filter((check) => check.severity === 'urgent').length;
+
   const readiness = deriveFileReadinessScore({
     workspaceConnected: Boolean(borrowerUserId),
     invitationPending: !borrowerUserId,
@@ -167,6 +184,8 @@ export default async function PartnerClientPage({ params }: PageProps) {
     submittedRequestCount: submittedCount,
     overdueRequestCount: overdueCount,
     aiReviewCount,
+    consistencyIssueCount: packageConsistencyHasInputs ? packageConsistencyChecks.length : undefined,
+    consistencyUrgentCount: packageConsistencyHasInputs ? packageConsistencyUrgentCount : undefined,
     lastActivityAt,
   });
   const missingEvidence = deriveMissingEvidence({
@@ -183,21 +202,6 @@ export default async function PartnerClientPage({ params }: PageProps) {
     waitingRequestCount: waitingCount,
     submittedRequestCount: submittedCount,
     coverLetterStatus: typeof loanRequest?.cover_letter_status === 'string' ? loanRequest.cover_letter_status : null,
-  });
-  const packageConsistencyHasInputs = Boolean(loanRequest?.id || (cashFlowResult.data as AnyRow | null)?.id || workspace.financialPeriods.length);
-  const packageConsistencyChecks = derivePackageConsistencyChecks({
-    loanAmount: loanRequest?.loan_amount,
-    applicationAnnualRevenue: loanRequest?.annual_revenue,
-    coverLetterInputs: loanRequest?.cover_letter_inputs,
-    cashFlowAnalysis: cashFlowResult.data
-      ? {
-          desiredAmount: (cashFlowResult.data as AnyRow).desired_amount,
-          financials: (cashFlowResult.data as AnyRow).financials,
-          debts: (cashFlowResult.data as AnyRow).debts,
-        }
-      : null,
-    financialPeriods: workspace.financialPeriods,
-    portfolioAnnualDebtService: deriveAnnualizedDebtService(workspace.loans),
   });
 
   return (

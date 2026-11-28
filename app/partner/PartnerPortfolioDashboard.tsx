@@ -111,6 +111,10 @@ export function PartnerPortfolioDashboard({
     gaps: totals.gaps + client.missingEvidenceCount,
     urgent: totals.urgent + client.missingEvidenceUrgentCount,
   }), { gaps: 0, urgent: 0 }), [clients]);
+  const consistencyTotals = useMemo(() => clients.reduce((totals, client) => ({
+    issues: totals.issues + client.consistencyIssueCount,
+    urgent: totals.urgent + client.consistencyUrgentCount,
+  }), { issues: 0, urgent: 0 }), [clients]);
 
   const savePreferences = async (columns = visibleColumns, key = sortKey, direction = sortDirection) => {
     try {
@@ -178,6 +182,9 @@ export function PartnerPortfolioDashboard({
         missingEvidenceCount: 1,
         missingEvidenceUrgentCount: 1,
         missingEvidenceTop: 'Borrower workspace is not connected',
+        consistencyIssueCount: 0,
+        consistencyUrgentCount: 0,
+        consistencyTop: null,
         readiness: deriveFileReadinessScore({
           workspaceConnected: false,
           invitationPending: true,
@@ -209,7 +216,7 @@ export function PartnerPortfolioDashboard({
 
   return (
     <section id="portfolio" className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-8">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-9">
         <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold uppercase text-slate-500">Clients</p><p className="mt-1 text-3xl font-black">{clients.length}</p></div>
         <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-emerald-700">Avg readiness</p><p className="mt-1 text-3xl font-black text-emerald-950">{averageReadiness}</p></div>
         <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold uppercase text-slate-500">Portfolio exposure</p><p className="mt-1 text-3xl font-black">{money(portfolioTotals.exposure)}</p></div>
@@ -218,6 +225,7 @@ export function PartnerPortfolioDashboard({
         <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-amber-700">Maturing soon</p><p className="mt-1 text-3xl font-black text-amber-950">{portfolioTotals.maturing}</p></div>
         <div className="rounded-3xl border border-violet-200 bg-violet-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-violet-700">AI reviews</p><p className="mt-1 text-3xl font-black text-violet-950">{Object.values(extractionReviewCountByClient).reduce((sum, count) => sum + count, 0)}</p></div>
         <div className="rounded-3xl border border-rose-200 bg-rose-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-rose-700">Evidence gaps</p><p className="mt-1 text-3xl font-black text-rose-950">{evidenceTotals.gaps}</p><p className="text-xs font-semibold text-rose-700">{evidenceTotals.urgent} urgent</p></div>
+        <div className="rounded-3xl border border-orange-200 bg-orange-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-orange-700">Consistency</p><p className="mt-1 text-3xl font-black text-orange-950">{consistencyTotals.issues}</p><p className="text-xs font-semibold text-orange-700">{consistencyTotals.urgent} urgent conflict{consistencyTotals.urgent === 1 ? '' : 's'}</p></div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -265,7 +273,7 @@ export function PartnerPortfolioDashboard({
                   {columnVisible('readiness') ? <td className="px-4 py-4"><div className="flex items-center gap-2"><span className="text-lg font-black">{client.readiness.score}</span><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">{client.readiness.label}</span></div><div className="mt-2 h-2 w-28 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${readinessTone}`} style={{ width: `${client.readiness.score}%` }} /></div><p className="mt-1 max-w-52 truncate text-xs text-slate-500" title={client.readiness.blockers[0] ?? client.readiness.strengths[0] ?? ''}>{client.readiness.blockers[0] ?? client.readiness.strengths[0] ?? 'No readiness drivers yet'}</p></td> : null}
                   {columnVisible('exposure') ? <td className="px-4 py-4"><p className="font-black">{money(metrics?.totalExposure)}</p><p className="text-xs text-slate-500">{metrics?.activeLoanCount ?? 0} active · {metrics?.pipelineLoanCount ?? 0} pipeline</p></td> : null}
                   {columnVisible('dscr') ? <td className={`px-4 py-4 font-black ${client.dscr != null && client.dscr < 1.2 ? 'text-amber-700' : ''}`}>{formatDscr(client.dscr)}</td> : null}
-                  {columnVisible('package') ? <td className="px-4 py-4"><div className="h-2 w-24 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.max(0, Math.min(100, client.packageProgressPct ?? 0))}%` }} /></div><p className="mt-1 text-xs text-slate-500">{client.packageStatus ?? 'Not started'} · {client.packageProgressPct ?? 0}%</p></td> : null}
+                  {columnVisible('package') ? <td className="px-4 py-4"><div className="h-2 w-24 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.max(0, Math.min(100, client.packageProgressPct ?? 0))}%` }} /></div><p className="mt-1 text-xs text-slate-500">{client.packageStatus ?? 'Not started'} · {client.packageProgressPct ?? 0}%</p>{client.consistencyIssueCount ? <p className={`mt-1 max-w-52 truncate text-xs font-black ${client.consistencyUrgentCount ? 'text-rose-700' : 'text-orange-700'}`} title={client.consistencyTop ?? ''}>{client.consistencyIssueCount} consistency issue{client.consistencyIssueCount === 1 ? '' : 's'}</p> : null}</td> : null}
                   {columnVisible('requests') ? <td className="px-4 py-4"><p className="text-xs font-bold text-slate-800">{client.nextAction}</p><p className="text-xs text-slate-500">{client.waitingRequestCount} waiting · {client.submittedRequestCount} review · {client.overdueRequestCount} overdue</p>{aiReviewCount ? <p className="mt-1 inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-xs font-black text-violet-800">{aiReviewCount} AI extraction review{aiReviewCount === 1 ? '' : 's'}</p> : null}{client.missingEvidenceCount ? <p className={`mt-1 max-w-64 truncate text-xs font-black ${client.missingEvidenceUrgentCount ? 'text-rose-700' : 'text-amber-700'}`} title={client.missingEvidenceTop ?? ''}>{client.missingEvidenceCount} evidence gap{client.missingEvidenceCount === 1 ? '' : 's'} · {client.missingEvidenceTop}</p> : null}</td> : null}
                   {columnVisible('maturity') ? <td className="px-4 py-4"><p className="font-bold">{formatDate(metrics?.nextMaturityDate ?? null)}</p><p className="text-xs text-slate-500">{metrics?.maturingSoonCount ?? 0} within 180 days</p></td> : null}
                   {columnVisible('status') ? <td className="px-4 py-4">{client.workspaceConnected ? <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">Connected</span> : <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Invitation pending</span>}</td> : null}
@@ -289,6 +297,7 @@ export function PartnerPortfolioDashboard({
               <div className="mt-4 grid grid-cols-3 gap-2 text-sm"><div><p className="text-xs text-slate-500">Exposure</p><p className="font-bold">{money(metrics?.totalExposure)}</p></div><div><p className="text-xs text-slate-500">DSCR</p><p className="font-bold">{formatDscr(client.dscr)}</p></div><div><p className="text-xs text-slate-500">Overdue</p><p className="font-bold">{client.overdueRequestCount}</p></div></div>
               <p className="mt-3 text-xs font-bold text-blue-800">{client.nextAction}</p>
               {client.missingEvidenceCount ? <p className={`mt-2 text-xs font-black ${client.missingEvidenceUrgentCount ? 'text-rose-700' : 'text-amber-700'}`}>{client.missingEvidenceCount} evidence gap{client.missingEvidenceCount === 1 ? '' : 's'} · {client.missingEvidenceTop}</p> : null}
+              {client.consistencyIssueCount ? <p className={`mt-1 text-xs font-black ${client.consistencyUrgentCount ? 'text-rose-700' : 'text-orange-700'}`}>{client.consistencyIssueCount} consistency issue{client.consistencyIssueCount === 1 ? '' : 's'} · {client.consistencyTop}</p> : null}
               {aiReviewCount ? <p className="mt-2 inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-xs font-black text-violet-800">{aiReviewCount} AI extraction review{aiReviewCount === 1 ? '' : 's'}</p> : null}
             </Link>
           );

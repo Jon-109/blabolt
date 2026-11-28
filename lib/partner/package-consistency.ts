@@ -10,6 +10,12 @@ export type PackageConsistencyCheck = {
   recommendation: string;
 };
 
+const consistencySeverityRank: Record<PackageConsistencySeverity, number> = { urgent: 0, warning: 1, info: 2 };
+
+export function prioritizePackageConsistencyChecks(checks: PackageConsistencyCheck[]): PackageConsistencyCheck[] {
+  return [...checks].sort((left, right) => consistencySeverityRank[left.severity] - consistencySeverityRank[right.severity]);
+}
+
 type AnyRow = Record<string, unknown>;
 
 type FinancialPeriodLike = {
@@ -309,7 +315,7 @@ export function derivePackageConsistencyChecks(input: PackageConsistencyInput): 
     });
   }
 
-  return checks;
+  return prioritizePackageConsistencyChecks(checks);
 }
 
 export function summarizePackageConsistencyChecks(checks: PackageConsistencyCheck[]) {
