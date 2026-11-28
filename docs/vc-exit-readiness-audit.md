@@ -84,6 +84,7 @@ The partner portal has been implemented as a **banker portfolio operating system
 - use a secure copilot grounded in curated workspace context rather than an unrestricted chatbot;
 - opt each client workspace into server-side AI extraction that scans uploaded income-statement/tax-return files, writes structured financial periods with confidence metadata, calculates EBITDA/adjusted EBITDA/DSCR, syncs available periods into the borrower cash-flow workspace, and creates reviewable add-back/reconciliation recommendations;
 - govern AI extraction through borrower-visible disclosures, partner enablement confirmation, pending/approved/flagged review states, source-document audit access, cross-document conflict detection, and cross-period consistency warnings;
+- sort and drill into a transparent file-readiness score composed of evidence/package completeness, structured financial coverage, workflow health, and workspace engagement, with explicit blockers and a non-credit-decision disclaimer;
 - enforce borrower template access at both the application and database layers so partner controls cannot be bypassed merely by using legacy template routes.
 
 This materially strengthens the exit narrative because it shifts BLA from episodic borrower services toward recurring lender/advisor workflow infrastructure. The strongest venture-scale positioning is:

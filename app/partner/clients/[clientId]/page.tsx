@@ -6,7 +6,13 @@ import { createClient } from '@/supabase/helpers/server';
 import { resolvePartnerAccessForUser } from '@/lib/server/partner-access';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import { loadPartnerClientWorkspace, type AnyRow } from '@/lib/server/partner-portfolio';
-import { deriveLoanPortfolioMetrics } from '@/lib/partner/portfolio-os';
+import {
+  applyRequirementOverride,
+  buildFinancialPeriodPlan,
+  deriveFileReadinessScore,
+  deriveLoanPortfolioMetrics,
+} from '@/lib/partner/portfolio-os';
+import { buildPackagingProgress, filterApplicableRequirements } from '@/lib/admin/client-dashboard';
 import { PartnerClientWorkspace } from './PartnerClientWorkspace';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +28,23 @@ function currentDscr(value: unknown): number | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   return numberOrNull(row['2026YTD']) ?? numberOrNull(row.current) ?? numberOrNull(row['2025']) ?? null;
+}
+
+function hasStructuredFinancialData(row: AnyRow): boolean {
+  return [
+    row.revenue,
+    row.costOfGoodsSold,
+    row.operatingExpenses,
+    row.netIncome,
+    row.ebitda,
+    row.adjustedEbitda,
+  ].some((value) => numberOrNull(value) != null);
+}
+
+function latestIso(values: Array<unknown>): string | null {
+  return values
+    .filter((value): value is string => typeof value === 'string' && Number.isFinite(new Date(value).getTime()))
+    .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
 }
 
 export default async function PartnerClientPage({ params }: PageProps) {
@@ -53,11 +76,11 @@ export default async function PartnerClientPage({ params }: PageProps) {
       ? admin.from('cash_flow_analyses').select('id,dscr,status,updated_at').eq('user_id', borrowerUserId).order('updated_at', { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
     borrowerUserId
-      ? admin.from('loan_requests').select('id,status,loan_purpose,loan_amount,cover_letter_status,updated_at').eq('user_id', borrowerUserId).order('updated_at', { ascending: false }).limit(1).maybeSingle()
+      ? admin.from('loan_requests').select('id,status,service_type,loan_purpose,loan_amount,cover_letter_status,updated_at').eq('user_id', borrowerUserId).order('updated_at', { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
     admin
       .from('document_requirements')
-      .select('requirement_key,display_name,description,required,category,sort_order,template_key')
+      .select('requirement_key,service_type,loan_purpose,is_active,display_name,description,required,category,sort_order,template_key')
       .eq('service_type', 'loan_packaging')
       .eq('is_active', true)
       .order('sort_order', { ascending: true })
@@ -79,6 +102,63 @@ export default async function PartnerClientPage({ params }: PageProps) {
   const overdueCount = documentRequests.filter((row) => typeof row.due_date === 'string' && row.due_date < today && ['open', 'in_progress', 'rejected'].includes(String(row.status))).length;
   const cashFlowDscr = currentDscr((cashFlowResult.data as AnyRow | null)?.dscr ?? null);
   const latestFinancialDscr = workspace.financialPeriods.find((period) => period.dscr != null)?.dscr ?? null;
+  const effectiveDscr = latestFinancialDscr ?? cashFlowDscr;
+  const loanRequest = (loanRequestResult.data as AnyRow | null) ?? null;
+
+  let packageProgressPct: number | null = null;
+  if (loanRequest?.id && borrowerUserId) {
+    const { data: packageDocumentRows } = await admin
+      .from('loan_request_documents')
+      .select('*')
+      .eq('loan_request_id', String(loanRequest.id))
+      .eq('user_id', borrowerUserId)
+      .limit(500);
+    const applicableRequirements = filterApplicableRequirements(
+      (requirementsResult.data ?? []) as AnyRow[],
+      typeof loanRequest.service_type === 'string' ? loanRequest.service_type : 'loan_packaging',
+      typeof loanRequest.loan_purpose === 'string' ? loanRequest.loan_purpose : null,
+    )
+      .map((requirement) => applyRequirementOverride(requirement, workspace.settings.documentRequirementOverrides))
+      .filter(Boolean) as AnyRow[];
+    const visibleRequirements = workspace.settings.coverLetterEnabled
+      ? applicableRequirements
+      : applicableRequirements.filter((requirement) => String(requirement.requirement_key ?? '') !== 'cover_letter');
+    packageProgressPct = buildPackagingProgress(visibleRequirements, (packageDocumentRows ?? []) as AnyRow[]).percentage;
+  }
+
+  const financialPeriodPlan = buildFinancialPeriodPlan(workspace.settings.financialPeriodConfig);
+  const completedFinancialPeriods = financialPeriodPlan.filter((period) => workspace.financialPeriods.some((periodRow) => (
+    String(periodRow.periodKind ?? '') === period.periodKind
+    && Number(periodRow.periodYear ?? 0) === period.periodYear
+    && hasStructuredFinancialData(periodRow)
+  ))).length;
+  const aiReviewCount = workspace.financialPeriods.filter((periodRow) => (
+    String(periodRow.source ?? '') === 'ai_extraction'
+    && ['pending_review', 'needs_review', 'rejected'].includes(String(periodRow.reviewStatus ?? ''))
+  )).length;
+  const lastActivityAt = latestIso([
+    workspace.client.last_activity_at,
+    workspace.client.updated_at,
+    documentRequests[0]?.updated_at,
+    (cashFlowResult.data as AnyRow | null)?.updated_at,
+    loanRequest?.updated_at,
+  ]);
+  const readiness = deriveFileReadinessScore({
+    workspaceConnected: Boolean(borrowerUserId),
+    invitationPending: !borrowerUserId,
+    packagingEnabled: workspace.settings.loanPackagingEnabled,
+    packageProgressPct,
+    packageStatus: typeof loanRequest?.status === 'string' ? loanRequest.status : null,
+    cashFlowRequired: workspace.settings.cashFlowRequired,
+    dscr: effectiveDscr,
+    configuredFinancialPeriods: financialPeriodPlan.length,
+    completedFinancialPeriods,
+    waitingRequestCount: waitingCount,
+    submittedRequestCount: submittedCount,
+    overdueRequestCount: overdueCount,
+    aiReviewCount,
+    lastActivityAt,
+  });
 
   return (
     <main className="min-h-screen bg-slate-100 px-3 py-4 text-slate-950 sm:px-5 lg:px-8">
@@ -98,12 +178,13 @@ export default async function PartnerClientPage({ params }: PageProps) {
           documentRequests={documentRequests}
           metrics={{
             loanMetrics: deriveLoanPortfolioMetrics(workspace.loans),
-            dscr: latestFinancialDscr ?? cashFlowDscr,
+            dscr: effectiveDscr,
             waitingCount,
             submittedCount,
             overdueCount,
+            readiness,
           }}
-          loanRequest={(loanRequestResult.data as AnyRow | null) ?? null}
+          loanRequest={loanRequest}
         />
       </div>
     </main>

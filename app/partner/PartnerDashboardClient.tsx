@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/supabase/helpers/client';
 import type { PartnerClientSummary } from '@/lib/server/partner-clients';
+import { deriveFileReadinessScore } from '@/lib/partner/portfolio-os';
 
 function formatDscr(value: number | null): string {
   return value == null ? '—' : `${value.toFixed(2)}x`;
@@ -115,6 +116,19 @@ export function PartnerDashboardClient({
           overdueRequestCount: 0,
           isStale: false,
           nextAction: 'No immediate action',
+          readiness: deriveFileReadinessScore({
+            workspaceConnected: false,
+            invitationPending: true,
+            packageProgressPct: null,
+            packageStatus: null,
+            dscr: null,
+            configuredFinancialPeriods: 3,
+            completedFinancialPeriods: 0,
+            waitingRequestCount: 0,
+            submittedRequestCount: 0,
+            overdueRequestCount: 0,
+            lastActivityAt: null,
+          }),
         },
         ...current,
       ]);

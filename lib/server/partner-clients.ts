@@ -1,6 +1,14 @@
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { buildPackagingProgress, filterApplicableRequirements } from '@/lib/admin/client-dashboard';
 import { deriveClientPortfolioInsight } from '@/lib/partner/portfolio';
 import type { PartnerDocumentRequestStatus } from '@/lib/partner/document-requests';
+import {
+  applyRequirementOverride,
+  buildFinancialPeriodPlan,
+  deriveFileReadinessScore,
+  type BorrowerFileReadiness,
+} from '@/lib/partner/portfolio-os';
+import { mapWorkspaceSettings } from '@/lib/server/partner-portfolio';
 
 export type PartnerClientSummary = {
   clientAccountId: string;
@@ -21,6 +29,7 @@ export type PartnerClientSummary = {
   overdueRequestCount: number;
   isStale: boolean;
   nextAction: string;
+  readiness: BorrowerFileReadiness;
 };
 
 type AnyRow = Record<string, unknown>;
@@ -44,6 +53,17 @@ function extractCurrentDscr(dscr: unknown): number | null {
     coerceNumber(record.current) ??
     null
   );
+}
+
+function hasStructuredFinancialData(row: AnyRow): boolean {
+  return [
+    'revenue',
+    'cost_of_goods_sold',
+    'operating_expenses',
+    'net_income',
+    'ebitda',
+    'adjusted_ebitda',
+  ].some((key) => coerceNumber(row[key]) != null);
 }
 
 export async function listPartnerClients(organizationId: string): Promise<PartnerClientSummary[]> {
@@ -72,7 +92,7 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
         .limit(500),
       admin
         .from('loan_requests')
-        .select('user_id,status,updated_at')
+        .select('id,user_id,status,service_type,loan_purpose,updated_at')
         .in('user_id', userIds)
         .in('status', ['draft', 'in_progress', 'submitted', 'completed'])
         .order('updated_at', { ascending: false })
@@ -150,6 +170,66 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
     }
   }
 
+  const workspaceSettingsByClient = new Map<string, ReturnType<typeof mapWorkspaceSettings>>();
+  const financialPeriodRowsByClient = new Map<string, AnyRow[]>();
+  if (clientIds.length > 0) {
+    const [workspaceSettingsResult, financialPeriodsResult] = await Promise.all([
+      admin
+        .from('partner_client_workspace_settings')
+        .select('*')
+        .eq('organization_id', organizationId)
+        .in('client_account_id', clientIds)
+        .limit(500),
+      admin
+        .from('partner_client_financial_periods')
+        .select('client_account_id,period_kind,period_year,revenue,cost_of_goods_sold,operating_expenses,net_income,ebitda,adjusted_ebitda,dscr,source,review_status')
+        .eq('organization_id', organizationId)
+        .in('client_account_id', clientIds)
+        .order('period_year', { ascending: false })
+        .limit(2000),
+    ]);
+
+    for (const row of (workspaceSettingsResult.data ?? []) as AnyRow[]) {
+      const clientAccountId = String(row.client_account_id ?? '');
+      if (clientAccountId) workspaceSettingsByClient.set(clientAccountId, mapWorkspaceSettings(row));
+    }
+    for (const row of (financialPeriodsResult.data ?? []) as AnyRow[]) {
+      const clientAccountId = String(row.client_account_id ?? '');
+      if (!clientAccountId) continue;
+      financialPeriodRowsByClient.set(clientAccountId, [...(financialPeriodRowsByClient.get(clientAccountId) ?? []), row]);
+    }
+  }
+
+  const latestLoanRequests = clients
+    .map((row) => {
+      const userId = row.user_id ? String(row.user_id) : null;
+      return userId ? loanRequestByUser.get(userId) : undefined;
+    })
+    .filter((row): row is AnyRow => Boolean(row));
+  const loanRequestIds = Array.from(new Set(latestLoanRequests.map((row) => String(row.id ?? '')).filter(Boolean)));
+  let allRequirementRows: AnyRow[] = [];
+  const documentsByLoanRequest = new Map<string, AnyRow[]>();
+  if (loanRequestIds.length > 0) {
+    const [requirementsResult, documentsResult] = await Promise.all([
+      admin
+        .from('document_requirements')
+        .select('*')
+        .eq('is_active', true)
+        .limit(500),
+      admin
+        .from('loan_request_documents')
+        .select('*')
+        .in('loan_request_id', loanRequestIds)
+        .limit(5000),
+    ]);
+    allRequirementRows = (requirementsResult.data ?? []) as AnyRow[];
+    for (const row of (documentsResult.data ?? []) as AnyRow[]) {
+      const loanRequestId = String(row.loan_request_id ?? '');
+      if (!loanRequestId) continue;
+      documentsByLoanRequest.set(loanRequestId, [...(documentsByLoanRequest.get(loanRequestId) ?? []), row]);
+    }
+  }
+
   const connectedClients = clients.map((row) => {
     const userId = row.user_id ? String(row.user_id) : null;
     const cashFlow = userId ? cashFlowByUser.get(userId) : undefined;
@@ -164,6 +244,60 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       requests: requestsByClient.get(clientAccountId) ?? [],
       lastActivityAt,
     });
+    const settings = workspaceSettingsByClient.get(clientAccountId) ?? mapWorkspaceSettings(null);
+    const financialPeriodRows = financialPeriodRowsByClient.get(clientAccountId) ?? [];
+    const financialPeriodPlan = buildFinancialPeriodPlan(settings.financialPeriodConfig);
+    const completedFinancialPeriods = financialPeriodPlan.filter((period) => financialPeriodRows.some((periodRow) => (
+      String(periodRow.period_kind ?? '') === period.periodKind
+      && Number(periodRow.period_year ?? 0) === period.periodYear
+      && hasStructuredFinancialData(periodRow)
+    ))).length;
+    const aiReviewCount = financialPeriodRows.filter((periodRow) => (
+      String(periodRow.source ?? '') === 'ai_extraction'
+      && ['pending_review', 'needs_review', 'rejected'].includes(String(periodRow.review_status ?? ''))
+    )).length;
+    const cashFlowDscr = cashFlow ? extractCurrentDscr(cashFlow.dscr) : null;
+    const financialPeriodDscr = financialPeriodRows
+      .map((periodRow) => coerceNumber(periodRow.dscr))
+      .find((value) => value != null) ?? null;
+    const effectiveDscr = financialPeriodDscr ?? cashFlowDscr;
+
+    let packageProgressPct: number | null = null;
+    if (loanRequest?.id) {
+      const applicableRequirements = filterApplicableRequirements(
+        allRequirementRows,
+        typeof loanRequest.service_type === 'string' ? loanRequest.service_type : 'loan_packaging',
+        typeof loanRequest.loan_purpose === 'string' ? loanRequest.loan_purpose : null,
+      )
+        .map((requirement) => applyRequirementOverride(requirement, settings.documentRequirementOverrides))
+        .filter(Boolean) as AnyRow[];
+      const visibleRequirements = settings.coverLetterEnabled
+        ? applicableRequirements
+        : applicableRequirements.filter((requirement) => String(requirement.requirement_key ?? '') !== 'cover_letter');
+      packageProgressPct = buildPackagingProgress(
+        visibleRequirements,
+        documentsByLoanRequest.get(String(loanRequest.id)) ?? [],
+      ).percentage;
+    }
+
+    const workspaceConnected = Boolean(userId);
+    const invitationPending = pendingInvitationClientIds.has(clientAccountId);
+    const readiness = deriveFileReadinessScore({
+      workspaceConnected,
+      invitationPending,
+      packagingEnabled: settings.loanPackagingEnabled,
+      packageProgressPct,
+      packageStatus: loanRequest ? String(loanRequest.status ?? '') : null,
+      cashFlowRequired: settings.cashFlowRequired,
+      dscr: effectiveDscr,
+      configuredFinancialPeriods: financialPeriodPlan.length,
+      completedFinancialPeriods,
+      waitingRequestCount: insight.waitingRequestCount,
+      submittedRequestCount: insight.submittedRequestCount,
+      overdueRequestCount: insight.overdueRequestCount,
+      aiReviewCount,
+      lastActivityAt,
+    });
 
     return {
       clientAccountId,
@@ -173,17 +307,18 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       businessName: String(row.business_name ?? ''),
       serviceLevel: String(row.service_level ?? 'none'),
       hasSignedUp: Boolean(userId),
-      invitationPending: pendingInvitationClientIds.has(clientAccountId),
-      workspaceConnected: true,
-      dscr: cashFlow ? extractCurrentDscr(cashFlow.dscr) : null,
+      invitationPending,
+      workspaceConnected,
+      dscr: effectiveDscr,
       packageStatus: loanRequest ? String(loanRequest.status ?? '') : null,
-      packageProgressPct: null,
+      packageProgressPct,
       lastActivityAt,
       waitingRequestCount: insight.waitingRequestCount,
       submittedRequestCount: insight.submittedRequestCount,
       overdueRequestCount: insight.overdueRequestCount,
       isStale: insight.isStale,
       nextAction: insight.nextAction,
+      readiness,
     };
   });
 
@@ -211,6 +346,19 @@ export async function listPartnerClients(organizationId: string): Promise<Partne
       overdueRequestCount: 0,
       isStale: false,
       nextAction: 'Awaiting secure invitation acceptance',
+      readiness: deriveFileReadinessScore({
+        workspaceConnected: false,
+        invitationPending: true,
+        packageProgressPct: null,
+        packageStatus: null,
+        dscr: null,
+        configuredFinancialPeriods: 3,
+        completedFinancialPeriods: 0,
+        waitingRequestCount: 0,
+        submittedRequestCount: 0,
+        overdueRequestCount: 0,
+        lastActivityAt: typeof invitation.created_at === 'string' ? invitation.created_at : null,
+      }),
     }];
   });
 

@@ -507,6 +507,184 @@ export function deriveCrossPeriodAnalysisFindings(period: FinancialPeriodInput, 
   return findings;
 }
 
+export type FileReadinessBand = 'not_started' | 'early' | 'developing' | 'nearly_ready' | 'ready_for_review';
+
+export type BorrowerFileReadiness = {
+  score: number;
+  band: FileReadinessBand;
+  label: string;
+  componentScores: {
+    evidenceCompleteness: number;
+    financialCoverage: number;
+    workflowHealth: number;
+    engagement: number;
+  };
+  componentMaxScores: {
+    evidenceCompleteness: number;
+    financialCoverage: number;
+    workflowHealth: number;
+    engagement: number;
+  };
+  blockers: string[];
+  strengths: string[];
+};
+
+function clampScore(value: number, max: number): number {
+  return Math.max(0, Math.min(max, value));
+}
+
+export function deriveFileReadinessScore(input: {
+  workspaceConnected: boolean;
+  invitationPending?: boolean;
+  packagingEnabled?: boolean;
+  packageProgressPct: number | null;
+  packageStatus?: string | null;
+  cashFlowRequired?: boolean;
+  dscr: number | null;
+  configuredFinancialPeriods: number;
+  completedFinancialPeriods: number;
+  waitingRequestCount: number;
+  submittedRequestCount: number;
+  overdueRequestCount: number;
+  aiReviewCount?: number;
+  lastActivityAt: string | null;
+}, now = new Date()): BorrowerFileReadiness {
+  const packagingEnabled = input.packagingEnabled !== false;
+  const cashFlowRequired = input.cashFlowRequired !== false;
+  const packageProgressPct = input.packageProgressPct == null || !Number.isFinite(input.packageProgressPct)
+    ? null
+    : Math.max(0, Math.min(100, input.packageProgressPct));
+
+  const evidenceMaxScore = packagingEnabled ? 40 : 0;
+  let evidenceCompleteness = 0;
+  if (packagingEnabled && packageProgressPct != null) {
+    evidenceCompleteness = evidenceMaxScore * packageProgressPct / 100;
+  } else if (packagingEnabled && input.packageStatus) {
+    evidenceCompleteness = 6;
+  }
+
+  const configuredFinancialPeriods = Math.max(0, Math.trunc(input.configuredFinancialPeriods));
+  const completedFinancialPeriods = Math.min(
+    configuredFinancialPeriods,
+    Math.max(0, Math.trunc(input.completedFinancialPeriods)),
+  );
+  const periodMaxScore = configuredFinancialPeriods > 0 ? 15 : 0;
+  const cashFlowMaxScore = cashFlowRequired ? 10 : 0;
+  const financialMaxScore = periodMaxScore + cashFlowMaxScore;
+  const periodCoverage = configuredFinancialPeriods > 0 ? completedFinancialPeriods / configuredFinancialPeriods : 0;
+  const financialCoverage = periodMaxScore * periodCoverage + (input.dscr != null ? cashFlowMaxScore : 0);
+
+  const overduePenalty = Math.min(10, Math.max(0, input.overdueRequestCount) * 5);
+  const waitingPenalty = Math.min(5, Math.max(0, input.waitingRequestCount));
+  const submittedPenalty = Math.min(3, Math.max(0, input.submittedRequestCount));
+  const aiReviewPenalty = Math.min(4, Math.max(0, input.aiReviewCount ?? 0) * 2);
+  const hasSubstantiveWork = evidenceCompleteness > 0 || financialCoverage > 0;
+  const workflowHealth = hasSubstantiveWork
+    ? Math.max(0, 20 - overduePenalty - waitingPenalty - submittedPenalty - aiReviewPenalty)
+    : 0;
+
+  let activityScore = 0;
+  let daysSinceActivity: number | null = null;
+  if (input.lastActivityAt) {
+    const lastActivity = new Date(input.lastActivityAt);
+    if (Number.isFinite(lastActivity.getTime())) {
+      daysSinceActivity = Math.max(0, Math.floor((now.getTime() - lastActivity.getTime()) / 86400000));
+      activityScore = daysSinceActivity <= 7 ? 8 : daysSinceActivity <= 14 ? 6 : daysSinceActivity <= 30 ? 3 : 0;
+    }
+  }
+  const engagement = input.workspaceConnected ? 7 + activityScore : 0;
+
+  const maxScore = evidenceMaxScore + financialMaxScore + 20 + 15;
+  const rawScore = evidenceCompleteness + financialCoverage + workflowHealth + engagement;
+  const score = maxScore > 0 ? Math.round(clampScore(rawScore / maxScore * 100, 100)) : 0;
+  const noSubstantiveWork = evidenceCompleteness === 0 && financialCoverage === 0;
+  const band: FileReadinessBand = noSubstantiveWork
+    ? 'not_started'
+    : score >= 85
+      ? 'ready_for_review'
+      : score >= 65
+        ? 'nearly_ready'
+        : score >= 40
+          ? 'developing'
+          : score >= 15
+            ? 'early'
+            : 'not_started';
+  const label = {
+    not_started: 'Not started',
+    early: 'Early stage',
+    developing: 'Developing file',
+    nearly_ready: 'Nearly ready',
+    ready_for_review: 'Ready for review',
+  }[band];
+
+  const blockers: string[] = [];
+  const strengths: string[] = [];
+  if (!input.workspaceConnected) {
+    blockers.push(input.invitationPending ? 'Borrower invitation is still pending acceptance' : 'Borrower workspace is not connected');
+  }
+  if (packagingEnabled) {
+    if (!input.packageStatus) {
+      blockers.push('Loan package has not been started');
+    } else if (packageProgressPct == null) {
+      blockers.push('Loan package completion cannot be measured yet');
+    } else if (packageProgressPct < 80) {
+      blockers.push(`Loan package is ${Math.round(packageProgressPct)}% complete`);
+    } else {
+      strengths.push(`Loan package is ${Math.round(packageProgressPct)}% complete`);
+    }
+  }
+  const missingFinancialPeriods = configuredFinancialPeriods - completedFinancialPeriods;
+  if (missingFinancialPeriods > 0) {
+    blockers.push(`${missingFinancialPeriods} configured financial period${missingFinancialPeriods === 1 ? ' is' : 's are'} missing structured data`);
+  } else if (configuredFinancialPeriods > 0) {
+    strengths.push('Configured financial periods are complete');
+  }
+  if (cashFlowRequired && input.dscr == null) {
+    blockers.push('No current DSCR or cash-flow result is available');
+  } else if (input.dscr != null) {
+    strengths.push(`Current DSCR is available (${input.dscr.toFixed(2)}x)`);
+  }
+  if (input.overdueRequestCount > 0) {
+    blockers.push(`${input.overdueRequestCount} evidence request${input.overdueRequestCount === 1 ? ' is' : 's are'} overdue`);
+  } else {
+    strengths.push('No overdue evidence requests');
+  }
+  if (input.waitingRequestCount > 0) {
+    blockers.push(`${input.waitingRequestCount} evidence request${input.waitingRequestCount === 1 ? ' is' : 's are'} waiting on the borrower`);
+  }
+  if (input.submittedRequestCount > 0) {
+    blockers.push(`${input.submittedRequestCount} submitted item${input.submittedRequestCount === 1 ? ' is' : 's are'} awaiting partner review`);
+  }
+  if ((input.aiReviewCount ?? 0) > 0) {
+    blockers.push(`${input.aiReviewCount} AI extraction review${input.aiReviewCount === 1 ? ' is' : 's are'} unresolved`);
+  }
+  if (!input.workspaceConnected || daysSinceActivity == null || daysSinceActivity > 14) {
+    blockers.push('No recent workspace activity');
+  } else if (daysSinceActivity <= 7) {
+    strengths.push('Workspace was active in the last 7 days');
+  }
+
+  return {
+    score,
+    band,
+    label,
+    componentScores: {
+      evidenceCompleteness: Math.round(evidenceCompleteness),
+      financialCoverage: Math.round(financialCoverage),
+      workflowHealth: Math.round(workflowHealth),
+      engagement: Math.round(engagement),
+    },
+    componentMaxScores: {
+      evidenceCompleteness: evidenceMaxScore,
+      financialCoverage: financialMaxScore,
+      workflowHealth: 20,
+      engagement: 15,
+    },
+    blockers,
+    strengths,
+  };
+}
+
 export function deriveRuleBasedInsights(args: {
   clientName: string;
   dscr: number | null;

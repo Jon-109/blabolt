@@ -113,11 +113,11 @@ export default async function PartnerPage() {
   const loanMetricsByClient = Object.fromEntries(
     clients.map((client) => [client.clientAccountId, deriveLoanPortfolioMetrics(loansByClient.get(client.clientAccountId) ?? [])]),
   );
-  const validColumns = ['client','exposure','dscr','package','requests','maturity','status','activity'];
+  const validColumns = ['client','readiness','exposure','dscr','package','requests','maturity','status','activity'];
   const visibleColumns = Array.isArray(dashboardPreferenceRow?.visible_columns)
     ? dashboardPreferenceRow.visible_columns.map(String).filter((column) => validColumns.includes(column))
     : validColumns;
-  const sortKey = validColumns.includes(String(dashboardPreferenceRow?.sort_key ?? '')) ? String(dashboardPreferenceRow?.sort_key) : 'nextAction';
+  const sortKey = validColumns.includes(String(dashboardPreferenceRow?.sort_key ?? '')) ? String(dashboardPreferenceRow?.sort_key) : 'readiness';
   const normalizedSortKey = validColumns.includes(sortKey) ? sortKey : 'client';
   const sortDirection = dashboardPreferenceRow?.sort_direction === 'desc' ? 'desc' : 'asc';
 
@@ -176,8 +176,8 @@ export default async function PartnerPage() {
               initialClients={clients}
               loanMetricsByClient={loanMetricsByClient}
               extractionReviewCountByClient={extractionReviewCountByClient}
-              initialVisibleColumns={visibleColumns as Array<'client' | 'exposure' | 'dscr' | 'package' | 'requests' | 'maturity' | 'status' | 'activity'>}
-              initialSortKey={normalizedSortKey as 'client' | 'exposure' | 'dscr' | 'package' | 'requests' | 'maturity' | 'status' | 'activity'}
+              initialVisibleColumns={visibleColumns as Array<'client' | 'readiness' | 'exposure' | 'dscr' | 'package' | 'requests' | 'maturity' | 'status' | 'activity'>}
+              initialSortKey={normalizedSortKey as 'client' | 'readiness' | 'exposure' | 'dscr' | 'package' | 'requests' | 'maturity' | 'status' | 'activity'}
               initialSortDirection={sortDirection}
             />
             <PartnerNotificationsPanel organizationId={organization.id} />

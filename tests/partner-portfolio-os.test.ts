@@ -6,6 +6,7 @@ import {
   calculateFinancialMetrics,
   compareExtractedFinancialValues,
   deriveCrossPeriodAnalysisFindings,
+  deriveFileReadinessScore,
   deriveLoanPortfolioMetrics,
   deriveRuleBasedInsights,
   mergeWorkspaceSettings,
@@ -331,5 +332,117 @@ describe('cash-flow extraction metadata persistence', () => {
       },
     });
     expect((normalized.year2025 as { aiExtraction?: { values?: Record<string, string> } }).aiExtraction?.values?.revenue).toBe('120000');
+  });
+});
+
+describe('borrower file readiness scoring', () => {
+  const now = new Date('2026-05-10T12:00:00Z');
+
+  it('scores a complete connected file as ready for review with explainable strengths', () => {
+    const readiness = deriveFileReadinessScore({
+      workspaceConnected: true,
+      packageProgressPct: 95,
+      packageStatus: 'in_progress',
+      dscr: 1.42,
+      configuredFinancialPeriods: 3,
+      completedFinancialPeriods: 3,
+      waitingRequestCount: 0,
+      submittedRequestCount: 0,
+      overdueRequestCount: 0,
+      aiReviewCount: 0,
+      lastActivityAt: '2026-05-09T12:00:00Z',
+    }, now);
+
+    expect(readiness.score).toBe(98);
+    expect(readiness.band).toBe('ready_for_review');
+    expect(readiness.componentScores).toEqual({
+      evidenceCompleteness: 38,
+      financialCoverage: 25,
+      workflowHealth: 20,
+      engagement: 15,
+    });
+    expect(readiness.strengths).toEqual(expect.arrayContaining([
+      'Loan package is 95% complete',
+      'Configured financial periods are complete',
+      'No overdue evidence requests',
+    ]));
+  });
+
+  it('penalizes missing evidence, incomplete financials, unresolved reviews, and stale work separately', () => {
+    const readiness = deriveFileReadinessScore({
+      workspaceConnected: true,
+      packageProgressPct: 45,
+      packageStatus: 'in_progress',
+      dscr: 1.05,
+      configuredFinancialPeriods: 3,
+      completedFinancialPeriods: 1,
+      waitingRequestCount: 2,
+      submittedRequestCount: 1,
+      overdueRequestCount: 1,
+      aiReviewCount: 1,
+      lastActivityAt: '2026-05-08T12:00:00Z',
+    }, now);
+
+    expect(readiness.score).toBe(58);
+    expect(readiness.band).toBe('developing');
+    expect(readiness.componentScores).toEqual({
+      evidenceCompleteness: 18,
+      financialCoverage: 15,
+      workflowHealth: 10,
+      engagement: 15,
+    });
+    expect(readiness.blockers).toEqual(expect.arrayContaining([
+      'Loan package is 45% complete',
+      '2 configured financial periods are missing structured data',
+      '1 evidence request is overdue',
+      '1 AI extraction review is unresolved',
+    ]));
+  });
+
+  it('does not let absence of workflow friction make an untouched file look ready', () => {
+    const readiness = deriveFileReadinessScore({
+      workspaceConnected: false,
+      invitationPending: true,
+      packageProgressPct: null,
+      packageStatus: null,
+      dscr: null,
+      configuredFinancialPeriods: 3,
+      completedFinancialPeriods: 0,
+      waitingRequestCount: 0,
+      submittedRequestCount: 0,
+      overdueRequestCount: 0,
+      lastActivityAt: null,
+    }, now);
+
+    expect(readiness.score).toBe(0);
+    expect(readiness.band).toBe('not_started');
+    expect(readiness.componentScores.workflowHealth).toBe(0);
+    expect(readiness.blockers).toContain('Borrower invitation is still pending acceptance');
+  });
+
+  it('normalizes disabled packaging and optional cash-flow components instead of inflating the score', () => {
+    const readiness = deriveFileReadinessScore({
+      workspaceConnected: true,
+      packagingEnabled: false,
+      cashFlowRequired: false,
+      packageProgressPct: null,
+      packageStatus: null,
+      dscr: null,
+      configuredFinancialPeriods: 3,
+      completedFinancialPeriods: 3,
+      waitingRequestCount: 0,
+      submittedRequestCount: 0,
+      overdueRequestCount: 0,
+      lastActivityAt: '2026-05-09T12:00:00Z',
+    }, now);
+
+    expect(readiness.componentMaxScores).toEqual({
+      evidenceCompleteness: 0,
+      financialCoverage: 15,
+      workflowHealth: 20,
+      engagement: 15,
+    });
+    expect(readiness.score).toBe(100);
+    expect(readiness.band).toBe('ready_for_review');
   });
 });

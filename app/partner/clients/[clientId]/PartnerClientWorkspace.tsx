@@ -15,6 +15,7 @@ import { partnerAuthedFetch, readApiError } from '../../partner-fetch';
 import {
   buildFinancialPeriodPlan,
   defaultWorkspaceSettings,
+  type BorrowerFileReadiness,
   type FinancialPeriodConfig,
   type PartnerClientLoan,
   type WorkspaceSettings,
@@ -27,6 +28,7 @@ type Metrics = {
   waitingCount: number;
   submittedCount: number;
   overdueCount: number;
+  readiness: BorrowerFileReadiness;
 };
 
 const tabs = [
@@ -485,7 +487,8 @@ export function PartnerClientWorkspace({
           </div>
         </div>
 
-        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6">
+          <div className="rounded-2xl bg-blue-50 p-4"><p className="text-xs font-bold text-blue-700">File readiness</p><p className="mt-1 text-2xl font-black text-blue-950">{metrics.readiness.score}</p><p className="text-xs font-bold text-blue-800">{metrics.readiness.label}</p></div>
           <div className="rounded-2xl bg-slate-50 p-4"><p className="text-xs font-bold text-slate-500">Active exposure</p><p className="mt-1 text-2xl font-black">{money(metrics.loanMetrics.totalExposure)}</p></div>
           <div className="rounded-2xl bg-slate-50 p-4"><p className="text-xs font-bold text-slate-500">DSCR</p><p className="mt-1 text-2xl font-black">{dscr(metrics.dscr)}</p></div>
           <div className="rounded-2xl bg-slate-50 p-4"><p className="text-xs font-bold text-slate-500">Evidence waiting</p><p className="mt-1 text-2xl font-black">{metrics.waitingCount}</p></div>
@@ -547,17 +550,34 @@ export function PartnerClientWorkspace({
                   {documentRequests.length === 0 ? <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">No active document requests yet.</p> : null}
                 </div>
               </div>
-              <div className="rounded-3xl border border-blue-100 bg-blue-50/60 p-5 shadow-sm">
-                <div className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-blue-700" /><h2 className="text-xl font-black">Priority intelligence</h2></div>
-                <div className="mt-4 space-y-3">
-                  {insights.slice(0, 5).map((insight) => (
-                    <div key={String(insight.id)} className="rounded-2xl bg-white p-4 shadow-sm">
-                      <p className="font-bold text-slate-950">{text(insight.title)}</p>
-                      <p className="mt-1 text-sm leading-6 text-slate-600">{text(insight.body)}</p>
-                      {insight.recommendation ? <p className="mt-2 text-sm font-semibold text-blue-800">{text(insight.recommendation)}</p> : null}
-                    </div>
-                  ))}
-                  {insights.length === 0 ? <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">No active insights yet. Ask Copilot for a weekly focus review to refresh rule-based recommendations.</p> : null}
+              <div className="space-y-5">
+                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div><h2 className="text-xl font-black">File readiness</h2><p className="mt-1 text-sm text-slate-600">Evidence completeness, financial coverage, workflow health, and engagement.</p></div>
+                    <div className="text-right"><p className="text-3xl font-black">{metrics.readiness.score}</p><p className="text-xs font-bold text-blue-800">{metrics.readiness.label}</p></div>
+                  </div>
+                  <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${metrics.readiness.score >= 85 ? 'bg-emerald-600' : metrics.readiness.score >= 65 ? 'bg-blue-600' : metrics.readiness.score >= 40 ? 'bg-amber-500' : 'bg-slate-400'}`} style={{ width: `${metrics.readiness.score}%` }} /></div>
+                  <div className="mt-4 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                    <div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-slate-500">Evidence</p><p className="mt-1 text-lg font-black">{metrics.readiness.componentMaxScores.evidenceCompleteness ? `${metrics.readiness.componentScores.evidenceCompleteness}/${metrics.readiness.componentMaxScores.evidenceCompleteness}` : 'N/A'}</p></div>
+                    <div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-slate-500">Financials</p><p className="mt-1 text-lg font-black">{metrics.readiness.componentMaxScores.financialCoverage ? `${metrics.readiness.componentScores.financialCoverage}/${metrics.readiness.componentMaxScores.financialCoverage}` : 'N/A'}</p></div>
+                    <div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-slate-500">Workflow</p><p className="mt-1 text-lg font-black">{metrics.readiness.componentScores.workflowHealth}/{metrics.readiness.componentMaxScores.workflowHealth}</p></div>
+                    <div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-slate-500">Engagement</p><p className="mt-1 text-lg font-black">{metrics.readiness.componentScores.engagement}/{metrics.readiness.componentMaxScores.engagement}</p></div>
+                  </div>
+                  {metrics.readiness.blockers.length ? <div className="mt-4"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Primary blockers</p><ul className="mt-2 space-y-1.5 text-sm text-slate-700">{metrics.readiness.blockers.slice(0, 4).map((blocker) => <li key={blocker} className="flex gap-2"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />{blocker}</li>)}</ul></div> : null}
+                  <p className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-slate-600">Operational file-readiness heuristic only. It does not represent a credit decision, approval likelihood, or lender requirement.</p>
+                </div>
+                <div className="rounded-3xl border border-blue-100 bg-blue-50/60 p-5 shadow-sm">
+                  <div className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-blue-700" /><h2 className="text-xl font-black">Priority intelligence</h2></div>
+                  <div className="mt-4 space-y-3">
+                    {insights.slice(0, 5).map((insight) => (
+                      <div key={String(insight.id)} className="rounded-2xl bg-white p-4 shadow-sm">
+                        <p className="font-bold text-slate-950">{text(insight.title)}</p>
+                        <p className="mt-1 text-sm leading-6 text-slate-600">{text(insight.body)}</p>
+                        {insight.recommendation ? <p className="mt-2 text-sm font-semibold text-blue-800">{text(insight.recommendation)}</p> : null}
+                      </div>
+                    ))}
+                    {insights.length === 0 ? <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">No active insights yet. Ask Copilot for a weekly focus review to refresh rule-based recommendations.</p> : null}
+                  </div>
                 </div>
               </div>
             </div>

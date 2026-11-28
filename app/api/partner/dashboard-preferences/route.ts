@@ -6,7 +6,7 @@ import { partnerApiErrorResponse, requirePartnerOrganizationMembership, requireP
 
 export const runtime = 'nodejs';
 
-const COLUMN_KEYS = ['client','exposure','dscr','package','requests','maturity','status','activity'] as const;
+const COLUMN_KEYS = ['client','readiness','exposure','dscr','package','requests','maturity','status','activity'] as const;
 
 const putSchema = z.object({
   organizationId: z.string().uuid(),
@@ -48,8 +48,8 @@ export async function PUT(req: NextRequest) {
     const row = {
       organization_id: parsed.data.organizationId,
       user_id: auth.user.id,
-      visible_columns: parsed.data.visibleColumns ?? ['client','exposure','dscr','package','requests','maturity','status','activity'],
-      sort_key: parsed.data.sortKey ?? 'nextAction',
+      visible_columns: parsed.data.visibleColumns ?? ['client','readiness','exposure','dscr','package','requests','maturity','status','activity'],
+      sort_key: parsed.data.sortKey ?? 'readiness',
       sort_direction: parsed.data.sortDirection ?? 'asc',
       density: parsed.data.density ?? 'comfortable',
       filters: parsed.data.filters ?? {},
