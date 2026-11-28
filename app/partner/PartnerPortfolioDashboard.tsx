@@ -42,13 +42,13 @@ function serviceLevelLabel(level: string): string {
   return level.charAt(0).toUpperCase() + level.slice(1);
 }
 
-function sortValue(client: PartnerClientSummary, metrics: LoanMetrics | undefined, key: ColumnKey): string | number {
+function sortValue(client: PartnerClientSummary, metrics: LoanMetrics | undefined, key: ColumnKey, aiReviewCount = 0): string | number {
   switch (key) {
     case 'client': return client.businessName || client.fullName || client.email;
     case 'exposure': return metrics?.totalExposure ?? -1;
     case 'dscr': return client.dscr ?? -1;
     case 'package': return client.packageProgressPct ?? -1;
-    case 'requests': return client.overdueRequestCount * 100 + client.submittedRequestCount * 10 + client.waitingRequestCount;
+    case 'requests': return client.overdueRequestCount * 100 + aiReviewCount * 25 + client.submittedRequestCount * 10 + client.waitingRequestCount;
     case 'maturity': return metrics?.nextMaturityDate ?? '9999-12-31';
     case 'status': return client.nextAction;
     case 'activity': return client.lastActivityAt ?? '';
@@ -59,6 +59,7 @@ export function PartnerPortfolioDashboard({
   organizationId,
   initialClients,
   loanMetricsByClient,
+  extractionReviewCountByClient,
   initialVisibleColumns,
   initialSortKey,
   initialSortDirection,
@@ -66,6 +67,7 @@ export function PartnerPortfolioDashboard({
   organizationId: string;
   initialClients: PartnerClientSummary[];
   loanMetricsByClient: Record<string, LoanMetrics>;
+  extractionReviewCountByClient: Record<string, number>;
   initialVisibleColumns: ColumnKey[];
   initialSortKey: ColumnKey;
   initialSortDirection: 'asc' | 'desc';
@@ -86,13 +88,13 @@ export function PartnerPortfolioDashboard({
 
   const sortedClients = useMemo(() => {
     return [...clients].sort((a, b) => {
-      const av = sortValue(a, loanMetricsByClient[a.clientAccountId], sortKey);
-      const bv = sortValue(b, loanMetricsByClient[b.clientAccountId], sortKey);
+      const av = sortValue(a, loanMetricsByClient[a.clientAccountId], sortKey, extractionReviewCountByClient[a.clientAccountId] ?? 0);
+      const bv = sortValue(b, loanMetricsByClient[b.clientAccountId], sortKey, extractionReviewCountByClient[b.clientAccountId] ?? 0);
       const direction = sortDirection === 'asc' ? 1 : -1;
       if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * direction;
       return String(av).localeCompare(String(bv)) * direction;
     });
-  }, [clients, loanMetricsByClient, sortDirection, sortKey]);
+  }, [clients, extractionReviewCountByClient, loanMetricsByClient, sortDirection, sortKey]);
 
   const portfolioTotals = useMemo(() => Object.values(loanMetricsByClient).reduce((totals, metrics) => ({
     exposure: totals.exposure + metrics.totalExposure,
@@ -182,12 +184,13 @@ export function PartnerPortfolioDashboard({
 
   return (
     <section id="portfolio" className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold uppercase text-slate-500">Clients</p><p className="mt-1 text-3xl font-black">{clients.length}</p></div>
         <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold uppercase text-slate-500">Portfolio exposure</p><p className="mt-1 text-3xl font-black">{money(portfolioTotals.exposure)}</p></div>
         <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold uppercase text-slate-500">Active facilities</p><p className="mt-1 text-3xl font-black">{portfolioTotals.activeLoans}</p></div>
         <div className="rounded-3xl border border-blue-200 bg-blue-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-blue-700">Pipeline</p><p className="mt-1 text-3xl font-black text-blue-950">{portfolioTotals.pipeline}</p></div>
         <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-amber-700">Maturing soon</p><p className="mt-1 text-3xl font-black text-amber-950">{portfolioTotals.maturing}</p></div>
+        <div className="rounded-3xl border border-violet-200 bg-violet-50 p-4 shadow-sm"><p className="text-xs font-bold uppercase text-violet-700">AI reviews</p><p className="mt-1 text-3xl font-black text-violet-950">{Object.values(extractionReviewCountByClient).reduce((sum, count) => sum + count, 0)}</p></div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -226,13 +229,14 @@ export function PartnerPortfolioDashboard({
           <tbody>
             {sortedClients.map((client) => {
               const metrics = loanMetricsByClient[client.clientAccountId];
+              const aiReviewCount = extractionReviewCountByClient[client.clientAccountId] ?? 0;
               return (
                 <tr key={client.clientAccountId} className="border-t border-slate-100 hover:bg-blue-50/40">
                   {columnVisible('client') ? <td className="px-4 py-4"><Link href={`/partner/clients/${client.clientAccountId}`} className="font-black text-slate-950 hover:text-blue-700 hover:underline">{client.businessName || client.fullName || client.email}</Link><p className="text-xs text-slate-500">{client.fullName || ''} · {client.email}</p><p className="text-xs font-semibold text-slate-500">{serviceLevelLabel(client.serviceLevel)}</p></td> : null}
                   {columnVisible('exposure') ? <td className="px-4 py-4"><p className="font-black">{money(metrics?.totalExposure)}</p><p className="text-xs text-slate-500">{metrics?.activeLoanCount ?? 0} active · {metrics?.pipelineLoanCount ?? 0} pipeline</p></td> : null}
                   {columnVisible('dscr') ? <td className={`px-4 py-4 font-black ${client.dscr != null && client.dscr < 1.2 ? 'text-amber-700' : ''}`}>{formatDscr(client.dscr)}</td> : null}
                   {columnVisible('package') ? <td className="px-4 py-4"><div className="h-2 w-24 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.max(0, Math.min(100, client.packageProgressPct ?? 0))}%` }} /></div><p className="mt-1 text-xs text-slate-500">{client.packageStatus ?? 'Not started'} · {client.packageProgressPct ?? 0}%</p></td> : null}
-                  {columnVisible('requests') ? <td className="px-4 py-4"><p className="text-xs font-bold text-slate-800">{client.nextAction}</p><p className="text-xs text-slate-500">{client.waitingRequestCount} waiting · {client.submittedRequestCount} review · {client.overdueRequestCount} overdue</p></td> : null}
+                  {columnVisible('requests') ? <td className="px-4 py-4"><p className="text-xs font-bold text-slate-800">{client.nextAction}</p><p className="text-xs text-slate-500">{client.waitingRequestCount} waiting · {client.submittedRequestCount} review · {client.overdueRequestCount} overdue</p>{aiReviewCount ? <p className="mt-1 inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-xs font-black text-violet-800">{aiReviewCount} AI extraction review{aiReviewCount === 1 ? '' : 's'}</p> : null}</td> : null}
                   {columnVisible('maturity') ? <td className="px-4 py-4"><p className="font-bold">{formatDate(metrics?.nextMaturityDate ?? null)}</p><p className="text-xs text-slate-500">{metrics?.maturingSoonCount ?? 0} within 180 days</p></td> : null}
                   {columnVisible('status') ? <td className="px-4 py-4">{client.workspaceConnected ? <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">Connected</span> : <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Invitation pending</span>}</td> : null}
                   {columnVisible('activity') ? <td className="px-4 py-4 text-slate-600">{formatDate(client.lastActivityAt)}</td> : null}
@@ -247,11 +251,13 @@ export function PartnerPortfolioDashboard({
       <div className="grid gap-3 lg:hidden">
         {sortedClients.map((client) => {
           const metrics = loanMetricsByClient[client.clientAccountId];
+          const aiReviewCount = extractionReviewCountByClient[client.clientAccountId] ?? 0;
           return (
             <Link key={client.clientAccountId} href={`/partner/clients/${client.clientAccountId}`} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3"><div><p className="font-black text-slate-950">{client.businessName || client.fullName || client.email}</p><p className="text-xs text-slate-500">{client.email}</p></div><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${client.workspaceConnected ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{client.workspaceConnected ? 'Connected' : 'Pending'}</span></div>
               <div className="mt-4 grid grid-cols-3 gap-2 text-sm"><div><p className="text-xs text-slate-500">Exposure</p><p className="font-bold">{money(metrics?.totalExposure)}</p></div><div><p className="text-xs text-slate-500">DSCR</p><p className="font-bold">{formatDscr(client.dscr)}</p></div><div><p className="text-xs text-slate-500">Overdue</p><p className="font-bold">{client.overdueRequestCount}</p></div></div>
               <p className="mt-3 text-xs font-bold text-blue-800">{client.nextAction}</p>
+              {aiReviewCount ? <p className="mt-2 inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-xs font-black text-violet-800">{aiReviewCount} AI extraction review{aiReviewCount === 1 ? '' : 's'}</p> : null}
             </Link>
           );
         })}

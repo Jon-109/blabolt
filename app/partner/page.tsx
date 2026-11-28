@@ -84,12 +84,26 @@ export default async function PartnerPage() {
     listClientLoans(organization.id),
   ]);
   const admin = getSupabaseAdmin();
-  const { data: dashboardPreferenceRow } = await admin
-    .from('partner_dashboard_preferences')
-    .select('visible_columns,sort_key,sort_direction')
-    .eq('organization_id', organization.id)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const [{ data: dashboardPreferenceRow }, { data: extractionReviewRows }] = await Promise.all([
+    admin
+      .from('partner_dashboard_preferences')
+      .select('visible_columns,sort_key,sort_direction')
+      .eq('organization_id', organization.id)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    admin
+      .from('partner_client_financial_periods')
+      .select('client_account_id')
+      .eq('organization_id', organization.id)
+      .eq('source', 'ai_extraction')
+      .in('review_status', ['pending_review', 'needs_review', 'rejected'])
+      .limit(1000),
+  ]);
+  const extractionReviewCountByClient: Record<string, number> = {};
+  for (const row of extractionReviewRows ?? []) {
+    const clientAccountId = String((row as { client_account_id?: unknown }).client_account_id ?? '');
+    if (clientAccountId) extractionReviewCountByClient[clientAccountId] = (extractionReviewCountByClient[clientAccountId] ?? 0) + 1;
+  }
   const loansByClient = new Map<string, PartnerClientLoan[]>();
   for (const loan of loans) {
     const list = loansByClient.get(loan.clientAccountId) ?? [];
@@ -161,6 +175,7 @@ export default async function PartnerPage() {
               organizationId={organization.id}
               initialClients={clients}
               loanMetricsByClient={loanMetricsByClient}
+              extractionReviewCountByClient={extractionReviewCountByClient}
               initialVisibleColumns={visibleColumns as Array<'client' | 'exposure' | 'dscr' | 'package' | 'requests' | 'maturity' | 'status' | 'activity'>}
               initialSortKey={normalizedSortKey as 'client' | 'exposure' | 'dscr' | 'package' | 'requests' | 'maturity' | 'status' | 'activity'}
               initialSortDirection={sortDirection}
