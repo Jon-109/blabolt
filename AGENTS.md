@@ -40,6 +40,8 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
   `customer.subscription.deleted` so organization plan/seat state stays synchronized.
 - Automatic partner document-request reminders are scheduled in `vercel.json` and require
   `CRON_SECRET` (or `PARTNER_REMINDER_CRON_SECRET`) in production; without the secret the endpoint fails closed.
+- Daily partner readiness snapshots are also scheduled in `vercel.json` and require `CRON_SECRET`
+  (or `PARTNER_SNAPSHOT_CRON_SECRET`) in production.
 - AI financial extraction requires `OPENAI_API_KEY`. It uses `OPENAI_EXTRACTION_MODEL` when set,
   then falls back to `OPENAI_MODEL`, then `gpt-4.1-mini`. Extraction is opt-in per client workspace
   (`ai_extraction_enabled`) because uploaded financial documents are sent to the configured AI provider with

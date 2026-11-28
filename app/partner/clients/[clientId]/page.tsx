@@ -111,6 +111,23 @@ export default async function PartnerClientPage({ params }: PageProps) {
   const coverLetterVersions = loanRequest?.id
     ? await listCoverLetterVersions(admin, String(loanRequest.id), 10)
     : [];
+  const { data: readinessSnapshotRows } = await admin
+    .from('partner_client_readiness_snapshots')
+    .select('snapshot_date,score,band,missing_evidence_count,missing_evidence_urgent_count,consistency_issue_count,consistency_urgent_count,created_at')
+    .eq('organization_id', organization.id)
+    .eq('client_account_id', clientId)
+    .order('snapshot_date', { ascending: false })
+    .limit(8);
+  const readinessSnapshots = ((readinessSnapshotRows ?? []) as AnyRow[]).map((row) => ({
+    snapshotDate: typeof row.snapshot_date === 'string' ? row.snapshot_date : null,
+    score: numberOrNull(row.score),
+    band: typeof row.band === 'string' ? row.band : null,
+    missingEvidenceCount: numberOrNull(row.missing_evidence_count),
+    missingEvidenceUrgentCount: numberOrNull(row.missing_evidence_urgent_count),
+    consistencyIssueCount: numberOrNull(row.consistency_issue_count),
+    consistencyUrgentCount: numberOrNull(row.consistency_urgent_count),
+    createdAt: typeof row.created_at === 'string' ? row.created_at : null,
+  }));
 
   let packageProgressPct: number | null = null;
   let packageNextRequirementName: string | null = null;
@@ -233,6 +250,7 @@ export default async function PartnerClientPage({ params }: PageProps) {
           packageConsistencyChecks={packageConsistencyChecks}
           packageConsistencyHasInputs={packageConsistencyHasInputs}
           missingEvidence={missingEvidence}
+          readinessSnapshots={readinessSnapshots}
         />
       </div>
     </main>

@@ -212,6 +212,7 @@ export function PartnerClientWorkspace({
   packageConsistencyChecks,
   packageConsistencyHasInputs,
   missingEvidence,
+  readinessSnapshots,
 }: {
   organizationId: string;
   organizationReadOnly: boolean;
@@ -228,6 +229,7 @@ export function PartnerClientWorkspace({
   packageConsistencyChecks: PackageConsistencyCheck[];
   packageConsistencyHasInputs: boolean;
   missingEvidence: EvidenceGap[];
+  readinessSnapshots: AnyRow[];
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [settings, setSettings] = useState<WorkspaceSettings>(initialSettings ?? defaultWorkspaceSettings());
@@ -261,6 +263,17 @@ export function PartnerClientWorkspace({
   const clientName = text(client.business_name, text(client.full_name, text(client.email, 'Client')));
   const periodPlan = useMemo(() => buildFinancialPeriodPlan(settings.financialPeriodConfig), [settings.financialPeriodConfig]);
   const coverLetterReview = useMemo(() => deriveCoverLetterReviewSummary(coverLetterVersions), [coverLetterVersions]);
+  const readinessTrend = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const priorSnapshot = readinessSnapshots.find((snapshot) => typeof snapshot.snapshotDate === 'string' && snapshot.snapshotDate < today && numericValue(snapshot.score) != null)
+      ?? readinessSnapshots.find((snapshot) => numericValue(snapshot.score) != null)
+      ?? null;
+    const priorScore = numericValue(priorSnapshot?.score);
+    return priorScore == null ? null : {
+      delta: metrics.readiness.score - priorScore,
+      snapshotDate: typeof priorSnapshot?.snapshotDate === 'string' ? priorSnapshot.snapshotDate : null,
+    };
+  }, [metrics.readiness.score, readinessSnapshots]);
   const activeLoans = loans.filter((loan) => ['active', 'watch', 'approved', 'closing', 'renewed'].includes(loan.status));
   const pipelineLoans = loans.filter((loan) => ['proposed', 'application', 'underwriting'].includes(loan.status));
   const historicalLoans = loans.filter((loan) => !activeLoans.includes(loan) && !pipelineLoans.includes(loan));
@@ -720,6 +733,7 @@ export function PartnerClientWorkspace({
                     <div className="text-right"><p className="text-3xl font-black">{metrics.readiness.score}</p><p className="text-xs font-bold text-blue-800">{metrics.readiness.label}</p></div>
                   </div>
                   <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${metrics.readiness.score >= 85 ? 'bg-emerald-600' : metrics.readiness.score >= 65 ? 'bg-blue-600' : metrics.readiness.score >= 40 ? 'bg-amber-500' : 'bg-slate-400'}`} style={{ width: `${metrics.readiness.score}%` }} /></div>
+                  {readinessTrend ? <p className={`mt-2 text-xs font-black ${readinessTrend.delta > 0 ? 'text-emerald-700' : readinessTrend.delta < 0 ? 'text-rose-700' : 'text-slate-500'}`}>{readinessTrend.delta > 0 ? '+' : ''}{readinessTrend.delta} pts vs prior daily snapshot{readinessTrend.snapshotDate ? ` (${readinessTrend.snapshotDate})` : ''}</p> : <p className="mt-2 text-xs font-semibold text-slate-500">Daily readiness snapshots will appear here after the first scheduled capture.</p>}
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                     <div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-slate-500">Evidence</p><p className="mt-1 text-lg font-black">{metrics.readiness.componentMaxScores.evidenceCompleteness ? `${metrics.readiness.componentScores.evidenceCompleteness}/${metrics.readiness.componentMaxScores.evidenceCompleteness}` : 'N/A'}</p></div>
                     <div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-slate-500">Financials</p><p className="mt-1 text-lg font-black">{metrics.readiness.componentMaxScores.financialCoverage ? `${metrics.readiness.componentScores.financialCoverage}/${metrics.readiness.componentMaxScores.financialCoverage}` : 'N/A'}</p></div>
