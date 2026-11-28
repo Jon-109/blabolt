@@ -6,15 +6,20 @@ const homePageUrl = 'https://www.businesslendingadvocate.com/';
 const homeOgImage = 'https://www.businesslendingadvocate.com/images/hero.png';
 
 export const metadata: Metadata = {
-  title: 'Business Loan Readiness, Free Cash Flow Analysis, and Loan Packaging',
+  title: 'Business Lending Advocate | Pre-Underwriting OS for Business Loans',
   description:
-    'Analyze business loan repayment strength for free, create lender-ready financial documents including SBA Form 413, and build one organized loan package.',
+    'Turn scattered borrower financials, documents, and loan narratives into lender-ready files with cash-flow analysis, guided templates, packaging, and partner portfolio visibility.',
   keywords: [
+    'pre-underwriting software',
+    'borrower readiness platform',
     'free DSCR calculator',
     'business loan calculator',
     'debt service coverage ratio',
     'business loan packaging',
     'free cash flow analysis',
+    'financial spreading software',
+    'banker portfolio dashboard',
+    'broker borrower portal',
     'SBA Form 413',
     'SBA 7a loan packaging',
     'lender ready financial templates',
@@ -27,9 +32,9 @@ export const metadata: Metadata = {
   category: 'finance',
   openGraph: {
     siteName: 'Business Lending Advocate',
-    title: 'Know What Lenders Will See Before You Apply',
+    title: 'The Pre-Underwriting Operating System for Business Lending',
     description:
-      'Run a free bank-level cash flow analysis, create SBA and lender-ready documents, and build one organized business loan package.',
+      'Structure borrower financials, evidence, narratives, and partner portfolio visibility before a deal reaches underwriting.',
     url: homePageUrl,
     type: 'website',
     images: [
@@ -43,9 +48,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Know What Lenders Will See Before You Apply',
+    title: 'The Pre-Underwriting Operating System for Business Lending',
     description:
-      'Run a free bank-level cash flow analysis, create SBA and lender-ready documents, and build one organized business loan package.',
+      'Structure borrower financials, evidence, narratives, and partner portfolio visibility before a deal reaches underwriting.',
     images: [homeOgImage],
   },
   robots: {
@@ -71,7 +76,7 @@ const homePageSchema = {
       url: homePageUrl,
       logo: 'https://www.businesslendingadvocate.com/images/Logo.png',
       description:
-        'Business loan guidance focused on DSCR analysis, loan packaging, and lender-readiness support for small-business owners.',
+        'Pre-underwriting borrower readiness infrastructure combining DSCR analysis, guided evidence collection, financial spreading, loan packaging, and partner portfolio visibility.',
     },
     {
       '@type': 'WebSite',
@@ -87,9 +92,9 @@ const homePageSchema = {
       '@type': 'WebPage',
       '@id': `${homePageUrl}#webpage`,
       url: homePageUrl,
-      name: 'Business Loan Readiness, Free Cash Flow Analysis, and Loan Packaging',
+      name: 'Business Lending Advocate | Pre-Underwriting OS for Business Loans',
       description:
-        'Analyze repayment strength for free, create lender-ready financial documents including SBA Form 413, and build one organized business loan package.',
+        'Analyze repayment strength, structure borrower evidence, create lender-ready documents, and manage borrower readiness across partner portfolios.',
       inLanguage: 'en-US',
       isPartOf: {
         '@id': `${homePageUrl}#website`,
@@ -123,6 +128,14 @@ const homePageSchema = {
             serviceType: 'Loan packaging service',
             url: 'https://www.businesslendingadvocate.com/loan-packaging',
             description: 'Guided document preparation, templates, and lender-ready packaging support.',
+          },
+          {
+            '@type': 'Service',
+            position: 4,
+            name: 'Partner Portfolio OS',
+            serviceType: 'Borrower readiness and portfolio workflow software',
+            url: 'https://www.businesslendingadvocate.com/partner',
+            description: 'Multi-client borrower readiness, evidence collection, financial spreading, review workflows, and portfolio visibility for bankers, brokers, CPAs, and advisors.',
           },
         ],
       },
