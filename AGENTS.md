@@ -28,9 +28,11 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
 - `npm test` — vitest suite (tests/)
 - `npm run test:e2e` — Playwright critical smoke tests; runs its own dev server on port 3100 with dummy env vars
 - `npm run typecheck` — tsc
-- `npm run build` — production build; NOTE: intermittently fails in `next/font`
-  due to build-time Google Fonts fetching (network flakiness, not code). Retry
-  usually passes; `rm -rf .next` first if it persists.
+- `npm run build` — production build. Do not run it while the port-3000 dev
+  server is actively using `.next`; stop/restart the dev server or clear `.next`
+  afterward. Next.js is patched through `patch-package` (`patches/next+15.5.31.patch`)
+  for the intermittent Google Fonts extensionless-URL loader crash fixed upstream
+  only in newer major versions.
 
 ## Partner portal operations
 
