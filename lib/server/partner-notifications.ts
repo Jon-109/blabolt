@@ -129,8 +129,8 @@ export async function sendClientInvitationAcceptedEmail(input: {
     html: emailShell(`
       <h2 style="color:#047857">Client invitation accepted</h2>
       <p>${client} securely connected their workspace to ${org}.</p>
-      <p>You can now create document requests, track evidence, and review submissions from the Partner Portal.</p>
-      ${button(`${getPublicSiteUrl()}/partner`, 'Open Partner Portal')}
+      <p>You can now create document requests, track evidence, and review submissions from the loan dashboard.</p>
+      ${button(`${getPublicSiteUrl()}/partner`, 'Open Loan Dashboard')}
     `),
   });
 }
@@ -153,7 +153,7 @@ export async function sendDocumentRequestSubmittedEmail(requestId: string) {
       <h2 style="color:#1d4ed8">Document submitted for review</h2>
       <p>${client} submitted evidence for <strong>${title}</strong>.</p>
       ${context.businessName ? `<p><strong>Business:</strong> ${escapeEmailHtml(context.businessName)}</p>` : ''}
-      <p>Open the Partner Portal to review the evidence and approve it or request corrections.</p>
+      <p>Open the loan dashboard to review the evidence and approve it or request corrections.</p>
       ${button(`${getPublicSiteUrl()}/partner`, 'Review Submission')}
     `),
   });
@@ -211,7 +211,7 @@ export async function sendDocumentRequestNoteEmail(requestId: string, actorRole:
     html: emailShell(`
       <h2 style="color:#1d4ed8">${heading}</h2>
       <p>${message}</p>
-      ${button(`${getPublicSiteUrl()}${actorRole === 'borrower' ? '/partner' : '/customer-dashboard'}`, actorRole === 'borrower' ? 'Open Partner Portal' : 'Open Your Dashboard')}
+      ${button(`${getPublicSiteUrl()}${actorRole === 'borrower' ? '/partner' : '/customer-dashboard'}`, actorRole === 'borrower' ? 'Open Loan Dashboard' : 'Open Your Dashboard')}
     `),
   });
   return true;

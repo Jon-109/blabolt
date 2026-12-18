@@ -6,9 +6,9 @@ const homePageUrl = 'https://www.businesslendingadvocate.com/';
 const homeOgImage = 'https://www.businesslendingadvocate.com/images/og-preunderwriting-os.png';
 
 export const metadata: Metadata = {
-  title: 'Business Lending Advocate | Pre-Underwriting OS for Business Loans',
+  title: 'Business Lending Advocate | Business Loan Readiness Platform',
   description:
-    'Turn scattered borrower financials, documents, and loan narratives into lender-ready files with cash-flow analysis, guided templates, packaging, and partner portfolio visibility.',
+    'Turn scattered borrower financials, documents, and loan narratives into lender-ready files with cash-flow analysis, guided templates, packaging, and clear client-file tracking.',
   keywords: [
     'pre-underwriting software',
     'borrower readiness platform',
@@ -32,9 +32,9 @@ export const metadata: Metadata = {
   category: 'finance',
   openGraph: {
     siteName: 'Business Lending Advocate',
-    title: 'The Pre-Underwriting Operating System for Business Lending',
+    title: 'Business Loan Readiness Platform for Borrowers and Advisors',
     description:
-      'Structure borrower financials, evidence, narratives, and partner portfolio visibility before a deal reaches underwriting.',
+      'Structure borrower financials, evidence, narratives, and client progress before a deal reaches underwriting.',
     url: homePageUrl,
     type: 'website',
     images: [
@@ -42,15 +42,15 @@ export const metadata: Metadata = {
         url: homeOgImage,
         width: 1200,
         height: 630,
-        alt: 'Business Lending Advocate pre-underwriting operating system diagram',
+        alt: 'Business Lending Advocate loan readiness workflow diagram',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'The Pre-Underwriting Operating System for Business Lending',
+    title: 'Business Loan Readiness Platform for Borrowers and Advisors',
     description:
-      'Structure borrower financials, evidence, narratives, and partner portfolio visibility before a deal reaches underwriting.',
+      'Structure borrower financials, evidence, narratives, and client progress before a deal reaches underwriting.',
     images: [homeOgImage],
   },
   robots: {
@@ -76,7 +76,7 @@ const homePageSchema = {
       url: homePageUrl,
       logo: 'https://www.businesslendingadvocate.com/images/Logo.png',
       description:
-        'Pre-underwriting borrower readiness infrastructure combining DSCR analysis, guided evidence collection, financial spreading, loan packaging, and partner portfolio visibility.',
+        'Business loan readiness software combining DSCR analysis, guided evidence collection, financial spreading, loan packaging, and clear client-file tracking.',
     },
     {
       '@type': 'WebSite',
@@ -92,9 +92,9 @@ const homePageSchema = {
       '@type': 'WebPage',
       '@id': `${homePageUrl}#webpage`,
       url: homePageUrl,
-      name: 'Business Lending Advocate | Pre-Underwriting OS for Business Loans',
+      name: 'Business Lending Advocate | Business Loan Readiness Platform',
       description:
-        'Analyze repayment strength, structure borrower evidence, create lender-ready documents, and manage borrower readiness across partner portfolios.',
+        'Analyze repayment strength, structure borrower evidence, create lender-ready documents, and manage borrower readiness across client files.',
       inLanguage: 'en-US',
       isPartOf: {
         '@id': `${homePageUrl}#website`,
@@ -132,10 +132,10 @@ const homePageSchema = {
           {
             '@type': 'Service',
             position: 4,
-            name: 'Partner Portfolio OS',
-            serviceType: 'Borrower readiness and portfolio workflow software',
+            name: 'Loan Dashboard',
+            serviceType: 'Borrower readiness and client workflow software',
             url: 'https://www.businesslendingadvocate.com/partner',
-            description: 'Multi-client borrower readiness, evidence collection, financial spreading, review workflows, and portfolio visibility for bankers, brokers, CPAs, and advisors.',
+            description: 'Multi-client borrower readiness, evidence collection, financial spreading, review workflows, and client-file visibility for bankers, brokers, CPAs, and advisors.',
           },
         ],
       },

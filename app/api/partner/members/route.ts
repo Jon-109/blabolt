@@ -91,11 +91,11 @@ async function sendInvitationEmail(input: { email: string; organizationName: str
     from: config.from,
     to: input.email,
     replyTo: config.replyTo,
-    subject: `${input.organizationName} invited you to BLA Partner Portal`,
+    subject: `${input.organizationName} invited you to BLA Loan Dashboard`,
     html: `
       <div style="font-family:Arial,sans-serif;line-height:1.5;color:#0f172a">
         <h2 style="color:#1d4ed8">You have been invited to join ${escapedOrg}</h2>
-        <p>${escapedInviter} invited you to collaborate in the Business Lending Advocate Partner Portal.</p>
+        <p>${escapedInviter} invited you to collaborate in the Business Lending Advocate Loan Dashboard.</p>
         <p><a href="${escapedUrl}" style="display:inline-block;background:#1d4ed8;color:white;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:bold">Accept Invitation</a></p>
         <p style="font-size:13px;color:#475569">This invitation expires in 14 days. If you were not expecting it, you can ignore this email.</p>
       </div>

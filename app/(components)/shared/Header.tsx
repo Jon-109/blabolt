@@ -582,7 +582,7 @@ const Header = () => {
                     />
                     <MenuItem
                       href="/partner"
-                      label="Partner Portal"
+                      label="Loan Dashboard"
                       onClick={() => setIsMobileMenuOpen(false)}
                       id="header-mobile-link-partner-portal"
                     />

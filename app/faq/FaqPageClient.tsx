@@ -8,7 +8,6 @@ import {
   Banknote,
   BriefcaseBusiness,
   Calculator,
-  ChevronDown,
   FileCheck2,
   Handshake,
   Landmark,
@@ -112,29 +111,29 @@ const categories: FaqCategory[] = [
     ],
   },
   {
-    name: 'Partner Portfolio OS',
+    name: 'Loan Dashboard',
     description: 'For bankers, brokers, CPAs, fractional CFOs, consultants, and advisors managing multiple borrowers.',
     icon: Radar,
     faqs: [
       {
-        question: 'What is the Partner Portal?',
-        answer: 'Partner Portfolio OS is a multi-client operating workspace. Partners can connect borrower workspaces, track readiness, monitor document requests, review financial extraction, manage loans and maturities, identify evidence gaps, and see package consistency issues across a portfolio.',
-        cta: { href: '/partner', label: 'Explore Partner Portfolio OS' },
+        question: 'What is the loan dashboard?',
+        answer: 'The loan dashboard is a workspace for managing multiple borrower files. Partners can connect borrower workspaces, track readiness, monitor document requests, review financial extraction, manage loans and maturities, identify evidence gaps, and see package consistency issues across their client base.',
+        cta: { href: '/partner', label: 'Explore Loan Dashboard' },
       },
       {
         question: 'Do borrowers pay when a partner invites them?',
         answer: 'No. Borrower workspaces are included as part of the partner relationship. The borrower receives guided inputs, templates, uploads, cash-flow analysis, packaging collaboration, and clear next steps without buying separate access.',
       },
       {
-        question: 'What are the new December launch upgrades?',
-        answer: 'The partner workspace now includes transparent file-readiness scoring, missing-evidence detection, consistency warnings, loan portfolio tracking, action-center notifications, opt-in AI financial extraction review, cover-letter review states, team controls, billing management, and audit history.',
+        question: 'What loan dashboard features are included?',
+        answer: 'The loan dashboard includes transparent file-readiness scoring, missing-evidence detection, consistency warnings, loan portfolio tracking, action-center notifications, opt-in AI financial extraction review, cover-letter review states, team controls, billing management, and audit history.',
       },
       {
         question: 'How does AI financial extraction work?',
         answer: 'AI extraction is opt-in per client workspace. When enabled, uploaded income-statement and tax-return files can be converted into structured financial periods with confidence metadata. Partners review the extracted inputs, compare them with current values, inspect source documents, and approve or flag the result before relying on it.',
       },
       {
-        question: 'What does Partner Portfolio OS cost?',
+        question: 'What does the loan dashboard cost?',
         answer: 'Partners can start with a 14-day trial and no credit card. After the trial, self-serve plans are Solo Advisor at $149 per month, Professional Team at $399 per month, and Banker/Broker Office at $899 per month. Enterprise volume, white labeling, and bank rollouts are custom.',
       },
     ],
@@ -196,14 +195,14 @@ export default function FaqPageClient() {
             Clear answers before you apply, package, or partner.
           </h1>
           <p className="mx-auto mt-4 max-w-3xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7">
-            Learn how cash-flow analysis, loan packaging, lender outreach, templates, SBA preparation, and Partner Portfolio OS fit together.
+            Learn how cash-flow analysis, loan packaging, lender outreach, templates, SBA preparation, and the loan dashboard fit together.
           </p>
           <div className="relative mx-auto mt-6 max-w-2xl">
             <input
               type="search"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Search DSCR, packaging, brokering, partner portal, SBA..."
+              placeholder="Search DSCR, packaging, brokering, loan dashboard, SBA..."
               className="h-12 w-full rounded-2xl border border-white/15 bg-white/95 py-4 pl-12 pr-4 text-sm font-semibold text-slate-950 shadow-2xl outline-none transition focus:border-amber-300 focus:ring-4 focus:ring-amber-300/20"
             />
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
@@ -270,7 +269,7 @@ export default function FaqPageClient() {
             {[
               { title: 'Check repayment first', text: 'Run the free cash-flow analysis before choosing a loan path.', href: '/cash-flow-analysis', label: 'Start analysis', icon: Calculator },
               { title: 'Build the lender file', text: 'Use templates, packaging, or brokering based on how much support you want.', href: '/loan-services', label: 'Compare services', icon: BriefcaseBusiness },
-              { title: 'Manage many borrowers', text: 'Use Partner Portfolio OS if you advise or manage multiple client files.', href: '/partner', label: 'Explore partner OS', icon: Radar },
+              { title: 'Manage many borrowers', text: 'Use the loan dashboard if you advise or manage multiple client files.', href: '/partner', label: 'Explore Loan Dashboard', icon: Radar },
             ].map((item) => {
               const Icon = item.icon;
               return (

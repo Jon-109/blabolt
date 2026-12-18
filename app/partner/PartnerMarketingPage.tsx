@@ -435,10 +435,10 @@ export default function PartnerMarketingPage() {
           <div className="grid min-w-0 gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-end">
             <div className="min-w-0 max-w-full">
               <div className="inline-flex items-center gap-2 border-x-2 border-amber-300 px-3 text-[9px] font-bold uppercase tracking-[0.14em] text-cyan-100 sm:text-xs sm:tracking-[0.18em]">
-                <Landmark className="h-4 w-4" />December 1 launch · Partner Portfolio OS
+                <Landmark className="h-4 w-4" />For bankers, brokers, and advisors
               </div>
               <h1 className={`${headingFont.className} mt-4 max-w-[18ch] break-words text-[1.9rem] font-extrabold leading-[0.98] tracking-[-0.045em] text-balance sm:text-5xl lg:text-[3.55rem]`}>
-                The operating system for professionals who move borrower files.
+                Manage every borrower file in one place.
               </h1>
               <p className="mt-4 max-w-full text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7">
                 Bankers, brokers, CPAs, fractional CFOs, and advisors can connect borrower workspaces, collect evidence, review financial extraction, resolve package issues, and monitor an entire client portfolio before a deal reaches underwriting.
@@ -477,7 +477,7 @@ export default function PartnerMarketingPage() {
           <div id="partner-product" className="scroll-mt-24">
             <PartnerProductPreview />
           </div>
-          <p className="mt-3 text-center text-xs font-semibold text-slate-400">Product preview uses demo data inside the real Partner Portfolio OS interface.</p>
+          <p className="mt-3 text-center text-xs font-semibold text-slate-400">Product preview uses demo data inside the real loan dashboard interface.</p>
         </div>
       </section>
 
@@ -497,7 +497,7 @@ export default function PartnerMarketingPage() {
 
       <section className="bg-[#f7f8f6] py-9 sm:py-11">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="What the workspace does" title="One operating layer across the borrower relationship." description="The Partner Portal is not a static CRM. It coordinates borrower inputs, evidence, financial review, loan-package readiness, and portfolio monitoring in one system." />
+          <SectionHeading eyebrow="What the workspace does" title="One workspace for the entire borrower relationship." description="The loan dashboard is not a static CRM. It coordinates borrower inputs, evidence, financial review, loan-package readiness, and client monitoring in one system." />
           <div className="mt-6 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {operatingCapabilities.map((capability) => {
               const Icon = capability.icon;
@@ -516,7 +516,7 @@ export default function PartnerMarketingPage() {
       <section className="home-ink-panel relative overflow-hidden bg-[#081b28] py-9 text-white sm:py-11">
         <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.08]" />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading light eyebrow="New for December 1" title="The launch upgrades turn client management into file intelligence." description="These are live product capabilities, not roadmap concepts. They help partners see what is missing, what conflicts, what needs review, and which borrower file is closest to lender-ready." />
+          <SectionHeading light eyebrow="Built-in file intelligence" title="See what is missing, what conflicts, and what is ready for review." description="These are live product capabilities, not roadmap concepts. They help partners understand evidence gaps, consistency issues, review needs, and which borrower file is closest to lender-ready." />
           <div className="mt-6 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {launchUpgrades.map(([title, text]) => (
               <article key={title} className="rounded-2xl border border-white/10 bg-white/[0.055] p-4">
@@ -557,7 +557,7 @@ export default function PartnerMarketingPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-6 lg:grid-cols-[0.72fr_1.28fr] lg:items-start">
             <div>
-              <SectionHeading eyebrow="Plans and launch access" title="Start with a trial, then choose the workspace size that fits your book." description={`Every plan includes borrower workspaces, portfolio visibility, document requests, action-center notifications, team controls, audit history, and the December file-intelligence upgrades. The trial lasts ${PARTNER_TRIAL_DAYS} days and does not require a credit card.`} />
+              <SectionHeading eyebrow="Plans and pricing" title="Start with a trial, then choose the workspace size that fits your book." description={`Every plan includes borrower workspaces, client visibility, document requests, action-center notifications, team controls, audit history, and built-in file intelligence. The trial lasts ${PARTNER_TRIAL_DAYS} days and does not require a credit card.`} />
               <div className="mt-5 rounded-2xl border border-cyan-200 bg-cyan-50 p-4">
                 <p className="flex items-center gap-2 text-sm font-extrabold text-cyan-950"><LockKeyhole className="h-4 w-4" />AI extraction is controlled per client workspace.</p>
                 <p className="mt-2 text-sm leading-6 text-cyan-900">It is available only when the partner enables it for that client. Uploaded financial documents are processed for structured extraction with review states and source-document traceability.</p>
@@ -620,9 +620,9 @@ export default function PartnerMarketingPage() {
       <section className="relative overflow-hidden bg-[#071824] py-10 text-white sm:py-12">
         <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.1]" />
         <div className="relative mx-auto max-w-5xl px-4 text-center sm:px-6">
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-300">December 1 partner launch</p>
-          <h2 className={`${headingFont.className} mx-auto mt-2 max-w-[22ch] text-3xl font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-4xl`}>Run your borrower book like an operating system, not an inbox.</h2>
-          <p className="mx-auto mt-3 max-w-3xl text-sm leading-6 text-slate-300 sm:text-base">Start the trial, add a client, configure the workspace, and see how quickly scattered borrower work becomes visible portfolio intelligence.</p>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-300">Loan dashboard</p>
+          <h2 className={`${headingFont.className} mx-auto mt-2 max-w-[22ch] text-3xl font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-4xl`}>Run your borrower book in one workspace, not an inbox.</h2>
+          <p className="mx-auto mt-3 max-w-3xl text-sm leading-6 text-slate-300 sm:text-base">Start the trial, add a client, configure the workspace, and see how quickly scattered borrower work becomes easy to track.</p>
           <div className="mx-auto mt-6 grid w-full max-w-2xl gap-2.5 sm:grid-cols-2">
             <Link href="/login?redirectTo=%2Fpartner" className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-[#ffda88]">Start Partner Trial <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
             <button type="button" onClick={() => setIsContactModalOpen(true)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-bold text-white transition hover:bg-white/[0.1]">Talk About Enterprise <BellRing className="h-4 w-4" /></button>

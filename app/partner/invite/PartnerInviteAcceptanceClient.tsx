@@ -68,12 +68,12 @@ export function PartnerInviteAcceptanceClient() {
       {organizationName ? <p className="mt-2 font-bold text-slate-950">{organizationName}</p> : null}
       {status === 'success' ? (
         <button type="button" onClick={() => router.replace('/partner')} className="mt-6 rounded-2xl bg-blue-700 px-6 py-3 text-sm font-bold text-white hover:bg-blue-800">
-          Open Partner Portal
+          Open Loan Dashboard
         </button>
       ) : null}
       {status === 'error' ? (
         <Link href="/partner" className="mt-6 inline-flex rounded-2xl border border-slate-300 px-6 py-3 text-sm font-bold text-slate-700">
-          Go to Partner Portal
+          Go to Loan Dashboard
         </Link>
       ) : null}
     </div>

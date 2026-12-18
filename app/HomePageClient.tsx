@@ -104,7 +104,7 @@ const differentiators = [
 ];
 
 const partnerFeatures = [
-  { title: 'Portfolio command center', description: 'Sort clients by readiness, exposure, DSCR, package completion, document requests, maturities, status, and activity.', icon: Radar },
+  { title: 'Client command center', description: 'Sort clients by readiness, exposure, DSCR, package completion, document requests, maturities, status, and activity.', icon: Radar },
   { title: 'Dedicated borrower workspaces', description: 'Each client gets guided templates, uploads, analysis, packaging, and the controls you configure for their file.', icon: Users },
   { title: 'Evidence request workflows', description: 'Request, track, remind, and review borrower documents without losing the thread in email.', icon: ClipboardCheck },
   { title: 'Financial spreading + extraction', description: 'Use banker-friendly prior-years-plus-YTD entry or opt into governed AI extraction with confidence and review metadata.', icon: ScanSearch },
@@ -149,20 +149,19 @@ function SectionHeading({ eyebrow, title, description, light = false, centered =
 
 function OperatingLayerVisual() {
   const inputRows = [
-    { y: 52, label: 'Tax returns + P&L', detail: 'Historical performance' },
-    { y: 120, label: 'Bank + debt data', detail: 'Obligations and liquidity' },
-    { y: 188, label: 'Guided templates', detail: 'Borrower-friendly evidence' },
-    { y: 256, label: 'Owner narrative', detail: 'Use of funds + repayment' },
+    { y: 28, label: 'Tax returns + P&L', detail: 'Historical performance' },
+    { y: 96, label: 'Bank + debt data', detail: 'Obligations and liquidity' },
+    { y: 164, label: 'Guided templates', detail: 'Borrower-friendly evidence' },
+    { y: 232, label: 'Owner narrative', detail: 'Use of funds + repayment' },
   ];
   const outputRows = [
-    { y: 52, label: 'DSCR brief', detail: 'Repayment context' },
-    { y: 120, label: 'Evidence checklist', detail: 'Gaps + status' },
-    { y: 188, label: 'Cover letter', detail: 'Reviewed narrative' },
-    { y: 256, label: 'Lender package', detail: 'Portable borrower file' },
+    { y: 62, label: 'DSCR brief', detail: 'Repayment context' },
+    { y: 164, label: 'Cover letter', detail: 'Reviewed narrative' },
+    { y: 266, label: 'Lender package', detail: 'Portable borrower file' },
   ];
 
   return (
-    <figure className="home-os-visual relative min-w-0 overflow-hidden rounded-[1.7rem] border border-white/10 bg-[#06121d]/90 p-2 shadow-[0_34px_100px_-45px_rgba(0,0,0,0.9)] sm:p-3">
+    <figure className="home-os-visual relative flex min-w-0 flex-col overflow-hidden rounded-[1.7rem] border border-white/10 bg-[#06121d]/90 p-2 shadow-[0_34px_100px_-45px_rgba(0,0,0,0.9)]">
       <div className="relative z-10 p-4 sm:hidden" aria-hidden="true">
         <p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-200">Borrower inputs</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
@@ -178,14 +177,11 @@ function OperatingLayerVisual() {
         <div className="grid grid-cols-2 gap-2">
           {outputRows.map((row) => <div key={row.label} className="rounded-xl border border-amber-200/20 bg-amber-200/[0.07] px-3 py-2"><p className="text-xs font-extrabold text-amber-100">{row.label}</p><p className="mt-0.5 text-[10px] text-slate-400">{row.detail}</p></div>)}
         </div>
-        <div className="mt-3 rounded-2xl border border-cyan-200/15 bg-slate-950/60 p-3">
-          <div className="flex items-center justify-between gap-3"><p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-200">Partner Portfolio OS</p><p className="text-[9px] text-slate-500">live readiness</p></div>
-          {[['Mesa Verde Equipment', 'package ready', 'w-[86%]', 'bg-emerald-300'], ['Northline Cafe Group', '2 evidence gaps', 'w-[58%]', 'bg-amber-300'], ['Harbor Dental Partners', 'review requested', 'w-[72%]', 'bg-cyan-300']].map(([client, status, width, color]) => <div key={client} className="mt-2"><div className="flex items-center justify-between gap-2 text-[10px]"><span className="font-bold text-slate-200">{client}</span><span className="text-slate-500">{status}</span></div><div className="mt-1 h-1 rounded-full bg-slate-700/70"><div className={`h-1 rounded-full ${width} ${color}`} /></div></div>)}
-        </div>
       </div>
-      <svg viewBox="0 0 720 520" className="relative z-10 hidden h-auto w-full sm:block" role="img" aria-labelledby="home-os-visual-title home-os-visual-desc">
-        <title id="home-os-visual-title">Business Lending Advocate operating layer diagram</title>
-        <desc id="home-os-visual-desc">Animated diagram showing borrower financial evidence moving through the BLA readiness layer and emerging as lender-ready outputs and portfolio visibility.</desc>
+      <div className="relative z-10 hidden flex-1 items-center sm:flex">
+      <svg viewBox="0 0 720 335" className="h-auto w-full" role="img" aria-labelledby="home-os-visual-title home-os-visual-desc">
+        <title id="home-os-visual-title">Business Lending Advocate loan readiness workflow diagram</title>
+        <desc id="home-os-visual-desc">Animated diagram showing borrower financial evidence moving through BLA and emerging as lender-ready outputs and client visibility.</desc>
         <defs>
           <linearGradient id="home-os-core" x1="0" x2="1" y1="0" y2="1">
             <stop offset="0%" stopColor="#0f5063" />
@@ -201,12 +197,12 @@ function OperatingLayerVisual() {
           </filter>
         </defs>
 
-        <circle cx="360" cy="215" r="126" fill="#0e7490" opacity="0.12" filter="url(#home-os-blur)" />
-        <circle cx="360" cy="215" r="94" fill="none" stroke="rgba(103,232,249,.24)" strokeWidth="1.2" strokeDasharray="4 10" className="home-os-orbit" />
-        <circle cx="360" cy="215" r="72" fill="none" stroke="rgba(245,200,106,.24)" strokeWidth="1" strokeDasharray="3 8" className="home-os-orbit home-os-orbit-reverse" />
+        <circle cx="360" cy="190" r="126" fill="#0e7490" opacity="0.12" filter="url(#home-os-blur)" />
+        <circle cx="360" cy="190" r="94" fill="none" stroke="rgba(103,232,249,.24)" strokeWidth="1.2" strokeDasharray="4 10" className="home-os-orbit" />
+        <circle cx="360" cy="190" r="72" fill="none" stroke="rgba(245,200,106,.24)" strokeWidth="1" strokeDasharray="3 8" className="home-os-orbit home-os-orbit-reverse" />
 
         {inputRows.map((row, index) => {
-          const path = `M 200 ${row.y + 23} C 238 ${row.y + 23}, 240 215, 282 215`;
+          const path = `M 200 ${row.y + 23} C 238 ${row.y + 23}, 240 190, 282 190`;
           return (
             <g key={row.label}>
               <path d={path} fill="none" stroke="rgba(103,232,249,.34)" strokeWidth="1.6" className="home-os-flow" style={{ animationDelay: `${index * -0.7}s` }} />
@@ -222,7 +218,7 @@ function OperatingLayerVisual() {
         })}
 
         {outputRows.map((row, index) => {
-          const path = `M 438 215 C 478 215, 480 ${row.y + 23}, 520 ${row.y + 23}`;
+          const path = `M 438 190 C 478 190, 480 ${row.y + 23}, 520 ${row.y + 23}`;
           return (
             <g key={row.label}>
               <path d={path} fill="none" stroke="rgba(245,200,106,.34)" strokeWidth="1.6" className="home-os-flow" style={{ animationDelay: `${index * -0.55}s` }} />
@@ -237,32 +233,16 @@ function OperatingLayerVisual() {
           );
         })}
 
-        <rect x="282" y="151" width="156" height="128" rx="28" fill="url(#home-os-core)" stroke="rgba(245,200,106,.52)" strokeWidth="1.4" />
-        <path d="M300 170h120M300 260h120" stroke="rgba(255,255,255,.08)" strokeWidth="1" />
-        <text x="360" y="199" textAnchor="middle" fill="#ffffff" fontSize="28" fontWeight="800" letterSpacing="1.5">BLA</text>
-        <text x="360" y="220" textAnchor="middle" fill="#f5c86a" fontSize="10" fontWeight="800" letterSpacing="2">READINESS LAYER</text>
-        <text x="360" y="242" textAnchor="middle" fill="#a5f3fc" fontSize="9.5">structure • validate • package</text>
-        <line x1="305" x2="415" y1="246" y2="246" stroke="url(#home-os-gold)" strokeWidth="2.5" strokeLinecap="round" className="home-os-scanline" opacity="0.72" />
-
-        <rect x="112" y="350" width="496" height="132" rx="24" fill="rgba(2,8,23,.72)" stroke="rgba(103,232,249,.18)" />
-        <text x="140" y="378" fill="#67e8f9" fontSize="10" fontWeight="800" letterSpacing="1.8">PARTNER PORTFOLIO OS</text>
-        <text x="580" y="378" textAnchor="end" fill="#64748b" fontSize="9.5">live readiness view</text>
-        {[
-          { y: 402, client: 'Mesa Verde Equipment', status: 'package ready', width: 152, color: '#34d399' },
-          { y: 430, client: 'Northline Cafe Group', status: '2 evidence gaps', width: 106, color: '#f5c86a' },
-          { y: 458, client: 'Harbor Dental Partners', status: 'review requested', width: 132, color: '#67e8f9' },
-        ].map((row, index) => (
-          <g key={row.client}>
-            <circle cx="145" cy={row.y + 6} r="4" fill={row.color} />
-            <text x="158" y={row.y + 10} fill="#e2e8f0" fontSize="10.5" fontWeight="700">{row.client}</text>
-            <text x="500" y={row.y + 10} textAnchor="end" fill="#94a3b8" fontSize="9.5">{row.status}</text>
-            <rect x="330" y={row.y + 15} width="170" height="5" rx="2.5" fill="rgba(148,163,184,.16)" />
-            <rect x="330" y={row.y + 15} width={Math.min(row.width, 170)} height="5" rx="2.5" fill={row.color} className="home-os-bar" style={{ animationDelay: `${index * 0.18 + 0.4}s` }} />
-          </g>
-        ))}
+        <rect x="282" y="126" width="156" height="128" rx="28" fill="url(#home-os-core)" stroke="rgba(245,200,106,.52)" strokeWidth="1.4" />
+        <path d="M300 145h120M300 235h120" stroke="rgba(255,255,255,.08)" strokeWidth="1" />
+        <text x="360" y="174" textAnchor="middle" fill="#ffffff" fontSize="28" fontWeight="800" letterSpacing="1.5">BLA</text>
+        <text x="360" y="195" textAnchor="middle" fill="#f5c86a" fontSize="10" fontWeight="800" letterSpacing="2">READINESS LAYER</text>
+        <text x="360" y="217" textAnchor="middle" fill="#a5f3fc" fontSize="9.5">structure • validate • package</text>
+        <line x1="305" x2="415" y1="221" y2="221" stroke="url(#home-os-gold)" strokeWidth="2.5" strokeLinecap="round" className="home-os-scanline" opacity="0.72" />
       </svg>
+      </div>
       <figcaption className="relative z-10 border-t border-white/10 px-4 py-3 text-center text-xs font-semibold leading-5 text-slate-400">
-        One borrower file becomes structured evidence, lender-ready output, and portfolio intelligence.
+        One borrower file becomes organized evidence, lender-ready output, and clear client visibility.
       </figcaption>
     </figure>
   );
@@ -312,27 +292,26 @@ export default function Home() {
         <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.12]" />
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/70 to-transparent" />
         <div className="relative mx-auto max-w-7xl px-4 py-9 sm:px-6 sm:py-11 lg:px-8 lg:py-12">
-          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[0.88fr_1.12fr] lg:gap-7">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[0.88fr_1.12fr] lg:items-stretch lg:gap-7">
             <div className="min-w-0 text-center lg:text-left">
               <div className="inline-flex max-w-full items-center gap-2 border-x-2 border-amber-300 px-3 text-center text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-100 sm:text-xs sm:tracking-[0.2em]">
-                <Landmark className="h-4 w-4 shrink-0" /><span className="sm:hidden">Dec 1 launch · Partner OS</span><span className="hidden sm:inline">December 1 launch · Partner Portfolio OS</span>
+                <Landmark className="h-4 w-4 shrink-0" />Business loan readiness platform
               </div>
-              <h1 className={`${headingFont.className} mx-auto mt-4 max-w-[18ch] text-[2rem] font-extrabold leading-[1] tracking-[-0.045em] text-white text-balance sm:text-5xl lg:mx-0 lg:text-[3.65rem]`}>
-                <span className="sm:hidden">The<br /><span className="whitespace-nowrap">pre-underwriting</span><br />operating system<br />for business lending.</span><span className="hidden sm:inline">The <span className="whitespace-nowrap">pre-underwriting</span> operating system for business lending.</span>
+              <h1 className={`${headingFont.className} mx-auto mt-4 max-w-[15ch] text-[2rem] font-extrabold leading-[1] tracking-[-0.045em] text-white text-balance sm:max-w-none sm:text-5xl lg:mx-0 lg:text-[3.2rem] xl:text-[3.55rem]`}>
+                Get lender-ready faster.
               </h1>
               <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7 lg:mx-0">
-                BLA turns scattered borrower financials, documents, and loan narratives into structured, review-ready files while giving bankers, brokers, CPAs, and advisors portfolio-level visibility before a deal reaches underwriting.
+                We help borrowers turn financials, documents, and loan narratives into lender-ready packages—and help advisors track every client file in one place.
               </p>
               <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2 lg:mx-0">
-                <Link href="#loan-readiness-check" onClick={() => trackHomeCta('hero', 'home_hero_readiness', 'Run Free Borrower Analysis', '#loan-readiness-check')} className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88] sm:text-base">Run Free Borrower Analysis <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
-                <Link href="/partner" onClick={() => trackHomeCta('hero', 'home_hero_partner', 'Launch Partner Workspace', '/partner')} className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-cyan-200/25 bg-cyan-200/[0.1] px-5 py-3 text-sm font-extrabold text-white transition hover:border-cyan-200/45 hover:bg-cyan-200/[0.16] sm:text-base">Launch Partner Workspace <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
+                <Link href="#loan-readiness-check" onClick={() => trackHomeCta('hero', 'home_hero_readiness', 'Run Free Analysis', '#loan-readiness-check')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#f5c86a] px-4 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88]"><span className="xl:hidden">Run Free Analysis</span><span className="hidden xl:inline">Run Free Borrower Analysis</span> <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
+                <Link href="/partner" onClick={() => trackHomeCta('hero', 'home_hero_partner', 'Open Loan Dashboard', '/partner')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-cyan-200/25 bg-cyan-200/[0.1] px-4 py-3 text-sm font-extrabold text-white transition hover:border-cyan-200/45 hover:bg-cyan-200/[0.16]">Open Loan Dashboard <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
               </div>
               <div className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-300 sm:text-sm lg:justify-start">
                 <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" />No credit pull</span>
                 <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" />Borrower-friendly guided inputs</span>
                 <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" />Reviewable, source-aware automation</span>
               </div>
-              <Link href="#operating-layer" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-cyan-100 transition hover:text-white">See how the operating layer works <ArrowRight className="h-3.5 w-3.5" /></Link>
             </div>
             <OperatingLayerVisual />
           </div>
@@ -345,7 +324,7 @@ export default function Home() {
             ['Cash-flow spreading + DSCR', LineChart],
             ['Guided borrower evidence', FileCheck2],
             ['Package assembly + narrative', LockKeyhole],
-            ['Portfolio command center', Radar],
+            ['Client command center', Radar],
           ].map(([label, icon]) => {
             const Icon = icon as LucideIcon;
             return <div key={label as string} className="flex min-h-14 items-center justify-center gap-2 px-2 py-3 text-center text-[11px] font-bold text-slate-700 sm:text-xs"><Icon className="h-4 w-4 shrink-0 text-cyan-800" />{label as string}</div>;
@@ -355,7 +334,7 @@ export default function Home() {
 
       <section id="operating-layer" className="scroll-mt-20 bg-[#f7f8f6] py-9 sm:py-11" data-home-reveal data-analytics-section="operating_layer" data-analytics-label="Operating Layer">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="The category gap" title="Small-business lending does not break in underwriting. It breaks before underwriting." description="Borrowers, advisors, and lenders are all working on the same file, but without a shared system for readiness, evidence, and financial context. BLA owns that missing layer." />
+          <SectionHeading eyebrow="The category gap" title="Small-business lending does not break in underwriting. It breaks before underwriting." description="Borrowers, advisors, and lenders are all working on the same file, but often without a shared system for readiness, evidence, and financial context. BLA brings that preparation work into one clear workflow." />
           <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-3">
             {readinessGap.map((item) => {
               const Icon = item.icon;
@@ -418,28 +397,30 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="partner-os" className="home-ink-panel relative overflow-hidden scroll-mt-20 bg-[#081b28] py-9 text-white sm:py-11" data-home-reveal data-analytics-section="partner_os" data-analytics-label="Partner Portfolio OS">
+      <section id="partner-portal" className="home-ink-panel relative overflow-hidden scroll-mt-20 bg-[#081b28] py-9 text-white sm:py-11" data-home-reveal data-analytics-section="partner_portal" data-analytics-label="Loan Dashboard">
         <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.08]" />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading light eyebrow="December 1 launch" title="Partner Portfolio OS gives high-frequency advisors the other half of the network." description="Bankers, brokers, CPAs, fractional CFOs, consultants, and business advisors can manage many borrower files from one secure operating layer without forcing every client through a generic portal or a messy email chain." />
+          <SectionHeading light eyebrow="For bankers and advisors" title="The loan dashboard helps you manage every borrower file in one place." description="Bankers, brokers, CPAs, fractional CFOs, consultants, and business advisors can track document requests, financial review, package readiness, and next steps across their client base without relying on messy email chains." />
           <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[0.82fr_1.18fr]">
             <div className="home-stagger rounded-[1.4rem] border border-white/10 bg-white/[0.06] p-5 shadow-[0_24px_70px_-45px_rgba(0,0,0,0.85)]">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-amber-300">Built for the people who move deals</p>
-              <h3 className={`${headingFont.className} mt-3 text-2xl font-extrabold leading-tight tracking-[-0.03em]`}>One client file is useful. A portfolio of ready clients is infrastructure.</h3>
-              <p className="mt-3 text-sm leading-6 text-slate-300">The borrower-side workflow creates clean inputs. The partner workspace turns those inputs into visibility, accountability, and repeatable operating leverage across an entire book of clients.</p>
+              <h3 className={`${headingFont.className} mt-3 text-2xl font-extrabold leading-tight tracking-[-0.03em]`}>One client file is useful. A full book of ready clients is easier to manage.</h3>
+              <p className="mt-3 text-sm leading-6 text-slate-300">The borrower-side workflow creates clean inputs. The loan dashboard turns those inputs into clear status, accountability, and repeatable follow-through across an entire book of clients.</p>
               <div className="mt-5 grid grid-cols-1 gap-2 text-sm font-semibold text-cyan-50">
                 {['Bankers managing borrower relationships and maturities', 'Brokers preparing files before lender distribution', 'CPAs and advisors supporting financing readiness', 'Teams that need evidence, approvals, and audit context'].map((item) => <span key={item} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />{item}</span>)}
               </div>
-              <Link href="/partner" onClick={() => trackHomeCta('partner_os', 'home_partner_os_launch', 'Open Partner Portal', '/partner')} className="group mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-cyan-50">Open Partner Portal <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
+              <Link href="/partner" onClick={() => trackHomeCta('partner_portal', 'home_partner_portal_open', 'Open Loan Dashboard', '/partner')} className="group mx-auto mt-6 flex min-h-12 w-fit items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-cyan-50">Open Loan Dashboard <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {partnerFeatures.map((feature) => {
                 const Icon = feature.icon;
                 return (
                   <article key={feature.title} className="home-stagger rounded-2xl border border-white/10 bg-white/[0.055] p-4 transition hover:border-cyan-200/30 hover:bg-white/[0.08]">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-300/10 text-cyan-200"><Icon className="h-4 w-4" /></span>
-                    <h3 className="mt-3 text-base font-extrabold text-white">{feature.title}</h3>
-                    <p className="mt-1.5 text-sm leading-5 text-slate-300">{feature.description}</p>
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-300/10 text-cyan-200"><Icon className="h-4 w-4" /></span>
+                      <h3 className="text-base font-extrabold leading-5 text-white">{feature.title}</h3>
+                    </div>
+                    <p className="mt-3 text-sm leading-5 text-slate-300">{feature.description}</p>
                   </article>
                 );
               })}
@@ -471,8 +452,24 @@ export default function Home() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-[#f8faf9] shadow-[0_20px_55px_-42px_rgba(15,23,42,0.4)]">
             <div className="bg-[#0b3345] p-5 text-white sm:p-6">
-              <div><div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.18em] text-amber-300"><Building2 className="h-4 w-4" />SBA 7(a) preparation</div><h2 className={`${headingFont.className} mt-2 text-2xl font-extrabold leading-tight tracking-[-0.035em] sm:text-3xl`}>SBA 7(a) can help a strong business qualify for more flexible financing.</h2><p className="mt-2 max-w-6xl text-sm leading-6 text-slate-300">You still borrow from a bank or participating lender. The SBA guarantees part of the lender’s risk, which can make longer repayment terms or a broader range of loan purposes possible. You still need enough cash flow to repay the loan and a complete borrower file.</p><div className="mt-4 flex justify-center"><Link href="/sba-7a-loans" onClick={() => trackHomeCta('sba_support', 'home_sba_support', 'Explore SBA Loan Support', '/sba-7a-loans')} className="group inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-extrabold text-slate-950">Understand SBA 7(a) <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link></div></div>
-              <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs font-semibold text-cyan-50"><span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5">Up to $5 million</span><span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5">Up to 10 or 25 years by purpose</span><span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5">Lender-issued • SBA-guaranteed portion</span></div>
+              <div>
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.18em] text-amber-300"><Building2 className="h-4 w-4" />SBA 7(a) preparation</div>
+                <div className="mt-3 grid gap-4 lg:grid-cols-[0.76fr_0.24fr] lg:items-end">
+                  <div>
+                    <h2 className={`${headingFont.className} text-2xl font-extrabold leading-tight tracking-[-0.035em] sm:text-3xl`}>Why consider SBA 7(a) financing?</h2>
+                    <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-300">SBA 7(a) can be a strong fit when a business can repay the loan but needs more flexible terms than conventional financing may offer. The SBA does not usually lend directly. It guarantees part of an approved lender’s loan, which can make the lender more flexible while still requiring a complete, credible borrower file.</p>
+                  </div>
+                  <div className="flex lg:justify-end"><Link href="/sba-7a-loans" onClick={() => trackHomeCta('sba_support', 'home_sba_support', 'Explore SBA Loan Support', '/sba-7a-loans')} className="group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-white px-4 py-2.5 text-sm font-extrabold text-slate-950">Understand SBA 7(a) <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link></div>
+                </div>
+                <div className="mt-5 grid gap-2 sm:grid-cols-3">
+                  {[
+                    ['Longer repayment terms', 'Many business purposes can extend up to 10 years, and real estate can extend up to 25 years. Longer terms may lower the monthly payment.'],
+                    ['Flexible uses of funds', 'Depending on lender and program fit, funds may support working capital, equipment, owner-occupied real estate, acquisitions, or refinancing.'],
+                    ['Real underwriting still applies', 'The lender issues the loan and still evaluates cash flow, credit, collateral, ownership, documents, and required guaranties.'],
+                  ].map(([title, text]) => <div key={title} className="rounded-2xl border border-white/10 bg-white/[0.06] p-4"><p className="text-sm font-extrabold text-white">{title}</p><p className="mt-1.5 text-xs leading-5 text-slate-300">{text}</p></div>)}
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs font-semibold text-cyan-50"><span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5">Up to $5 million</span><span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5">Lender-issued</span><span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5">Partial SBA guaranty</span></div>
             </div>
             <div className="grid grid-cols-2 gap-px bg-slate-200 sm:grid-cols-4">
               {[["Test repayment capacity", BarChart3], ["Complete SBA Form 413", FileText], ["Organize business financials", FileStack], ["Build the lender package", BriefcaseBusiness]].map(([label, icon]) => {
@@ -503,16 +500,16 @@ export default function Home() {
         <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.1]" />
         <div className="relative mx-auto max-w-5xl px-4 text-center sm:px-6">
           <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-300">Choose your entry point</p>
-          <h2 className={`${headingFont.className} mx-auto mt-2 max-w-3xl text-3xl font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-4xl`}>Make the file clear before the credit decision depends on it.</h2>
-          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">Borrowers can start with the numbers for free. Partners can launch a workspace and manage readiness across their client base. When expert help is needed, the same system carries the work forward.</p>
+          <h2 className={`${headingFont.className} mx-auto mt-2 max-w-3xl text-3xl font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-4xl lg:whitespace-nowrap`}>Make the file clear before underwriting.</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">Borrowers can start with the numbers for free. Advisors can open the loan dashboard and manage readiness across their client base. When expert help is needed, the same system carries the work forward.</p>
           <div className="mx-auto mt-5 grid max-w-4xl grid-cols-1 gap-2 sm:grid-cols-3">
             <Link href="/?analysis=bank#loan-readiness-check" onClick={() => { trackHomeCta('bottom_cta', 'home_bottom_analysis', 'Run Free Bank-Level Analysis', '/?analysis=bank#loan-readiness-check'); window.dispatchEvent(new CustomEvent('cashflow:set-mode', { detail: 'bank' })); }} className="group flex min-h-14 items-center justify-between rounded-xl bg-[#f5c86a] px-4 py-3 text-left font-extrabold text-[#071824] transition hover:bg-[#ffda88]"><span><span className="block text-[11px] uppercase tracking-[0.13em] opacity-70">For borrowers</span>Run Bank-Level Analysis</span><ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
-            <Link href="/partner" onClick={() => trackHomeCta('bottom_cta', 'home_bottom_partner', 'Open Partner Portal', '/partner')} className="group flex min-h-14 items-center justify-between rounded-xl border border-white/20 bg-white/[0.06] px-4 py-3 text-left font-extrabold text-white transition hover:bg-white/[0.1]"><span><span className="block text-[11px] uppercase tracking-[0.13em] text-cyan-200">For bankers + advisors</span>Open Partner Portal</span><Radar className="h-4 w-4 transition group-hover:scale-110" /></Link>
+            <Link href="/partner" onClick={() => trackHomeCta('bottom_cta', 'home_bottom_partner', 'Open Loan Dashboard', '/partner')} className="group flex min-h-14 items-center justify-between rounded-xl border border-white/20 bg-white/[0.06] px-4 py-3 text-left font-extrabold text-white transition hover:bg-white/[0.1]"><span><span className="block text-[11px] uppercase tracking-[0.13em] text-cyan-200">For bankers + advisors</span>Open Loan Dashboard</span><Radar className="h-4 w-4 transition group-hover:scale-110" /></Link>
             <button type="button" onClick={() => { trackHomeCta('bottom_cta', 'home_bottom_funding_interest', 'Discuss My Funding Request', '#funding-interest-modal'); setIsContactModalOpen(true); }} className="group flex min-h-14 w-full items-center justify-between rounded-xl border border-cyan-200/25 bg-cyan-200/[0.09] px-4 py-3 text-left font-extrabold text-white transition hover:bg-cyan-200/[0.15]"><span><span className="block text-[11px] uppercase tracking-[0.13em] text-cyan-200">Need a guided path?</span>Discuss My Request</span><Users className="h-4 w-4 transition group-hover:scale-110" /></button>
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-400">
             <span className="inline-flex items-center gap-1.5"><Layers className="h-3.5 w-3.5 text-cyan-300" />Borrower readiness</span>
-            <span className="inline-flex items-center gap-1.5"><Target className="h-3.5 w-3.5 text-cyan-300" />Partner visibility</span>
+            <span className="inline-flex items-center gap-1.5"><Target className="h-3.5 w-3.5 text-cyan-300" />Client visibility</span>
             <span className="inline-flex items-center gap-1.5"><Handshake className="h-3.5 w-3.5 text-cyan-300" />Optional expert support</span>
           </div>
         </div>

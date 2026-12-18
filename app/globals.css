@@ -550,13 +550,13 @@ body:has([data-pdf-render-root]) main {
   background: #ffffff !important;
 }
 
-.guided-sba-page-two > div > div:not(:first-child),
-.guided-sba-page-two > div > div:first-child > div:first-child {
+.guided-sba-page-two > div > div:not(:nth-child(2)),
+.guided-sba-page-two > div > div:nth-child(2) > div:first-child {
   display: none !important;
 }
 
-.guided-sba-page-two > div > div:first-child,
-.guided-sba-page-two > div > div:first-child > div:last-child {
+.guided-sba-page-two > div > div:nth-child(2),
+.guided-sba-page-two > div > div:nth-child(2) > div:last-child {
   gap: 0 !important;
   padding: 0 !important;
   border: 0 !important;

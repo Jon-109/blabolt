@@ -17,7 +17,7 @@ import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Partner Portfolio OS for Bankers, Brokers, CPAs, and Advisors',
+  title: 'Loan Dashboard for Bankers, Brokers, CPAs, and Advisors',
   description: 'Connect borrower workspaces, track file readiness, manage document requests, review AI financial extraction, resolve package inconsistencies, and monitor a business-loan client portfolio before underwriting.',
   alternates: { canonical: '/partner' },
 };
@@ -37,7 +37,7 @@ export default async function PartnerPage() {
     return (
       <main className="min-h-screen bg-[linear-gradient(180deg,#eef4ff_0%,#f8fbff_100%)] px-4 py-10">
         <div className="mx-auto max-w-xl">
-          <h1 className="text-3xl font-black tracking-tight text-slate-950">Partner Portal</h1>
+          <h1 className="text-3xl font-black tracking-tight text-slate-950">Loan Dashboard</h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             Create your organization to manage borrower clients, track their loan-readiness progress,
             and collaborate on document collection in one place.
@@ -96,7 +96,7 @@ export default async function PartnerPage() {
       <div className="mx-auto max-w-[1500px]">
         <div className="flex flex-wrap items-end justify-between gap-4 rounded-[2rem] bg-[linear-gradient(135deg,#0f172a,#1d4ed8)] px-5 py-6 text-white shadow-sm">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-200">Portfolio operating system</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-200">Loan dashboard</p>
             <h1 className="mt-1 text-3xl font-black tracking-tight">{organization.name}</h1>
             <p className="mt-1 text-sm text-blue-100">
               {clients.length} client{clients.length === 1 ? '' : 's'} · {organization.plan} plan · your role: {access.primaryOrganization.role}
