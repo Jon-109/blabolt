@@ -26,7 +26,7 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
 ## Verification commands
 
 - `npm test` — vitest suite (tests/)
-- `npm run test:e2e` — Playwright critical smoke tests; runs its own dev server on port 3100 with dummy env vars
+- `npm run test:e2e` — Playwright critical smoke tests; runs its own dev server on port 3100 with dummy env vars. CI builds and smoke-tests production output, so the CI production-build step must also provide the dummy public Supabase env vars because `NEXT_PUBLIC_*` values are compiled into client bundles.
 - `npm run typecheck` — tsc
 - `npm run build` — production build. Do not run it while the port-3000 dev
   server is actively using `.next`; stop/restart the dev server or clear `.next`

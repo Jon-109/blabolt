@@ -43,6 +43,14 @@ jobs:
 
       - name: Production build
         run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-anon-key
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: e2e-service-role-key
+          STRIPE_SECRET_KEY: sk_test_e2e
+          STRIPE_WEBHOOK_SECRET: whsec_e2e
+          RESEND_API_KEY: re_e2e
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
