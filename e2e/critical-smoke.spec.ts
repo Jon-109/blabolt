@@ -4,7 +4,7 @@ test('homepage renders the acquisition surface', async ({ page }) => {
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/Business Lending Advocate/);
-  await expect(page.locator('body')).toContainText(/pre-underwriting/i);
+  await expect(page.locator('body')).toContainText(/Get lender-ready faster/i);
 });
 
 test('quick DSCR calculator completes a real calculation', async ({ page }) => {
