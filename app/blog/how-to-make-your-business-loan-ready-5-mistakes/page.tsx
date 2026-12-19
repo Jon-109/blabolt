@@ -79,7 +79,7 @@ export default function BlogPost() {
               <p className="mb-2 font-semibold text-blue-900">Need a shortcut?</p>
               <ul className="list-disc pl-6 text-blue-800">
                 <li>
-                  <Link href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">Cash-Flow Analysis</Link>, and <Link href="/loan-services" className="underline hover:text-blue-600 font-medium">Loan Services</Link> tackle every mistake in one swoop.
+                  <Link href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">Cash-Flow Analysis</Link>, and <Link href="/loan-packaging" className="underline hover:text-blue-600 font-medium">Loan Services</Link> tackle every mistake in one swoop.
                 </li>
               </ul>
             </div>
@@ -124,10 +124,10 @@ export default function BlogPost() {
           <div className="bg-blue-50 border-l-4 border-blue-400 rounded-lg p-4 mt-2">
             <span className="font-semibold text-blue-900">Quick fix:</span>
             <ul className="list-disc pl-6 mt-1 text-blue-800">
-              <li>Run the numbers today with our <Link href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">free quick cash-flow check</Link> (no credit pull required).</li>
+              <li>Run the numbers today with our <Link href="/loan-packaging" className="underline hover:text-blue-600 font-medium">free readiness check</Link> (no credit pull required).</li>
               <li>Boost the numerator: raise prices a few dollars, upsell add-ons, or trim low-margin services.</li>
               <li>Shrink the denominator: refinance high-interest cards or stretch short-term notes to longer terms.</li>
-              <li>Get a <Link href="/?analysis=bank#loan-readiness-check" className="underline hover:text-blue-600 font-medium">free bank-level cash-flow analysis</Link>. It helps reconcile historical performance, current run-rate, existing debt, and supported add-backs before a lender asks harder questions.</li>
+              <li>Get a <Link href="/loan-packaging?phase=validate" className="underline hover:text-blue-600 font-medium">free bank-level cash-flow analysis</Link>. It helps reconcile historical performance, current run-rate, existing debt, and supported add-backs before a lender asks harder questions.</li>
             </ul>
           </div>
         </section>
@@ -141,7 +141,7 @@ export default function BlogPost() {
             <ul className="list-disc pl-6 mt-1 text-yellow-800">
               <li>Assemble a single, cloud-shared folder with tax returns, YTD P&amp;L, balance sheet, debt schedule, and a one-page use-of-funds statement.</li>
               <li>Label files clearly (e.g., 2024-Business-Tax-Return.pdf).</li>
-              <li>Our <Link href="/loan-services" className="underline hover:text-yellow-700 font-medium">Loan-Packaging service</Link> does this for you and adds a lender-friendly table of contents.</li>
+              <li>Our <Link href="/loan-packaging" className="underline hover:text-yellow-700 font-medium">Loan-Packaging service</Link> does this for you and adds a lender-friendly table of contents.</li>
             </ul>
           </div>
         </section>
@@ -222,9 +222,9 @@ export default function BlogPost() {
         <section className="text-center mt-12">
           <h2 className="text-2xl font-bold mb-4 text-blue-900">Ready for the Easy Way?</h2>
           <div className="flex flex-col md:flex-row gap-4 justify-center">
-            <Link href="/cash-flow-analysis" className="flex-1 rounded-xl bg-[#0b3345] px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-[#15566d]">Quick Cash-Flow Check <span className="font-normal">Get a directional repayment view.</span></Link>
-            <Link href="/?analysis=bank#loan-readiness-check" className="flex-1 rounded-xl bg-emerald-700 px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-emerald-600">Bank-Level Cash-Flow Analysis <span className="font-normal">Find hidden gaps before a lender does.</span></Link>
-            <Link href="/loan-services" className="flex-1 px-6 py-4 bg-[#f5c86a] text-[#071824] hover:bg-[#ffda88] rounded-xl font-semibold text-lg shadow-lg transition">Loan Packaging and Brokering <span className="font-normal">Build a cleaner file and choose the right level of lender support.</span></Link>
+            <Link href="/loan-packaging" className="flex-1 rounded-xl bg-[#0b3345] px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-[#15566d]">Quick Readiness Check <span className="font-normal">Get a directional repayment view.</span></Link>
+            <Link href="/loan-packaging?phase=validate" className="flex-1 rounded-xl bg-emerald-700 px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-emerald-600">Bank-Level Cash-Flow Analysis <span className="font-normal">Find hidden gaps before a lender does.</span></Link>
+            <Link href="/loan-packaging" className="flex-1 px-6 py-4 bg-[#f5c86a] text-[#071824] hover:bg-[#ffda88] rounded-xl font-semibold text-lg shadow-lg transition">Loan Packaging and Brokering <span className="font-normal">Build a cleaner file and choose the right level of lender support.</span></Link>
           </div>
           <p className="mt-6 text-lg text-slate-700">Use the free readiness workflow and let <span className="font-bold text-blue-700">Business Lending Advocate</span> help you build a clearer, more reviewable file before a lender makes the credit decision.</p>
         </section>

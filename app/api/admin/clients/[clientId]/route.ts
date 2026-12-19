@@ -25,6 +25,7 @@ import { resolveApplicableLoanPurposes } from '@/lib/loan-packaging/requirement-
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { requireAdminApiIdentity } from '@/lib/server/admin-api-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { findClientAccountByIdOrUserId } from '@/lib/server/client-account-lookup';
 import {
   getPendingSharedProfileSnapshot,
   stagePendingSharedProfile,
@@ -260,11 +261,7 @@ async function resolveClientIdentity(
   admin: ReturnType<typeof getSupabaseAdmin>,
   clientId: string,
 ): Promise<{ account: AnyRow | null; user: User | null }> {
-  const accountResult = await admin
-    .from('client_accounts')
-    .select('*')
-    .or(`id.eq.${clientId},user_id.eq.${clientId}`)
-    .maybeSingle();
+  const accountResult = await findClientAccountByIdOrUserId(admin, clientId);
 
   let account = (accountResult.data as AnyRow | null) ?? null;
   let user: User | null = null;

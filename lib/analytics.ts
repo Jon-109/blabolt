@@ -138,6 +138,9 @@ export interface CalculatorInteractionParams {
   assumption_term_months?: number;
   assumption_down_payment_pct?: number;
   recommended_action?: string;
+  readiness_score?: number;
+  readiness_band?: string;
+  completeness_pct?: number;
 }
 
 export interface CheckoutParams {
@@ -221,6 +224,9 @@ const ALLOWED_PARAMS = new Set([
   'assumption_term_months',
   'assumption_down_payment_pct',
   'recommended_action',
+  'readiness_score',
+  'readiness_band',
+  'completeness_pct',
   'item_id',
   'item_name',
   'method',

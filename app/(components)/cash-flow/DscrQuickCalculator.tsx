@@ -37,6 +37,13 @@ import {
   type LoanPurpose,
 } from '@/lib/financial/dscr';
 import {
+  BORROWER_READINESS_STORAGE_KEY,
+  calculateBorrowerReadiness,
+  getCalculatorLoanPurposeKey,
+  type BorrowerReadinessInput,
+} from '@/lib/borrower-readiness';
+import { normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
+import {
   trackCalculatorInteraction,
   trackCalculatorResult,
   trackCtaClick,
@@ -451,7 +458,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
 }) => {
   const [, setError] = React.useState<string>('');
   const router = useRouter();
-  const comprehensiveAnalysisPath = '/?analysis=bank#loan-readiness-check';
+  const comprehensiveAnalysisPath = '/loan-packaging?phase=validate';
   
   const [values, setValues] = useState<DscrFormValues>(() => ({
     monthlyNetIncome: 0,
@@ -470,6 +477,55 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
   const [isEditingDebtBreakdown, setIsEditingDebtBreakdown] = useState(false);
   const resultsRef = React.useRef<HTMLDivElement | null>(null);
   const lastResultSignatureRef = React.useRef<string | null>(null);
+  const readinessHydratedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (readinessHydratedRef.current) return;
+    readinessHydratedRef.current = true;
+
+    try {
+      const raw = window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
+      const readinessInput = raw ? ((JSON.parse(raw) as { input?: BorrowerReadinessInput }).input ?? null) : null;
+      if (!readinessInput) return;
+
+      if (readinessInput.loanPurpose) {
+        setLoanPurpose(getCalculatorLoanPurposeKey(readinessInput.loanPurpose));
+      }
+      if (readinessInput.loanAmount != null && readinessInput.loanAmount > 0) {
+        setLoanAmount(`$${Math.round(readinessInput.loanAmount).toLocaleString('en-US')}`);
+      }
+
+      const breakdown = readinessInput.currentMonthlyDebtBreakdown;
+      const hasBreakdown = Boolean(breakdown && Object.values(breakdown).some((value) => typeof value === 'number' && value > 0));
+      const aggregateOtherDebt = !hasBreakdown && (readinessInput.currentMonthlyDebtService ?? 0) > 0
+        ? readinessInput.currentMonthlyDebtService ?? 0
+        : 0;
+
+      setValues((current) => ({
+        ...current,
+        monthlyNetIncome: current.monthlyNetIncome || readinessInput.monthlyNetIncome || 0,
+        realEstateDebt: current.realEstateDebt || breakdown?.realEstateDebt || 0,
+        creditCards: current.creditCards || breakdown?.creditCards || 0,
+        vehicleEquipment: current.vehicleEquipment || breakdown?.vehicleEquipment || 0,
+        linesOfCredit: current.linesOfCredit || breakdown?.linesOfCredit || 0,
+        otherDebt: current.otherDebt || breakdown?.otherDebt || aggregateOtherDebt || 0,
+      }));
+
+      if (
+        readinessInput.termMonths != null ||
+        readinessInput.interestRatePct != null ||
+        readinessInput.downPaymentPct != null
+      ) {
+        window.setTimeout(() => {
+          if (readinessInput.termMonths != null && readinessInput.termMonths > 0) setCustomTermMonths(Math.round(readinessInput.termMonths));
+          if (readinessInput.interestRatePct != null && readinessInput.interestRatePct >= 0) setCustomRatePercent(Math.min(readinessInput.interestRatePct, 100));
+          if (readinessInput.downPaymentPct != null && readinessInput.downPaymentPct >= 0) setCustomDownPaymentPercent(Math.min(readinessInput.downPaymentPct, 100));
+        }, 0);
+      }
+    } catch {
+      // A malformed local readiness draft should not block the calculator.
+    }
+  }, []);
 
   // Use a type-safe array of loan purpose keys for the dropdown
   const loanPurposeKeys = Object.keys(loanPurposes) as (keyof typeof loanPurposes)[];
@@ -687,6 +743,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
   };
 
   const handleCalculate = () => {
+    persistReadinessDraftForWorkspace();
     setShowResults(true);
     window.requestAnimationFrame(() => {
       resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -771,15 +828,66 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
     return 'sm:col-span-2';
   };
 
+  const persistReadinessDraftForWorkspace = () => {
+    if (typeof window === 'undefined') return;
+    if (!loanPurpose && !principal && !values.monthlyNetIncome) return;
+
+    let existing: BorrowerReadinessInput = {};
+    try {
+      const raw = window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
+      existing = raw ? ((JSON.parse(raw) as { input?: BorrowerReadinessInput }).input ?? {}) : {};
+    } catch {
+      existing = {};
+    }
+
+    const nextLoanPurpose = normalizeLoanPurpose(loanPurpose) ?? loanPurpose ?? null;
+    const existingLoanPurpose = normalizeLoanPurpose(existing.loanPurpose) ?? existing.loanPurpose ?? null;
+    const sameCoreRequest = existingLoanPurpose === nextLoanPurpose &&
+      (existing.loanAmount ?? null) === (principal || null) &&
+      (existing.monthlyNetIncome ?? null) === (values.monthlyNetIncome || null) &&
+      (existing.currentMonthlyDebtService ?? null) === totalMonthlyDebtPayments;
+
+    const input: BorrowerReadinessInput = {
+      ...existing,
+      loanPurpose: nextLoanPurpose,
+      loanAmount: principal || null,
+      monthlyNetIncome: values.monthlyNetIncome || null,
+      currentMonthlyDebtService: totalMonthlyDebtPayments,
+      currentMonthlyDebtBreakdown: {
+        realEstateDebt: values.realEstateDebt,
+        creditCards: values.creditCards,
+        vehicleEquipment: values.vehicleEquipment,
+        linesOfCredit: values.linesOfCredit,
+        otherDebt: values.otherDebt,
+      },
+      termMonths: selectedTerm,
+      interestRatePct: selectedRate * 100,
+      downPaymentPct: selectedDownPaymentPct * 100,
+      validatedDscr: sameCoreRequest ? existing.validatedDscr ?? null : null,
+    };
+
+    window.localStorage.setItem(
+      BORROWER_READINESS_STORAGE_KEY,
+      JSON.stringify({
+        input,
+        result: calculateBorrowerReadiness(input),
+        source: 'dscr-quick-check',
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+    window.dispatchEvent(new CustomEvent('borrower-readiness-updated'));
+  };
+
   const handleExploreLoanPackaging = (sectionId: string, ctaLabel: string = 'Just Get My File Lender-Ready') => {
     trackCtaClick({
       page_template: analyticsPageTemplate,
       section_id: sectionId,
       cta_id: 'explore_loan_services',
       cta_label: ctaLabel,
-      destination_url: '/loan-services',
+      destination_url: '/loan-packaging?phase=documents',
     });
-    router.push('/loan-services');
+    persistReadinessDraftForWorkspace();
+    router.push('/loan-packaging?phase=documents');
   };
 
   const handleStartLoanBrokering = (sectionId: string) => {
@@ -788,9 +896,10 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
       section_id: sectionId,
       cta_id: 'start_loan_brokering',
       cta_label: 'Move Forward With Expert Help',
-      destination_url: '/loan-services',
+      destination_url: '/loan-packaging?phase=deliver',
     });
-    router.push('/loan-services');
+    persistReadinessDraftForWorkspace();
+    router.push('/loan-packaging?phase=deliver');
   };
 
   const handleExploreCashFlowAnalysis = (sectionId: string, ctaLabel: string = 'Validate With Full Analysis First') => {
@@ -799,9 +908,10 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
       section_id: sectionId,
       cta_id: 'explore_cash_flow_analysis',
       cta_label: ctaLabel,
-      destination_url: '/cash-flow-analysis',
+      destination_url: '/loan-packaging?phase=validate',
     });
-    router.push('/cash-flow-analysis');
+    persistReadinessDraftForWorkspace();
+    router.push('/loan-packaging?phase=validate');
   };
 
   const handleStartComprehensiveAnalysis = (sectionId: string) => {
@@ -812,7 +922,8 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
       cta_label: 'Start Free Bank-Level Analysis',
       destination_url: comprehensiveAnalysisPath,
     });
-    if (window.location.pathname === '/') {
+    persistReadinessDraftForWorkspace();
+    if (window.location.pathname === '/loan-packaging') {
       window.dispatchEvent(new CustomEvent('cashflow:set-mode', { detail: 'bank' }));
       document.getElementById('loan-readiness-check')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;

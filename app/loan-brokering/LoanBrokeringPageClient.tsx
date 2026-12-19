@@ -91,7 +91,7 @@ export default function LoanBrokeringPageClient() {
               <LoanServiceReadinessModal initialIntent="brokering" className="group inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88] sm:text-base">
                 Start Brokering Review <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
               </LoanServiceReadinessModal>
-              <Link href="/loan-services" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-bold text-white transition hover:bg-white/[0.1] sm:text-base">
+              <Link href="/loan-packaging?phase=deliver" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-bold text-white transition hover:bg-white/[0.1] sm:text-base">
                 Compare Packaging Options <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
@@ -243,7 +243,7 @@ export default function LoanBrokeringPageClient() {
           <p className="mx-auto mt-3 max-w-3xl text-sm leading-6 text-slate-300 sm:text-base">Start with a readiness review, build the file once, and use a managed process to approach lenders with a clearer request.</p>
           <div className="mx-auto mt-6 grid max-w-3xl gap-2.5 sm:grid-cols-3">
             <LoanServiceReadinessModal initialIntent="brokering" className="group inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-4 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-[#ffda88]">Start Brokering <ArrowRight className="h-4 w-4" /></LoanServiceReadinessModal>
-            <Link href="/#loan-readiness-check" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-cyan-200/25 bg-cyan-200/[0.09] px-4 py-3 text-sm font-bold text-white transition hover:bg-cyan-200/[0.15]">Check Repayment First <LineChart className="h-4 w-4" /></Link>
+            <Link href="/loan-packaging?phase=validate" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-cyan-200/25 bg-cyan-200/[0.09] px-4 py-3 text-sm font-bold text-white transition hover:bg-cyan-200/[0.15]">Check Repayment First <LineChart className="h-4 w-4" /></Link>
             <button type="button" onClick={() => setIsContactModalOpen(true)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-4 py-3 text-sm font-bold text-white transition hover:bg-white/[0.1]">Discuss My Request <Users className="h-4 w-4" /></button>
           </div>
         </div>

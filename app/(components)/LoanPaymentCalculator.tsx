@@ -276,7 +276,7 @@ const LoanPaymentCalculator = React.forwardRef<HTMLDivElement, LoanPaymentCalcul
                     Lenders often use Debt Service Coverage Ratio (DSCR) to test whether business cash flow can support this payment. Our free cash-flow analysis estimates your DSCR and shows the coverage gap or cushion.
                   </p>
                   <Link 
-                    href="/cash-flow-analysis"
+                    href="/loan-packaging?phase=validate"
                     className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-xl text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-all transform hover:scale-105 shadow-md"
                   >
                     Calculate Your DSCR Now →

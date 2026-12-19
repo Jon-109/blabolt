@@ -29,7 +29,7 @@ export default function LoanPackagingDemoPage() {
           <div className="mt-3">
             <h1 className={`${headingFont.className} w-full text-3xl font-extrabold leading-[1.05] tracking-[-0.04em] sm:text-4xl`}>See exactly how you’ll build a complete, lender-ready loan package.</h1>
             <p className="mt-3 w-full max-w-6xl text-sm leading-6 text-slate-300 sm:text-base">This is the workspace you’ll use to organize your loan request, see exactly which documents a lender needs, upload the files you already have, complete guided financial templates, create a professional lender cover letter, and package everything for secure sharing. Explore the sample below to see how the entire process works before you begin.</p>
-            <Link href="/loan-services" className="group mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-4 py-2.5 text-sm font-extrabold text-[#071824] transition hover:bg-[#ffda88]">Explore Loan Packaging <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
+            <Link href="/loan-packaging" className="group mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-4 py-2.5 text-sm font-extrabold text-[#071824] transition hover:bg-[#ffda88]">Explore Loan Packaging <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
           </div>
         </div>
       </section>

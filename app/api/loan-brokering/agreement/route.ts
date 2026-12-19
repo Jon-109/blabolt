@@ -184,6 +184,18 @@ export async function POST(req: NextRequest) {
 
   const admin = getSupabaseAdmin();
   const payload = parsed.data;
+  const { data: existingAgreementRow } = await admin
+    .from('broker_fee_agreements')
+    .select('id,status')
+    .eq('user_id', auth.user.id)
+    .maybeSingle();
+  if ((existingAgreementRow as AnyRow | null)?.status === 'signed') {
+    return NextResponse.json(
+      { error: 'This broker fee agreement has already been signed. Signed agreements cannot be regenerated or replaced.' },
+      { status: 409 },
+    );
+  }
+
   const nowIso = new Date().toISOString();
   const latestLoanRequest = await getLatestLoanRequest(admin, auth.user.id);
   const currentTemplateContext = normalizeTemplateContext(latestLoanRequest?.template_shared_context ?? {});

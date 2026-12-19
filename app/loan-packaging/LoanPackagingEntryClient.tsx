@@ -1,0 +1,166 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+
+import { supabase } from '@/supabase/helpers/client';
+import BorrowerJourneyWorkspace from './components/BorrowerJourneyWorkspace';
+import LoanPackagingDashboardClient from './LoanPackagingDashboardClient';
+
+type Props = {
+  headingClassName: string;
+  bodyClassName: string;
+  pendingCheckoutSessionId?: string | null;
+};
+
+type EntryState =
+  | { status: 'loading' }
+  | {
+      status: 'ready';
+      accessToken: string | null;
+      userId: string | null;
+      isAuthenticated: boolean;
+      canAccessLoanPackaging: boolean;
+      canAccessTemplates: boolean;
+    };
+
+export default function LoanPackagingEntryClient({
+  headingClassName,
+  bodyClassName,
+  pendingCheckoutSessionId = null,
+}: Props) {
+  const [entryState, setEntryState] = useState<EntryState>({ status: 'loading' });
+  const [checkoutActivationTimedOut, setCheckoutActivationTimedOut] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchAccess(accessToken: string): Promise<{ canAccessLoanPackaging: boolean; canAccessTemplates: boolean }> {
+      try {
+        const response = await fetch('/api/access/me', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const payload = response.ok ? await response.json() : null;
+        return {
+          canAccessLoanPackaging: Boolean(payload?.canAccessLoanPackaging),
+          canAccessTemplates: Boolean(payload?.canAccessTemplates),
+        };
+      } catch {
+        return { canAccessLoanPackaging: false, canAccessTemplates: false };
+      }
+    }
+
+    async function confirmPendingCheckout(accessToken: string): Promise<void> {
+      if (!pendingCheckoutSessionId) return;
+      try {
+        await fetch('/api/checkout/confirm-session', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ sessionId: pendingCheckoutSessionId }),
+        });
+      } catch {
+        // The webhook/polling path below still handles confirmation if this direct confirmation fails.
+      }
+    }
+
+    async function initialize() {
+      const { data } = await supabase.auth.getSession();
+      const session = data.session;
+
+      if (!session?.access_token) {
+        if (!cancelled) {
+          setEntryState({
+            status: 'ready',
+            accessToken: null,
+            userId: null,
+            isAuthenticated: false,
+            canAccessLoanPackaging: false,
+            canAccessTemplates: false,
+          });
+        }
+        return;
+      }
+
+      await confirmPendingCheckout(session.access_token);
+      const initialAccess = await fetchAccess(session.access_token);
+      if (cancelled) return;
+
+      setEntryState({
+        status: 'ready',
+        accessToken: session.access_token,
+        userId: session.user.id,
+        isAuthenticated: true,
+        canAccessLoanPackaging: initialAccess.canAccessLoanPackaging,
+        canAccessTemplates: initialAccess.canAccessTemplates,
+      });
+
+      if (!pendingCheckoutSessionId || initialAccess.canAccessLoanPackaging) return;
+      setCheckoutActivationTimedOut(false);
+
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1200));
+        if (cancelled) return;
+        const access = await fetchAccess(session.access_token);
+        if (!access.canAccessLoanPackaging) continue;
+        if (!cancelled) {
+          setEntryState({
+            status: 'ready',
+            accessToken: session.access_token,
+            userId: session.user.id,
+            isAuthenticated: true,
+            canAccessLoanPackaging: true,
+            canAccessTemplates: access.canAccessTemplates,
+          });
+        }
+        return;
+      }
+      if (!cancelled) {
+        setCheckoutActivationTimedOut(true);
+      }
+    }
+
+    void initialize();
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingCheckoutSessionId]);
+
+  if (entryState.status === 'loading') {
+    return (
+      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
+        <div className="flex items-center gap-3 text-lg">
+          <Loader2 className="h-5 w-5 animate-spin" />
+          <span>Preparing your loan workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (entryState.canAccessLoanPackaging) {
+    return (
+      <LoanPackagingDashboardClient
+        headingClassName={headingClassName}
+        bodyClassName={bodyClassName}
+        pendingCheckoutSessionId={pendingCheckoutSessionId}
+        accessVerified
+      />
+    );
+  }
+
+  return (
+    <BorrowerJourneyWorkspace
+      accessToken={entryState.accessToken}
+      userId={entryState.userId}
+      isAuthenticated={entryState.isAuthenticated}
+      headingClassName={headingClassName}
+      bodyClassName={bodyClassName}
+      paymentPending={Boolean(pendingCheckoutSessionId && entryState.isAuthenticated)}
+      paymentActivationTimedOut={checkoutActivationTimedOut}
+      canAccessTemplates={entryState.canAccessTemplates}
+    />
+  );
+}

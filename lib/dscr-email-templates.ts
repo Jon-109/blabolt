@@ -48,7 +48,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'The cash flow entered does not cover the current and proposed debt payments. That is a direct coverage shortfall, not a packaging problem.',
     nextStep: 'Reduce the financed amount, increase equity, lower existing debt, improve terms, or validate stronger recurring cash flow before lender outreach.',
     ctaLabel: 'Find My Best Fix',
-    ctaPath: '/?analysis=bank#loan-readiness-check',
+    ctaPath: '/loan-packaging?phase=validate',
     accent: '#dc2626',
   },
   'very-tight': {
@@ -57,7 +57,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'The result leaves almost no room for a weak month, expense pressure, omitted debt, or a lender adjustment. Technical coverage is not the same as lender readiness.',
     nextStep: 'Create cushion first: test a smaller amount, larger down payment, lower payment, longer term, reduced existing debt, or documented recurring cash-flow support.',
     ctaLabel: 'Measure The Gap',
-    ctaPath: '/?analysis=bank#loan-readiness-check',
+    ctaPath: '/loan-packaging?phase=validate',
     accent: '#ea580c',
   },
   borderline: {
@@ -66,7 +66,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'Some lenders may consider this range with strong compensating factors. Others will want more cushion, cleaner documentation, more equity, or a better structure before moving forward.',
     nextStep: 'Quantify the exact gap to 1.25x, improve the structure if practical, then package only if the full file supports the request.',
     ctaLabel: 'Close My DSCR Gap',
-    ctaPath: '/?analysis=bank#loan-readiness-check',
+    ctaPath: '/loan-packaging?phase=validate',
     accent: '#ca8a04',
   },
   'solid-start': {
@@ -75,7 +75,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'This is a credible starting point, not an approval. The next question is whether tax returns, financial statements, debt records, credit, liquidity, and the use of funds support the same story.',
     nextStep: 'Validate the inputs and prepare a clean lender file. Do not increase the request just because the model shows limited extra capacity.',
     ctaLabel: 'Prepare My Lender File',
-    ctaPath: '/loan-services',
+    ctaPath: '/loan-packaging?phase=documents',
     accent: '#059669',
   },
   'strong-position': {
@@ -84,7 +84,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'The modeled payment has meaningful cushion. Approval and terms still depend on verification, credit, liquidity, collateral, industry, loan purpose, and lender fit.',
     nextStep: 'Package the file cleanly and compare appropriate lenders from a stronger position. Do not overborrow simply because capacity appears available.',
     ctaLabel: 'Package My Strong File',
-    ctaPath: '/loan-services',
+    ctaPath: '/loan-packaging?phase=documents',
     accent: '#047857',
   },
   'excellent-cushion': {
@@ -93,7 +93,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
     explanation: 'A very high DSCR can be a real strength, but it can also signal omitted debts, understated expenses, one-time income, or missing owner-compensation needs.',
     nextStep: 'Recheck the inputs, document the cash flow, then use the strong position to compare lender fit, pricing, structure, and covenants.',
     ctaLabel: 'Use My Strong Position',
-    ctaPath: '/loan-services',
+    ctaPath: '/loan-packaging?phase=documents',
     accent: '#065f46',
   },
 };

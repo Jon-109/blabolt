@@ -34,7 +34,7 @@ const resourcePaths = [
     label: 'Read the SBA guide',
   },
   {
-    href: '/loan-services',
+    href: '/loan-packaging',
     icon: FileText,
     title: 'Loan Packaging Services',
     text: 'See how guided templates, document organization, cover letters, packaging, and lender outreach turn scattered information into a coherent file.',
@@ -131,8 +131,8 @@ export default function BlogPage() {
           <h2 className="mx-auto mt-2 max-w-[24ch] text-3xl font-black leading-[1.04] tracking-[-0.04em] sm:text-4xl">Do not just read about readiness. Measure it.</h2>
           <p className="mx-auto mt-3 max-w-3xl text-sm leading-6 text-slate-300 sm:text-base">Run the free analysis, understand your repayment capacity, then choose the packaging or lender-support path that fits the request.</p>
           <div className="mx-auto mt-6 grid max-w-2xl gap-3 sm:grid-cols-2">
-            <Link href="/?analysis=bank#loan-readiness-check" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-[#ffda88]">Run Free Analysis <ArrowRight className="h-4 w-4" /></Link>
-            <Link href="/loan-services" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-bold text-white transition hover:bg-white/[0.1]">Explore Loan Services <FileText className="h-4 w-4" /></Link>
+            <Link href="/loan-packaging?phase=validate" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-5 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-[#ffda88]">Run Free Analysis <ArrowRight className="h-4 w-4" /></Link>
+            <Link href="/loan-packaging" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-bold text-white transition hover:bg-white/[0.1]">Explore Loan Services <FileText className="h-4 w-4" /></Link>
           </div>
         </div>
       </section>

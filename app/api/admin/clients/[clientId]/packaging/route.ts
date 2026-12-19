@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminApiIdentity } from '@/lib/server/admin-api-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { findClientAccountByIdOrUserId } from '@/lib/server/client-account-lookup';
 
 export const runtime = 'nodejs';
 
@@ -14,11 +15,11 @@ export async function GET(
   const { clientId } = await context.params;
   const admin = getSupabaseAdmin();
 
-  const { data: client } = await admin
-    .from('client_accounts')
-    .select('id,email,user_id,full_name')
-    .or(`id.eq.${clientId},user_id.eq.${clientId}`)
-    .maybeSingle();
+  const { data: client } = await findClientAccountByIdOrUserId(
+    admin,
+    clientId,
+    'id,email,user_id,full_name',
+  );
 
   if (!client) {
     return NextResponse.json({ error: 'Client not found' }, { status: 404 });

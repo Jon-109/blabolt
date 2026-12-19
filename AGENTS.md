@@ -28,9 +28,10 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
 - `npm test` — vitest suite (tests/)
 - `npm run test:e2e` — Playwright critical smoke tests; runs its own dev server on port 3100 with dummy env vars. CI builds and smoke-tests production output, so the CI production-build step must also provide the dummy public Supabase env vars because `NEXT_PUBLIC_*` values are compiled into client bundles.
 - `npm run typecheck` — tsc
-- `npm run build` — production build. Do not run it while the port-3000 dev
-  server is actively using `.next`; stop/restart the dev server or clear `.next`
-  afterward. Next.js is patched through `patch-package` (`patches/next+15.5.31.patch`)
+- `npm run build` — production build. Do not run it while any dev server,
+  Playwright web server, or `npm run typecheck` is actively using `.next`; stop
+  duplicate dev servers first and clear `.next` if generated-type or chunk-cache
+  corruption appears. Next.js is patched through `patch-package` (`patches/next+15.5.31.patch`)
   for the intermittent Google Fonts extensionless-URL loader crash fixed upstream
   only in newer major versions.
 
@@ -65,3 +66,9 @@ fetch('https://api.supabase.com/v1/projects/amczvmmzmlumvidwitnv/database/query'
 - Borrower evidence uploads use requirement MIME/size allowlists plus magic-byte validation in `lib/server/upload-validation.ts`; do not bypass `validateUploadFileContent` when adding upload routes.
 - Upload metadata includes a SHA-256 hash for scanner correlation and incident response.
 - Malware-scanning target architecture and current honest status are documented in `docs/upload-security-posture.md`.
+
+## Storage and entitlement database posture
+
+- The correct borrower evidence bucket is `loan-package-documents` (without the extra "ing"); `generated-packages` stores final package archives. Both are private and server-written. Browser sessions should not need direct storage write policies.
+- `pdfs` is private as well; generated PDF access should use signed URLs rather than public object URLs.
+- Legacy `template_submissions` are still written directly by authenticated browser clients, but inserts/updates are protected by the `trg_template_submission_entitlement` database trigger. Packaging workflow tables are server-written only.

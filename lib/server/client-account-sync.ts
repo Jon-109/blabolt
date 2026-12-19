@@ -142,14 +142,29 @@ export async function syncClientAccountForAuthUser(
   }
 
   const normalizedEmail = user.email.toLowerCase();
-  const accountResult = await admin
-    .from('client_accounts')
-    .select('*')
-    .or(`user_id.eq.${user.id},email.eq.${normalizedEmail}`)
-    .order('updated_at', { ascending: false })
-    .limit(10);
+  const [userAccountResult, emailAccountResult] = await Promise.all([
+    admin
+      .from('client_accounts')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('updated_at', { ascending: false })
+      .limit(10),
+    admin
+      .from('client_accounts')
+      .select('*')
+      .eq('email', normalizedEmail)
+      .order('updated_at', { ascending: false })
+      .limit(10),
+  ]);
 
-  const accounts = (accountResult.data ?? []) as AnyRow[];
+  const seenAccountIds = new Set<string>();
+  const accounts = [...(userAccountResult.data ?? []), ...(emailAccountResult.data ?? [])]
+    .filter((row) => {
+      const id = String((row as AnyRow).id ?? '');
+      if (!id || seenAccountIds.has(id)) return false;
+      seenAccountIds.add(id);
+      return true;
+    }) as AnyRow[];
   const matchedAccount =
     accounts.find((row) => String(row.user_id ?? '') === user.id) ??
     accounts.find((row) => String(row.email ?? '').toLowerCase() === normalizedEmail) ??

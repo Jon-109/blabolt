@@ -114,9 +114,9 @@ export default function LoanPaymentCalculatorPage() {
             </div>
             <div className="mt-6 grid gap-4 md:grid-cols-3">
               {[
-                { href: '/cash-flow-analysis', icon: LineChart, title: 'Run cash-flow analysis', text: 'Test the payment against real repayment capacity and generate lender-style reports.' },
+                { href: '/loan-packaging?phase=validate', icon: LineChart, title: 'Run cash-flow analysis', text: 'Test the payment against real repayment capacity and generate lender-style reports.' },
                 { href: '/loan-guides', icon: FileText, title: 'Choose the right loan guide', text: 'Understand what lenders focus on for the specific purpose you are funding.' },
-                { href: '/loan-services', icon: ArrowRight, title: 'Build the lender file', text: 'Move from a rough estimate into a complete package with documents and a lender-facing narrative.' },
+                { href: '/loan-packaging', icon: ArrowRight, title: 'Build the lender file', text: 'Move from a rough estimate into a complete package with documents and a lender-facing narrative.' },
               ].map((item) => {
                 const Icon = item.icon;
                 return (

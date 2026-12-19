@@ -19,7 +19,7 @@ export default function CheckoutRedirectPage() {
 
     const productType = typeof params.productType === 'string' ? params.productType : '';
     if (productType === 'cash_flow_analysis') {
-      router.replace('/comprehensive-cash-flow-analysis');
+      router.replace('/loan-packaging?phase=validate');
       return;
     }
     if (!productType || !isStripeCheckoutProductType(productType)) {

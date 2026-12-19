@@ -131,7 +131,8 @@ export default function LoanBrokeringAgreementClient({
     businessLabel.length >= 2 &&
     signatureName.length >= 2 &&
     agreedToTerms &&
-    !submitting;
+    !submitting &&
+    !isAlreadySigned;
 
   const previewSvg = useMemo(
     () =>
@@ -265,7 +266,7 @@ export default function LoanBrokeringAgreementClient({
                 onChange={(event) => setBusinessName(event.target.value)}
                 placeholder="Enter the business name"
                 className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
-                disabled={loading || submitting}
+                disabled={loading || submitting || isAlreadySigned}
               />
             </label>
 
@@ -276,7 +277,7 @@ export default function LoanBrokeringAgreementClient({
                 onChange={(event) => setSignerName(event.target.value)}
                 placeholder="Type your full legal name"
                 className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
-                disabled={loading || submitting}
+                disabled={loading || submitting || isAlreadySigned}
               />
             </label>
 
@@ -286,7 +287,7 @@ export default function LoanBrokeringAgreementClient({
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-400"
                 checked={agreedToTerms}
                 onChange={(event) => setAgreedToTerms(event.target.checked)}
-                disabled={loading || submitting}
+                disabled={loading || submitting || isAlreadySigned}
               />
               <span>
                 I have reviewed this Broker Fee Agreement, I am authorized to sign on behalf of the business, and I agree to the terms including the 1% broker fee due only if the financing closes.
@@ -323,7 +324,7 @@ export default function LoanBrokeringAgreementClient({
                 </>
               ) : (
                 <>
-                  Sign Broker Agreement
+                  {isAlreadySigned ? 'Agreement Signed' : 'Sign Broker Agreement'}
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}

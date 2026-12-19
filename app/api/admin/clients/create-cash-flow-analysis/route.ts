@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminApiIdentity } from '@/lib/server/admin-api-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { findClientAccountByIdOrUserId } from '@/lib/server/client-account-lookup';
 import { createEmptyFinancialPayload } from '@/lib/admin/client-dashboard';
 
 export const runtime = 'nodejs';
@@ -23,11 +24,7 @@ export async function POST(req: NextRequest) {
   const admin = getSupabaseAdmin();
 
   // Resolve client identity
-  const accountResult = await admin
-    .from('client_accounts')
-    .select('*')
-    .or(`id.eq.${clientId},user_id.eq.${clientId}`)
-    .maybeSingle();
+  const accountResult = await findClientAccountByIdOrUserId(admin, clientId);
 
   let account = accountResult.data;
   let userId = account?.user_id;

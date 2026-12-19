@@ -50,6 +50,7 @@ export interface DashboardAssistantContext {
     updatedAt: string | null;
   }>;
   coverLetter: Record<string, unknown>;
+  borrowerReadiness: Record<string, unknown> | null;
 }
 
 export interface GlobalAssistantContext {
@@ -60,6 +61,7 @@ export interface GlobalAssistantContext {
   services: unknown[];
   summary: Record<string, unknown>;
   loanPackaging: DashboardAssistantContext;
+  borrowerReadiness: Record<string, unknown> | null;
   cashFlowAnalysis: Record<string, unknown> | null;
   guidedTemplates: unknown[];
   savedTemplates: unknown[];
@@ -206,7 +208,7 @@ export async function buildDashboardAssistantContext(args: {
     ? loanRequestQuery.eq('id', loanRequestId).maybeSingle()
     : loanRequestQuery.maybeSingle();
 
-  const [profileResponse, loanRequestResponse, requirementsResponse] = await Promise.all([
+  const [profileResponse, loanRequestResponse, requirementsResponse, readinessResponse] = await Promise.all([
     profileResult,
     loanRequestResult,
     admin
@@ -214,6 +216,11 @@ export async function buildDashboardAssistantContext(args: {
       .select('requirement_key,display_name,description,required,template_key,service_type,loan_purpose')
       .in('service_type', ['loan_packaging', 'loan_brokering'])
       .eq('is_active', true),
+    admin
+      .from('borrower_readiness_profiles')
+      .select('first_name,business_name,loan_purpose,loan_amount,monthly_net_income,current_monthly_debt_service,credit_score,credit_score_known,years_in_business,sba_interest,estimated_monthly_payment,total_monthly_debt_service,dscr,validated_dscr,readiness_score,readiness_band,recommended_action,readiness_inputs,readiness_result,skipped,updated_at')
+      .eq('user_id', userId)
+      .maybeSingle(),
   ]);
 
   const loanRequest = (loanRequestResponse.data as AnyRow | null) ?? null;
@@ -342,6 +349,9 @@ export async function buildDashboardAssistantContext(args: {
       contentPreview: trimString(String(loanRequest?.cover_letter_content ?? ''), 900),
       inputs: loanRequest?.cover_letter_inputs ?? {},
     }) as Record<string, unknown>,
+    borrowerReadiness: readinessResponse.data
+      ? (sanitizeForModel(readinessResponse.data) as Record<string, unknown>)
+      : null,
   };
 }
 
@@ -404,20 +414,25 @@ export async function buildGlobalAssistantContext(args: {
       access: serviceAccess,
     }) as Record<string, unknown>,
     services: sanitizeForModel([
-      { name: 'Free cash flow and DSCR analysis', href: '/cash-flow-analysis' },
+      { name: 'Free cash flow and DSCR analysis', href: '/loan-packaging?phase=validate' },
       { name: 'Lender-ready financial templates', href: '/services/templates-bundle' },
-      { name: 'Loan packaging', href: '/loan-services' },
-      { name: 'Loan brokering and lender matching', href: '/loan-services' },
+      { name: 'Loan packaging', href: '/loan-packaging?phase=documents' },
+      { name: 'Loan brokering and lender matching', href: '/loan-packaging?phase=deliver' },
     ]) as unknown[],
     summary: sanitizeForModel({
       has_cash_flow_analysis: Boolean(cashFlow),
       cash_flow_status: cashFlow?.status ?? null,
       package_progress: loanPackaging.progress,
+      readiness_score: loanPackaging.borrowerReadiness?.readiness_score ?? null,
+      readiness_band: loanPackaging.borrowerReadiness?.readiness_band ?? null,
+      readiness_recommendation: loanPackaging.borrowerReadiness?.recommended_action ?? null,
+      credit_score_known: loanPackaging.borrowerReadiness?.credit_score_known ?? null,
       missing_required_documents: loanPackaging.missingRequiredDocuments.map(
         (document) => document.displayName,
       ),
     }) as Record<string, unknown>,
     loanPackaging,
+    borrowerReadiness: loanPackaging.borrowerReadiness,
     cashFlowAnalysis,
     guidedTemplates: sanitizeForModel(guidedTemplatesResponse.data ?? []) as unknown[],
     savedTemplates: sanitizeForModel(savedTemplatesResponse.data ?? []) as unknown[],
@@ -572,7 +587,9 @@ export function buildAssistantSystemPrompt(
     'Start every answer with a direct short answer of one or two sentences. Add a brief explanation or action steps after that only when useful.',
     'Default to concise responses under 180 words. If the user explicitly asks for detail, a deep explanation, or a step-by-step analysis, you may answer at greater length.',
     'Use the application context when it is available and relevant. If data is missing, say so plainly instead of inventing details.',
-    'When referring to the signed-in user’s figures or progress, distinguish facts in their saved data from general guidance.',
+    'When referring to the signed-in user’s figures or progress, distinguish facts in their saved data from general guidance. When browser workspace data is present, treat it as unsaved browser-only state and do not claim it is stored in the user account.',
+    'The unified borrower journey is: 1) free pre-qualification, 2) free cash-flow validation, 3) documents and templates, 4) cover letter, 5) delivery or lender outreach. The first two phases are free. The full package workflow unlocks only after Loan Packaging purchase or a signed Loan Brokering agreement. Guide users to the appropriate phase instead of treating services as disconnected products.',
+    'Credit matters even when the user does not know their score. If credit is unknown, explain that the readiness estimate is incomplete and that lenders will still evaluate credit later. Checking their own credit report or score through consumer/soft-pull channels does not hurt their credit; do not suggest that it does.',
     'Keep answers practical, specific, and easy to act on.',
     'You may recommend Business Lending Advocate services only when they directly solve a need raised in the conversation. Do not force an upsell, repeatedly promote services, or recommend something the context shows the user already owns; instead point existing customers to continue that service.',
     'Never claim approval is likely, promise financing, present an estimate as a lender decision, or give legal, tax, accounting, or investment advice.',

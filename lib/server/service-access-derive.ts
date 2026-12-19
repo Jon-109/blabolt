@@ -42,7 +42,6 @@ export function baseAnonymousAccess(): ServiceAccess {
 
 export type DeriveServiceAccessInput = {
   purchaseProductTypes: string[];
-  requestedServiceTypes: string[];
   hasSignedBrokerAgreement: boolean;
   clientAccount: Record<string, unknown> | null;
   isAdmin: boolean;
@@ -56,8 +55,7 @@ export function deriveServiceAccess(input: DeriveServiceAccessInput): ServiceAcc
     Array.from(purchaseTypes).filter((type): type is TemplateType => isTemplateType(type)),
   );
 
-  const hasLoanPackaging =
-    purchaseTypes.has('loan_packaging') || input.requestedServiceTypes.includes('loan_packaging');
+  const hasLoanPackaging = purchaseTypes.has('loan_packaging');
 
   const hasLoanBrokering =
     purchaseTypes.has('loan_brokering') || input.hasSignedBrokerAgreement;

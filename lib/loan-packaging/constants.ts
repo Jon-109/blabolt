@@ -84,7 +84,11 @@ export const LOAN_PURPOSE_OPTIONS = [
 export type LoanPurposeOption = (typeof LOAN_PURPOSE_OPTIONS)[number];
 
 const LOAN_PURPOSE_ALIASES: Record<string, LoanPurposeOption> = {
+  'line of credit': 'Revolving Line of Credit',
   'line of credit support': 'Revolving Line of Credit',
+  'real estate acquisition or development': 'Commercial Real Estate Purchase',
+  'vehicle purchase': 'Other',
+  'unexpected expenses': 'Other',
   'revolving line of credit': 'Revolving Line of Credit',
   'working capital': 'Working Capital',
   'equipment purchase': 'Equipment Purchase',

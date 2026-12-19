@@ -8,6 +8,37 @@ import { deriveServiceAccess, baseAnonymousAccess, type ServiceAccess } from '@/
 
 export type { ServiceAccess };
 
+async function findClientAccountForUser(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  userId: string,
+  normalizedEmail: string | null,
+) {
+  const selectFields = 'id,user_id,service_level,access_comprehensive,access_templates,access_packaging,granted_template_types,pending_cash_flow_analysis';
+  const byUserId = await admin
+    .from('client_accounts')
+    .select(selectFields)
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (byUserId.data) {
+    return byUserId;
+  }
+
+  if (!normalizedEmail) {
+    return byUserId;
+  }
+
+  return admin
+    .from('client_accounts')
+    .select(selectFields)
+    .eq('email', normalizedEmail)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+}
+
 export async function resolveServiceAccessForUser(user: Pick<User, 'id' | 'email'> | null): Promise<ServiceAccess> {
   if (!user?.id) {
     return baseAnonymousAccess();
@@ -16,38 +47,32 @@ export async function resolveServiceAccessForUser(user: Pick<User, 'id' | 'email
   const admin = getSupabaseAdmin();
   const normalizedEmail = user.email?.toLowerCase() ?? null;
 
-  const [adminMatch, purchasesResult, loanRequestsResult, legacyPackagingResult, clientAccountResult, brokerAgreementResult] = await Promise.all([
+  const [adminMatch, purchasesResult, clientAccountResult, brokerAgreementResult] = await Promise.all([
     isAllowedAdminEmail(normalizedEmail)
-      ? admin
-          .from('admin_users')
-          .select('id')
-          .eq('is_active', true)
-          .or(`user_id.eq.${user.id},email.eq.${normalizedEmail}`)
-          .limit(1)
-          .maybeSingle()
+      ? (async () => {
+          const byUserId = await admin
+            .from('admin_users')
+            .select('id')
+            .eq('is_active', true)
+            .eq('user_id', user.id)
+            .limit(1)
+            .maybeSingle();
+          if (byUserId.data || !normalizedEmail) return byUserId;
+          return admin
+            .from('admin_users')
+            .select('id')
+            .eq('is_active', true)
+            .eq('email', normalizedEmail)
+            .limit(1)
+            .maybeSingle();
+        })()
       : Promise.resolve({ data: null } as { data: { id: number } | null }),
     admin
       .from('purchases')
       .select('product_type,paid')
       .eq('user_id', user.id)
       .eq('paid', true),
-    admin
-      .from('loan_requests')
-      .select('service_type,status')
-      .eq('user_id', user.id)
-      .limit(25),
-    admin
-      .from('loan_packaging')
-      .select('service_type,status,payment_status')
-      .eq('user_id', user.id)
-      .limit(25),
-    admin
-      .from('client_accounts')
-      .select('id,user_id,service_level,access_comprehensive,access_templates,access_packaging,granted_template_types,pending_cash_flow_analysis')
-      .or(`user_id.eq.${user.id},email.eq.${normalizedEmail}`)
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    findClientAccountForUser(admin, user.id, normalizedEmail),
     admin
       .from('broker_fee_agreements')
       .select('id')
@@ -62,11 +87,6 @@ export async function resolveServiceAccessForUser(user: Pick<User, 'id' | 'email
       .map((row) => String(row.product_type ?? '').trim())
       .filter(Boolean),
   );
-  const requestedServiceTypes = [
-    ...(loanRequestsResult.data ?? []).map((row) => String(row.service_type ?? '').trim()),
-    ...(legacyPackagingResult.data ?? []).map((row) => String(row.service_type ?? '').trim()),
-  ].filter(Boolean);
-
   const hasSignedBrokerAgreement = Boolean(brokerAgreementResult.data?.id);
   const isAdmin = Boolean(adminMatch.data?.id);
   const clientAccount = clientAccountResult.data;
@@ -116,7 +136,6 @@ export async function resolveServiceAccessForUser(user: Pick<User, 'id' | 'email
   }
   return deriveServiceAccess({
     purchaseProductTypes: Array.from(purchaseTypes),
-    requestedServiceTypes,
     hasSignedBrokerAgreement,
     clientAccount,
     isAdmin,

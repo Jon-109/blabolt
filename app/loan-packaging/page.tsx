@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Merriweather, Public_Sans } from 'next/font/google';
-import LoanPackagingDashboardClient from './LoanPackagingDashboardClient';
-import { requirePageServiceAccess } from '@/lib/server/service-access';
+import LoanPackagingEntryClient from './LoanPackagingEntryClient';
 
 const headingFont = Merriweather({
   subsets: ['latin'],
@@ -16,8 +15,8 @@ const bodyFont = Public_Sans({
 });
 
 export const metadata: Metadata = {
-  title: 'Loan Packaging Workspace',
-  description: 'Build and organize your lender-ready loan package inside your secure workspace.',
+  title: 'Loan Readiness Workspace',
+  description: 'Start with free loan readiness, validate cash flow, and build a lender-ready package in one guided workspace.',
   robots: { index: false, follow: false },
 };
 
@@ -30,12 +29,8 @@ export default async function LoanPackagingPage({ searchParams }: LoanPackagingP
   const pendingCheckoutSessionId =
     typeof resolvedSearchParams?.session_id === 'string' ? resolvedSearchParams.session_id : null;
 
-  if (!pendingCheckoutSessionId) {
-    await requirePageServiceAccess('loan_packaging');
-  }
-
   return (
-    <LoanPackagingDashboardClient
+    <LoanPackagingEntryClient
       headingClassName={headingFont.className}
       bodyClassName={bodyFont.className}
       pendingCheckoutSessionId={pendingCheckoutSessionId}

@@ -9,6 +9,7 @@ import { Button } from '@/app/(components)/ui/button';
 import { TEMPLATES_CART_CHECKOUT_PATH } from '@/lib/stripe/checkout-paths';
 import { Input } from '@/app/(components)/ui/input';
 import { isTemplateType } from '@/lib/stripe/catalog';
+import { getSafeRedirectPath } from '@/lib/redirect';
 import { supabase } from '@/supabase/helpers/client';
 
 type LoginFlow = {
@@ -20,31 +21,10 @@ type LoginFlow = {
 
 type AuthMethod = 'email' | 'google' | null;
 
-function normalizeRedirectTarget(target: string | null): string {
-  if (!target) {
-    return '/customer-dashboard';
-  }
-
-  try {
-    return decodeURIComponent(target);
-  } catch {
-    return target;
-  }
-}
-
-function getSafeRedirectPath(target: string | null): string {
-  const normalized = normalizeRedirectTarget(target);
-  if (!normalized.startsWith('/') || normalized.startsWith('//')) {
-    return '/';
-  }
-
-  return normalized;
-}
-
 function getLoginFlow(redirectTo: string | null): LoginFlow {
   const normalizedPath = getSafeRedirectPath(redirectTo);
   const pathWithoutQuery = (normalizedPath.split('?')[0] ?? '/').toLowerCase();
-  const isBankAnalysisFlow = normalizedPath.toLowerCase().includes('analysis=bank');
+  const isBankAnalysisFlow = normalizedPath.toLowerCase().includes('analysis=bank') || normalizedPath.toLowerCase().includes('phase=validate');
   const isCheckout = pathWithoutQuery.startsWith('/checkout/');
   const checkoutProductType = isCheckout
     ? (pathWithoutQuery.slice('/checkout/'.length).split('/')[0] ?? null)
@@ -70,12 +50,14 @@ function getLoginFlow(redirectTo: string | null): LoginFlow {
     const isPaymentFlow = checkoutProductType === 'loan_packaging';
 
     return {
-      badge: 'Loan Packaging',
+      badge: 'Loan Readiness Workspace',
       title: isPaymentFlow ? 'Sign in before payment' : 'Sign in to continue',
-      subtitle: isPaymentFlow ? 'Login first, then complete payment for packaging.' : 'Resume your packaging workspace.',
+      subtitle: isPaymentFlow ? 'Login first, then complete payment for packaging.' : isBankAnalysisFlow ? 'Sign in to save your validation and continue the readiness workflow.' : 'Resume your readiness, validation, and packaging workflow.',
       steps: isPaymentFlow
-        ? ['Sign in', 'Complete payment', 'Open packaging']
-        : ['Sign in', 'Return to packaging', 'Continue'],
+        ? ['Sign in', 'Complete payment', 'Open workspace']
+        : isBankAnalysisFlow
+          ? ['Sign in', 'Resume validation', 'Continue package']
+          : ['Sign in', 'Resume readiness', 'Continue package'],
     };
   }
 

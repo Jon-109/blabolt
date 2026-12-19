@@ -28,13 +28,22 @@ export async function requireAdminApiIdentity(req: NextRequest): Promise<
   }
 
   const admin = getSupabaseAdmin();
-  const { data } = await admin
+  const byUserId = await admin
     .from('admin_users')
     .select('id')
     .eq('is_active', true)
-    .or(`user_id.eq.${apiUser.user.id},email.eq.${email}`)
+    .eq('user_id', apiUser.user.id)
     .limit(1)
     .maybeSingle();
+  const { data } = byUserId.data
+    ? byUserId
+    : await admin
+        .from('admin_users')
+        .select('id')
+        .eq('is_active', true)
+        .eq('email', email)
+        .limit(1)
+        .maybeSingle();
 
   if (!data?.id) {
     return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };

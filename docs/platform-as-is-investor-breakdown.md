@@ -365,7 +365,7 @@ Used across flows with slight contextual differences:
 4. Route calls Browserless PDF API with A4, print background, custom margins.
 5. PDF bytes return to server.
 6. Server attempts upload to Supabase `pdfs` bucket (`uploadPdfToSupabase`).
-7. Signed URL (default) or public URL (if `PDF_URL_MODE=public`) is produced.
+7. A signed URL is produced; report PDFs are not publicly exposed.
 8. Route updates `cash_flow_analyses` with PDF URL fields.
 9. Route streams file back as downloadable attachment and exposes URL in `X-PDF-URL`.
 
@@ -457,7 +457,6 @@ Lead capture:
 - PDF:
   - `BROWSERLESS_API_KEY`
   - `SITE_URL` or `NEXT_PUBLIC_APP_URL`
-  - optional `PDF_URL_MODE`
 - OpenAI:
   - `OPENAI_API_KEY`
   - optional `OPENAI_MODEL`

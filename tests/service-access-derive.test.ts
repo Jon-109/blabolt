@@ -9,7 +9,6 @@ import { TEMPLATE_TYPES } from '@/lib/stripe/catalog';
 function input(overrides: Partial<DeriveServiceAccessInput> = {}): DeriveServiceAccessInput {
   return {
     purchaseProductTypes: [],
-    requestedServiceTypes: [],
     hasSignedBrokerAgreement: false,
     clientAccount: null,
     isAdmin: false,
@@ -65,10 +64,10 @@ describe('deriveServiceAccess — loan packaging', () => {
     expect(access.role).toBe('full_service');
   });
 
-  it('a loan_request with service_type loan_packaging grants packaging even without purchase', () => {
-    const access = deriveServiceAccess(input({ requestedServiceTypes: ['loan_packaging'] }));
-    expect(access.hasLoanPackaging).toBe(true);
-    expect(access.canAccessLoanPackaging).toBe(true);
+  it('loan packaging requires a purchase or explicit account grant, not merely a workflow record', () => {
+    const access = deriveServiceAccess(input());
+    expect(access.hasLoanPackaging).toBe(false);
+    expect(access.canAccessLoanPackaging).toBe(false);
   });
 });
 

@@ -145,13 +145,23 @@ async function ensureClientAccountSynced({
 }) {
   const normalizedEmail = user.email?.toLowerCase() ?? null;
   const existing = normalizedEmail
-    ? await admin
-        .from('client_accounts')
-        .select('*')
-        .or(`user_id.eq.${user.id},email.eq.${normalizedEmail}`)
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
+    ? await (async () => {
+        const byUserId = await admin
+          .from('client_accounts')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (byUserId.data) return byUserId;
+        return admin
+          .from('client_accounts')
+          .select('*')
+          .eq('email', normalizedEmail)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+      })()
     : await admin
         .from('client_accounts')
         .select('*')

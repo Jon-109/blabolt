@@ -12,8 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/app/(components)/ui/dialog';
-import AuthAwareCheckoutButton from '@/app/services/components/AuthAwareCheckoutButton';
-import AuthAwareRouteButton from '@/app/services/components/AuthAwareRouteButton';
 
 type Props = {
   children: ReactNode;
@@ -46,7 +44,7 @@ export default function LoanServiceReadinessModal({ children, className = '', in
                   <div className="min-w-0">
                     <p className="text-sm font-black leading-5 text-slate-950">1. Many lenders use 1.25x DSCR as a benchmark</p>
                     <p className="mt-1.5 text-xs leading-5 text-slate-600">That means about $1.25 in cash flow for every $1.00 of debt payments. Below 1.00 means cash flow is not covering the full debt load. Policy varies, and meeting the benchmark is not an approval.</p>
-                    <Link href="/#loan-readiness-check" onClick={() => setOpen(false)} className="mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-900 hover:text-cyan-700">Run Free DSCR Check <ArrowRight className="h-3.5 w-3.5" /></Link>
+                    <Link href="/loan-packaging" onClick={() => setOpen(false)} className="mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-900 hover:text-cyan-700">Start Free Readiness Check <ArrowRight className="h-3.5 w-3.5" /></Link>
                   </div>
                 </div>
               </section>
@@ -63,7 +61,7 @@ export default function LoanServiceReadinessModal({ children, className = '', in
             </div>
 
             <div>
-              <p className="mb-3 text-center text-[11px] font-black uppercase tracking-[0.13em] text-slate-500">Choose how you want to move forward</p>
+              <p className="mb-3 text-center text-[11px] font-black uppercase tracking-[0.13em] text-slate-500">Preview the two ways to move forward</p>
               <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                 <article className={`flex flex-col rounded-2xl border bg-white p-4 sm:p-5 ${initialIntent === 'packaging' ? 'border-cyan-300 shadow-sm' : 'border-slate-200'}`}>
                   <div className="flex items-start justify-between gap-2">
@@ -71,7 +69,7 @@ export default function LoanServiceReadinessModal({ children, className = '', in
                     <div className="shrink-0 text-right"><p className="text-2xl font-black leading-none text-slate-950">$499</p><p className="mt-1 text-[10px] text-slate-500">One-time</p></div>
                   </div>
                   <p className="mt-2 flex-1 text-xs leading-5 text-slate-600">Get the complete dashboard, guided templates, document workflow, and lender-ready package.</p>
-                  <AuthAwareCheckoutButton productType="loan_packaging" className="mt-3 h-10 w-full rounded-xl bg-slate-900 px-3 text-xs font-extrabold text-white hover:bg-slate-700">Continue to Packaging <ArrowRight className="ml-1 h-3.5 w-3.5" /></AuthAwareCheckoutButton>
+                  <Link href="/loan-packaging?phase=documents" onClick={() => setOpen(false)} className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-xl bg-slate-900 px-3 text-xs font-extrabold text-white hover:bg-slate-700">Preview Packaging Workspace <ArrowRight className="ml-1 h-3.5 w-3.5" /></Link>
                 </article>
 
                 <article className={`flex flex-col rounded-2xl border p-4 sm:p-5 ${initialIntent === 'brokering' ? 'border-emerald-400 bg-emerald-50/70 shadow-sm' : 'border-emerald-200 bg-emerald-50/50'}`}>
@@ -80,7 +78,7 @@ export default function LoanServiceReadinessModal({ children, className = '', in
                     <div className="shrink-0 text-right"><p className="text-2xl font-black leading-none text-slate-950">1%</p><p className="mt-1 text-[10px] text-slate-500">If funded</p></div>
                   </div>
                   <p className="mt-2 flex-1 text-xs leading-5 text-slate-600">Get the complete package while we manage lender matching, outreach, and follow-up with no $499 upfront fee.</p>
-                  <AuthAwareRouteButton route="/loan-brokering/agreement" className="mt-3 h-10 w-full rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white hover:bg-emerald-600">Begin Loan Brokering <Handshake className="ml-1 h-3.5 w-3.5" /></AuthAwareRouteButton>
+                  <Link href="/loan-packaging?phase=deliver" onClick={() => setOpen(false)} className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white hover:bg-emerald-600">Compare Brokered Path <Handshake className="ml-1 h-3.5 w-3.5" /></Link>
                 </article>
               </div>
             </div>

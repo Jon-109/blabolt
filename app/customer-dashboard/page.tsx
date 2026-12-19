@@ -154,11 +154,11 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
   }
 
   if (!payload) {
-    redirect('/loan-services');
+    redirect('/loan-packaging');
   }
 
   if (!payload.client.portalEnabled && !payload.isAdminPreview) {
-    redirect('/loan-services');
+    redirect('/loan-packaging');
   }
 
   let documentRequests: Awaited<ReturnType<typeof listBorrowerDocumentRequestsForClientAccount>> = [];
@@ -178,6 +178,18 @@ export default async function CustomerDashboardPage({ searchParams }: CustomerDa
         {payload.isAdminPreview ? (
           <div className="mb-4 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-900">
             Preview mode: you are viewing exactly what this client dashboard shows based on current access settings.
+          </div>
+        ) : null}
+
+        {!payload.isAdminPreview ? (
+          <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-cyan-200 bg-cyan-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2 text-sm font-semibold text-cyan-950">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>Your guided borrower workflow now lives in one place: readiness, cash-flow validation, documents, cover letter, and delivery.</span>
+            </div>
+            <Link href="/loan-packaging" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-cyan-800 px-4 py-2 text-sm font-black text-white hover:bg-cyan-700">
+              Open Loan Workspace <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
         ) : null}
 

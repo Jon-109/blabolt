@@ -236,7 +236,7 @@ export default function LoanPackagingDemo({ compact = false }: { compact?: boole
 
       <div className="flex flex-col gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2 text-[11px] font-medium text-slate-500"><FolderOpen className="h-3.5 w-3.5" />Sample borrower data only. Nothing is uploaded or saved.</p>
-        {compact ? <Link href="/loan-packaging-demo" className="group inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-800">Open full interactive demo <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" /></Link> : <Link href="/loan-services" className="group inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white">Build your real loan package <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" /></Link>}
+        {compact ? <Link href="/loan-packaging-demo" className="group inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-800">Open full interactive demo <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" /></Link> : <Link href="/loan-packaging" className="group inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white">Build your real loan package <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" /></Link>}
       </div>
     </div>
   );

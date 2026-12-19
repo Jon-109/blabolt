@@ -14,6 +14,7 @@ import {
 import { resolveApplicableLoanPurposes } from '@/lib/loan-packaging/requirement-resolution';
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { findClientAccountByIdOrUserId } from '@/lib/server/client-account-lookup';
 import { applyRequirementOverride, mergeWorkspaceSettings } from '@/lib/partner/portfolio-os';
 
 export type CustomerDashboardService = {
@@ -73,20 +74,30 @@ async function resolveDashboardIdentity(args: { user?: Pick<User, 'id' | 'email'
   const admin = getSupabaseAdmin();
   const normalizedEmail = args.user?.email?.toLowerCase() ?? null;
 
-  const accountResult = args.clientId
-    ? await admin
-        .from('client_accounts')
-        .select('*')
-        .or(`id.eq.${args.clientId},user_id.eq.${args.clientId}`)
-        .maybeSingle()
+  const clientId = args.clientId ?? null;
+  const accountResult = clientId
+    ? await findClientAccountByIdOrUserId(admin, clientId)
     : normalizedEmail || args.user?.id
-      ? await admin
-          .from('client_accounts')
-          .select('*')
-          .or(`user_id.eq.${args.user?.id ?? '00000000-0000-0000-0000-000000000000'},email.eq.${normalizedEmail}`)
-          .order('updated_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
+      ? await (async () => {
+          if (args.user?.id) {
+            const byUserId = await admin
+              .from('client_accounts')
+              .select('*')
+              .eq('user_id', args.user.id)
+              .order('updated_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (byUserId.data) return byUserId;
+          }
+          if (!normalizedEmail) return { data: null };
+          return admin
+            .from('client_accounts')
+            .select('*')
+            .eq('email', normalizedEmail)
+            .order('updated_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+        })()
       : { data: null };
 
   const account = (accountResult.data as AnyRow | null) ?? null;
@@ -304,7 +315,7 @@ export async function buildCustomerDashboardPayload(args: {
       key: 'comprehensive',
       title: 'Bank-Level Cash Flow Analysis',
       description: 'Resume your saved analysis, review DSCR, and open your lender-facing report.',
-      href: latestReportId ? `/report-preview?id=${encodeURIComponent(latestReportId)}` : '/?analysis=bank#loan-readiness-check',
+      href: latestReportId ? `/report-preview?id=${encodeURIComponent(latestReportId)}` : '/loan-packaging?phase=validate',
       status: latestReportId || hasInlineCashFlowReport ? 'Report Ready' : latestCashFlowAnalysis ? 'In Progress' : 'Ready to Start',
       progressPct: latestReportId || hasInlineCashFlowReport ? 100 : latestCashFlowAnalysis ? 60 : 0,
       nextStep: latestReportId || hasInlineCashFlowReport ? 'View or download your completed report' : 'Complete your free cash flow analysis',
@@ -336,8 +347,8 @@ export async function buildCustomerDashboardPayload(args: {
       nextStep: packagingProgress?.nextRequirement?.displayName ?? 'Start your loan package',
       enabled: access.hasLoanPackaging,
       accent: 'amber',
-      upgradeHref: '/loan-services',
-      upgradeLabel: 'Explore Loan Packaging',
+      upgradeHref: '/loan-packaging?phase=documents',
+      upgradeLabel: 'Preview Loan Packaging',
     },
     {
       key: 'brokering',
@@ -349,8 +360,8 @@ export async function buildCustomerDashboardPayload(args: {
       nextStep: signedBrokerAgreement ? 'Continue packaging for lender outreach' : 'Review and sign broker agreement',
       enabled: access.hasLoanBrokering,
       accent: 'purple',
-      upgradeHref: '/loan-services',
-      upgradeLabel: 'Explore Loan Brokering',
+      upgradeHref: '/loan-packaging?phase=deliver',
+      upgradeLabel: 'Compare Loan Brokering',
     },
   ];
 

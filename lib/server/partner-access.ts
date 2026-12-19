@@ -1,6 +1,7 @@
 import type { User } from '@supabase/supabase-js';
 import { derivePartnerWorkspaceEntitlement, type PartnerWorkspaceEntitlement } from '@/lib/stripe/partner-billing';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { findClientAccountByIdOrUserId } from '@/lib/server/client-account-lookup';
 
 export type OrgRole = 'owner' | 'admin' | 'member';
 
@@ -133,11 +134,11 @@ export async function canPartnerPreviewClient(
   }
 
   const admin = getSupabaseAdmin();
-  const { data: clientRow } = await admin
-    .from('client_accounts')
-    .select('organization_id')
-    .or(`id.eq.${clientAccountId},user_id.eq.${clientAccountId}`)
-    .maybeSingle();
+  const { data: clientRow } = await findClientAccountByIdOrUserId(
+    admin,
+    clientAccountId,
+    'organization_id',
+  );
 
   const organizationId = (clientRow as { organization_id?: unknown } | null)?.organization_id;
   if (!organizationId || typeof organizationId !== 'string') {

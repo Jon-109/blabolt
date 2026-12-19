@@ -24,6 +24,83 @@ test('quick DSCR calculator completes a real calculation', async ({ page }) => {
   await expect(page.getByText('DSCR Score').first()).toBeVisible();
 });
 
+
+test('unified borrower workspace carries pre-qualification into validation and package previews', async ({ page }) => {
+  const response = await page.goto('/loan-packaging');
+  expect(response?.status()).toBe(200);
+
+  await page.getByPlaceholder('Alex').fill('Jordan');
+  await page.getByPlaceholder('Acme Services LLC').fill('Summit Services LLC');
+  await page.locator('#readiness-loan-purpose').selectOption('Equipment Purchase');
+  await page.locator('#readiness-loan-amount').fill('150000');
+  await page.locator('#readiness-monthly-cash-flow').fill('18000');
+  await page.locator('#readiness-current-debt').fill('3000');
+  await page.getByLabel('I do not know my score').uncheck();
+  await page.locator('#readiness-credit-score').fill('730');
+  await page.locator('#readiness-years-in-business').fill('5');
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+
+  await expect(page.getByText('Estimated DSCR')).toBeVisible();
+  await expect(page.getByText(/Recommended next step:/)).toBeVisible();
+
+  await page.locator('button').filter({ hasText: 'Validate' }).first().click();
+  await page.getByRole('tab', { name: /Debts/ }).click();
+  await expect(page.locator('input[placeholder="E.g., SBA EIDL Loan"]')).toHaveValue('Existing business debt payments');
+  await page.getByLabel('No real estate debt').check();
+  await page.getByLabel('No vehicle/equipment debt').check();
+  await page.getByLabel('No credit card debt').check();
+  await page.getByLabel('No line of credit debt').check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('#bank-requested-amount')).toHaveValue('$150,000');
+  await expect(page).toHaveURL(/phase=validate/);
+
+  const bankDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bank-level-cash-flow-draft-v1') ?? '{}'));
+  expect(bankDraft.loanInfo?.requestedAmount).toBe('150000');
+  expect(bankDraft.loanInfo?.loanPurpose).toBe('Equipment Purchase');
+  expect(bankDraft.debts?.length).toBeGreaterThan(0);
+
+  await page.locator('button').filter({ hasText: 'Documents' }).first().click();
+  await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible();
+  await expect(page.getByText('Unlock the complete adaptive checklist')).toBeVisible();
+
+  await page.locator('button').filter({ hasText: 'Deliver' }).first().click();
+  await expect(page.getByText('Choose how you want lender outreach to work.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Guided Loan Packaging' })).toBeVisible();
+
+  await page.getByRole('button', { name: /Pre-qualify/ }).first().click();
+  await page.getByRole('button', { name: /I already know I qualify/ }).click();
+  await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible();
+  const readinessDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bla-borrower-readiness-draft-v1') ?? '{}'));
+  expect(readinessDraft.input?.skipped).toBe(true);
+});
+
+
+test('anonymous readiness save redirects to login and preserves the save intent', async ({ page }) => {
+  const response = await page.goto('/loan-packaging');
+  expect(response?.status()).toBe(200);
+
+  await page.locator('#readiness-loan-purpose').selectOption('Working Capital');
+  await page.locator('#readiness-loan-amount').fill('75000');
+  await page.locator('#readiness-monthly-cash-flow').fill('12000');
+  await page.locator('#readiness-current-debt').fill('1000');
+  await page.locator('#readiness-years-in-business').fill('4');
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+
+  await expect(page.getByText('Credit is still a major lender factor.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Find a free score safely/ })).toHaveAttribute('href', /consumerfinance\.gov/);
+  await expect(page.getByRole('link', { name: /Review free credit reports/ })).toHaveAttribute('href', /annualcreditreport\.com/);
+
+  await page.getByRole('button', { name: 'Create Free Workspace + Save' }).click();
+  await page.waitForURL(/\/login\?redirectTo=/);
+  expect(page.url()).toContain(encodeURIComponent('/loan-packaging?phase=prequalify'));
+
+  const pendingSave = await page.evaluate(() => window.localStorage.getItem('bla-borrower-readiness-pending-save-v1'));
+  expect(pendingSave).toBe('true');
+  const readinessDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bla-borrower-readiness-draft-v1') ?? '{}'));
+  expect(readinessDraft.input?.loanPurpose).toBe('Working Capital');
+  expect(readinessDraft.input?.loanAmount).toBe(75000);
+});
+
 test('login page exposes sign-in and self-service signup modes', async ({ page }) => {
   const response = await page.goto('/login');
   expect(response?.status()).toBe(200);
@@ -63,6 +140,9 @@ test('critical money and document APIs reject unauthenticated requests without s
 
   const dashboardResponse = await request.get('/api/loan-packaging/dashboard');
   expect([401, 403]).toContain(dashboardResponse.status());
+
+  const readinessResponse = await request.get('/api/borrower-readiness');
+  expect(readinessResponse.status()).toBe(401);
 });
 
 test('stripe webhook rejects missing signatures before processing', async ({ request }) => {

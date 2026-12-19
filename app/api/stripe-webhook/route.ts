@@ -138,6 +138,10 @@ export async function POST(req: NextRequest) {
   }
 
   const session = event.data.object as Stripe.Checkout.Session;
+  if (session.payment_status !== 'paid' && session.payment_status !== 'no_payment_required') {
+    return NextResponse.json({ received: true });
+  }
+
   const metadata = session.metadata || {};
 
   if (metadata.kind === 'partner_subscription') {

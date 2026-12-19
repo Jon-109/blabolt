@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminApiIdentity } from '@/lib/server/admin-api-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { findClientAccountByIdOrUserId } from '@/lib/server/client-account-lookup';
 
 const templateTypeSchema = z.enum([
   'balance_sheet',
@@ -27,11 +28,11 @@ export async function GET(
   }
 
   const admin = getSupabaseAdmin();
-  const { data: client } = await admin
-    .from('client_accounts')
-    .select('id,email,user_id,full_name')
-    .or(`id.eq.${clientId},user_id.eq.${clientId}`)
-    .maybeSingle();
+  const { data: client } = await findClientAccountByIdOrUserId(
+    admin,
+    clientId,
+    'id,email,user_id,full_name',
+  );
 
   if (!client) {
     return NextResponse.json({ error: 'Client not found' }, { status: 404 });
@@ -78,11 +79,11 @@ export async function PATCH(
   }
 
   const admin = getSupabaseAdmin();
-  const { data: client } = await admin
-    .from('client_accounts')
-    .select('id,user_id')
-    .or(`id.eq.${clientId},user_id.eq.${clientId}`)
-    .maybeSingle();
+  const { data: client } = await findClientAccountByIdOrUserId(
+    admin,
+    clientId,
+    'id,user_id',
+  );
 
   if (!client?.user_id) {
     return NextResponse.json({ error: 'Client not found or not linked to user.' }, { status: 404 });

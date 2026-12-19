@@ -242,12 +242,12 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
               Missing or inconsistent documents slow down even good requests. Start with the core items lenders usually need to understand the request.
             </p>
             <TrackedGuideLink
-              href="/loan-services"
+              href="/loan-packaging?phase=documents"
               pageTemplate="loan_guide_detail"
               sectionId="documents"
               ctaId="loan_guide_documents_packaging"
               ctaLabel="Get help packaging this"
-              destinationUrl="/loan-services"
+              destinationUrl="/loan-packaging?phase=documents"
               className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-black text-slate-950 transition hover:bg-slate-100"
             >
               Get help packaging this
@@ -305,12 +305,12 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
                 <h3 className="mt-3 text-xl font-black">Start with a quick payment check</h3>
                 <p className="mt-2 text-sm leading-6 text-slate-600">{guide.serviceUpsell.dscr}</p>
                 <TrackedGuideLink
-                  href="/#dscr-calculator"
+                  href="/loan-packaging?phase=validate"
                   pageTemplate="loan_guide_detail"
                   sectionId="repayment_reality_check"
                   ctaId="loan_guide_dscr_check"
                   ctaLabel="See if the payment works"
-                  destinationUrl="/#dscr-calculator"
+                  destinationUrl="/loan-packaging?phase=validate"
                   className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-black text-white transition hover:bg-slate-800"
                 >
                   See if the payment works
@@ -329,15 +329,15 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
             <h2 className="mt-4 text-2xl font-black tracking-[-0.03em]">When loan packaging helps</h2>
             <p className="mt-3 text-sm leading-6 text-slate-600">{guide.serviceUpsell.packaging}</p>
             <TrackedGuideLink
-              href="/loan-services"
+              href="/loan-packaging?phase=documents"
               pageTemplate="loan_guide_detail"
               sectionId="service_upsell"
               ctaId="loan_guide_packaging_upsell"
-              ctaLabel="Explore loan packaging"
-              destinationUrl="/loan-services"
+              ctaLabel="Preview loan packaging"
+              destinationUrl="/loan-packaging?phase=documents"
               className="mt-5 inline-flex items-center gap-2 text-sm font-black text-cyan-800 transition hover:text-cyan-950"
             >
-              Explore loan packaging
+              Preview loan packaging
               <ArrowRight className="h-4 w-4" />
             </TrackedGuideLink>
           </div>
@@ -346,15 +346,15 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
             <h2 className="mt-4 text-2xl font-black tracking-[-0.03em]">When brokering helps</h2>
             <p className="mt-3 text-sm leading-6 text-slate-700">{guide.serviceUpsell.brokering}</p>
             <TrackedGuideLink
-              href="/loan-services"
+              href="/loan-packaging?phase=deliver"
               pageTemplate="loan_guide_detail"
               sectionId="service_upsell"
               ctaId="loan_guide_brokering_upsell"
-              ctaLabel="Explore lender help"
-              destinationUrl="/loan-services"
+              ctaLabel="Compare lender help"
+              destinationUrl="/loan-packaging?phase=deliver"
               className="mt-5 inline-flex items-center gap-2 text-sm font-black text-emerald-800 transition hover:text-emerald-950"
             >
-              Explore lender help
+              Compare lender help
               <ArrowRight className="h-4 w-4" />
             </TrackedGuideLink>
           </div>

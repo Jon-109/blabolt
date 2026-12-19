@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ChevronDown,
@@ -34,7 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/app/(components)/ui/dialog';
-import { LOAN_PURPOSE_OPTIONS, type TemplateKey } from '@/lib/loan-packaging/constants';
+import { LOAN_PURPOSE_OPTIONS, normalizeLoanPurpose, type TemplateKey } from '@/lib/loan-packaging/constants';
 import { loanPurposes as calculatorLoanPurposes } from '@/lib/loanPurposes';
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { getIncomeStatementProgress } from '@/lib/templates/income-statement-progress';
@@ -47,11 +47,18 @@ import {
 } from '@/lib/loan-packaging/cover-letter-versions';
 import type { PackageConsistencyCheck } from '@/lib/partner/package-consistency';
 import ContextAssistant from '@/app/(components)/ai/ContextAssistant';
+import CashFlowAnalysisWorkspace from '@/app/(components)/cash-flow/CashFlowAnalysisWorkspace';
+import { BORROWER_READINESS_STORAGE_KEY, mergeBorrowerReadinessInputs, type BorrowerReadinessInput, type BorrowerReadinessResult } from '@/lib/borrower-readiness';
+import { mergeAccountReadinessIntoLocalDraft } from '@/lib/client/borrower-readiness-local';
+import BorrowerReadinessPanel from './components/BorrowerReadinessPanel';
+import LoanJourneyPhaseNav, { type LoanJourneyPhase } from './components/LoanJourneyPhaseNav';
+import LoanJourneyProgressRail from './components/LoanJourneyProgressRail';
 
 interface LoanPackagingDashboardClientProps {
   headingClassName: string;
   bodyClassName: string;
   pendingCheckoutSessionId?: string | null;
+  accessVerified?: boolean;
 }
 
 interface LoanRequestRow {
@@ -348,6 +355,22 @@ type CoverLetterTabId =
   | 'review';
 
 type WorkflowSectionId = 'loan-profile' | 'documents' | 'cover-letter' | 'package';
+
+type BorrowerReadinessProfile = {
+  input?: BorrowerReadinessInput;
+  result?: BorrowerReadinessResult;
+  updatedAt?: string | null;
+};
+
+function readLocalReadinessDraft(): { input?: BorrowerReadinessInput; updatedAt?: string } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) as { input?: BorrowerReadinessInput; updatedAt?: string } : null;
+  } catch {
+    return null;
+  }
+}
 
 const LOAN_PROFILE_PROGRESS_WEIGHT = 25;
 const DOCUMENT_CHECKLIST_PROGRESS_WEIGHT = 50;
@@ -1444,6 +1467,7 @@ export default function LoanPackagingDashboardClient({
   headingClassName,
   bodyClassName,
   pendingCheckoutSessionId = null,
+  accessVerified = false,
 }: LoanPackagingDashboardClientProps) {
   const router = useRouter();
 
@@ -1508,6 +1532,11 @@ export default function LoanPackagingDashboardClient({
     'cover-letter': false,
     package: false,
   });
+  const searchParams = useSearchParams();
+  const phaseParam = searchParams.get('phase');
+  const [activeJourneyPhase, setActiveJourneyPhase] = useState<LoanJourneyPhase>('documents');
+  const [readinessProfile, setReadinessProfile] = useState<BorrowerReadinessProfile | null>(null);
+  const [accountReadinessSynced, setAccountReadinessSynced] = useState(false);
 
   const [lenderTitle, setLenderTitle] = useState('Lender Package Access');
   const [lenderPassword, setLenderPassword] = useState('');
@@ -1880,6 +1909,20 @@ export default function LoanPackagingDashboardClient({
     );
   }, [coverLetterProgressPercentage, dashboard?.progress, loanProfileProgressPercentage]);
 
+  const documentChecklistCompletionPct = dashboard?.progress.totalRequired
+    ? Math.round((dashboard.progress.completedRequired / dashboard.progress.totalRequired) * 100)
+    : 0;
+  const documentsPhaseCompletionPct = Math.round(
+    ((loanProfileProgressPercentage + (documentChecklistCompletionPct / 100) * DOCUMENT_CHECKLIST_PROGRESS_WEIGHT) /
+      (LOAN_PROFILE_PROGRESS_WEIGHT + DOCUMENT_CHECKLIST_PROGRESS_WEIGHT)) * 100,
+  );
+  const coverLetterCompletionPct = Math.round((coverLetterProgressPercentage / COVER_LETTER_PROGRESS_WEIGHT) * 100);
+  const deliverPhaseCompletionPct = packageComplete
+    ? 100
+    : documentsComplete && coverLetterComplete
+      ? 50
+      : 0;
+
   const coverLetterReady = Object.keys(coverLetterFieldErrors).length === 0;
   const coverLetterTabFieldMap: Record<CoverLetterTabId, Array<keyof CoverLetterFormState>> = {
     'business-overview': [
@@ -1957,29 +2000,6 @@ export default function LoanPackagingDashboardClient({
   const nextCoverLetterTab = activeCoverLetterTabIndex < COVER_LETTER_TABS.length - 1
     ? (COVER_LETTER_TABS[activeCoverLetterTabIndex + 1] ?? null)
     : null;
-  const workflowSteps = [
-    {
-      id: 'loan-profile',
-      title: 'Loan Profile',
-      complete: loanProfileComplete,
-    },
-    {
-      id: 'documents',
-      title: 'Document Checklist',
-      complete: documentsComplete,
-    },
-    {
-      id: 'cover-letter',
-      title: 'Cover Letter',
-      complete: coverLetterComplete,
-    },
-    {
-      id: 'package',
-      title: isLoanBrokeringRequest ? 'Lender Outreach' : 'Download Package',
-      complete: packageComplete,
-    },
-  ];
-
   const nextWorkflowAction = !loanProfileComplete
     ? 'Complete the loan profile so the rest of the package can reuse your core request details.'
     : !documentsComplete
@@ -2004,6 +2024,32 @@ export default function LoanPackagingDashboardClient({
         ? 'cover-letter'
         : 'package';
 
+  const phaseWorkflowSectionId: WorkflowSectionId | null = activeJourneyPhase === 'documents'
+    ? 'documents'
+    : activeJourneyPhase === 'cover-letter'
+      ? 'cover-letter'
+      : activeJourneyPhase === 'deliver'
+        ? 'package'
+        : null;
+
+  useEffect(() => {
+    setActiveJourneyPhase(
+      phaseParam === 'prequalify' || phaseParam === 'validate' || phaseParam === 'documents' || phaseParam === 'cover-letter' || phaseParam === 'deliver'
+        ? phaseParam
+        : 'documents',
+    );
+  }, [phaseParam]);
+
+  const selectJourneyPhase = useCallback((phase: LoanJourneyPhase) => {
+    setActiveJourneyPhase(phase);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('phase', phase);
+      window.history.replaceState({}, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
   useEffect(() => {
     setExpandedWorkflowSections((previous) => {
       const next = {
@@ -2013,7 +2059,11 @@ export default function LoanPackagingDashboardClient({
         package: packageComplete ? false : previous.package,
       };
 
-      next[nextOpenWorkflowSectionId] = true;
+      if (activeJourneyPhase === 'documents') {
+        next[loanProfileComplete ? 'documents' : 'loan-profile'] = true;
+      } else {
+        next[phaseWorkflowSectionId ?? nextOpenWorkflowSectionId] = true;
+      }
 
       if (
         next['loan-profile'] === previous['loan-profile'] &&
@@ -2026,7 +2076,7 @@ export default function LoanPackagingDashboardClient({
 
       return next;
     });
-  }, [coverLetterComplete, documentsComplete, loanProfileComplete, nextOpenWorkflowSectionId, packageComplete]);
+  }, [activeJourneyPhase, coverLetterComplete, documentsComplete, loanProfileComplete, nextOpenWorkflowSectionId, packageComplete, phaseWorkflowSectionId]);
 
   const toggleWorkflowSection = useCallback((sectionId: WorkflowSectionId) => {
     setExpandedWorkflowSections((previous) => ({
@@ -2288,6 +2338,15 @@ export default function LoanPackagingDashboardClient({
     }
   }, [apiFetch, hydrateDashboardState]);
 
+  const handleReadinessResultChange = useCallback((input: BorrowerReadinessInput, result: BorrowerReadinessResult) => {
+    setReadinessProfile((current) => ({ ...(current ?? {}), input, result }));
+  }, []);
+
+  const handleReadinessSaved = useCallback((profile: BorrowerReadinessProfile | null) => {
+    setReadinessProfile(profile);
+    void loadDashboard();
+  }, [loadDashboard]);
+
   const loadLenderLinks = useCallback(async () => {
     if (!dashboard?.loanRequest?.id) {
       setLenderLinks([]);
@@ -2341,44 +2400,46 @@ export default function LoanPackagingDashboardClient({
         };
       };
 
-      const maxAccessChecks = pendingCheckoutSessionId ? 5 : 1;
-      let accessPayload:
-        | {
-            canAccessLoanPackaging?: boolean;
+      if (!accessVerified) {
+        const maxAccessChecks = pendingCheckoutSessionId ? 5 : 1;
+        let accessPayload:
+          | {
+              canAccessLoanPackaging?: boolean;
+            }
+          | null = null;
+        let accessResponseOk = false;
+
+        for (let attempt = 0; attempt < maxAccessChecks; attempt += 1) {
+          const accessResult = await fetchAccessPayload();
+          accessPayload = accessResult.payload;
+          accessResponseOk = accessResult.responseOk;
+
+          if (cancelled) {
+            return;
           }
-        | null = null;
-      let accessResponseOk = false;
 
-      for (let attempt = 0; attempt < maxAccessChecks; attempt += 1) {
-        const accessResult = await fetchAccessPayload();
-        accessPayload = accessResult.payload;
-        accessResponseOk = accessResult.responseOk;
+          if (!accessResponseOk) {
+            break;
+          }
 
-        if (cancelled) {
-          return;
+          if (accessPayload?.canAccessLoanPackaging) {
+            break;
+          }
+
+          if (attempt < maxAccessChecks - 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 900 * (attempt + 1)));
+          }
         }
 
         if (!accessResponseOk) {
-          break;
+          router.replace('/login?redirectTo=/loan-packaging');
+          return;
         }
 
-        if (accessPayload?.canAccessLoanPackaging) {
-          break;
+        if (!accessPayload?.canAccessLoanPackaging) {
+          router.replace('/loan-packaging');
+          return;
         }
-
-        if (attempt < maxAccessChecks - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, 900 * (attempt + 1)));
-        }
-      }
-
-      if (!accessResponseOk) {
-        router.replace('/login?redirectTo=/loan-packaging');
-        return;
-      }
-
-      if (!accessPayload?.canAccessLoanPackaging) {
-        router.replace('/loan-services');
-        return;
       }
 
       setAccessToken(data.session.access_token);
@@ -2420,7 +2481,7 @@ export default function LoanPackagingDashboardClient({
     return () => {
       cancelled = true;
     };
-  }, [pendingCheckoutSessionId, router]);
+  }, [accessVerified, pendingCheckoutSessionId, router]);
 
   useEffect(() => {
     if (!accessToken) {
@@ -2429,6 +2490,81 @@ export default function LoanPackagingDashboardClient({
 
     loadDashboard();
   }, [accessToken, loadDashboard]);
+
+  const loadReadinessProfile = useCallback(async () => {
+    if (!accessToken) {
+      setReadinessProfile(null);
+      setAccountReadinessSynced(true);
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/borrower-readiness', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) return;
+
+      let profile = (payload?.profile ?? null) as BorrowerReadinessProfile | null;
+      const localDraft = readLocalReadinessDraft();
+      if (localDraft?.input) {
+        const localUpdatedAt = localDraft.updatedAt ? Date.parse(localDraft.updatedAt) : 0;
+        const profileUpdatedAt = profile?.updatedAt ? Date.parse(profile.updatedAt) : 0;
+        if (!profile?.input || localUpdatedAt > profileUpdatedAt) {
+          const importResponse = await fetch('/api/borrower-readiness', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(mergeBorrowerReadinessInputs(profile?.input, localDraft.input)),
+          });
+          const importPayload = await importResponse.json().catch(() => null);
+          if (importResponse.ok) {
+            profile = (importPayload?.profile ?? profile) as BorrowerReadinessProfile | null;
+            void loadDashboard();
+          }
+        }
+      }
+
+      if (profile?.input) {
+        mergeAccountReadinessIntoLocalDraft({
+          accountInput: profile.input,
+          accountUpdatedAt: profile.updatedAt,
+        });
+      }
+      setReadinessProfile(profile);
+    } catch {
+      setReadinessProfile(null);
+    } finally {
+      setAccountReadinessSynced(true);
+    }
+  }, [accessToken, loadDashboard]);
+
+  useEffect(() => {
+    void loadReadinessProfile();
+  }, [loadReadinessProfile]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    let firstTimer: number | null = null;
+    let secondTimer: number | null = null;
+    const refreshAfterValidation = () => {
+      if (firstTimer) window.clearTimeout(firstTimer);
+      if (secondTimer) window.clearTimeout(secondTimer);
+      firstTimer = window.setTimeout(() => void loadReadinessProfile(), 1200);
+      secondTimer = window.setTimeout(() => void loadReadinessProfile(), 3600);
+    };
+
+    window.addEventListener('borrower-readiness-updated', refreshAfterValidation);
+    return () => {
+      if (firstTimer) window.clearTimeout(firstTimer);
+      if (secondTimer) window.clearTimeout(secondTimer);
+      window.removeEventListener('borrower-readiness-updated', refreshAfterValidation);
+    };
+  }, [loadReadinessProfile]);
 
   useEffect(() => {
     setCoverLetterForm((previous) => {
@@ -2490,7 +2626,7 @@ export default function LoanPackagingDashboardClient({
     const payload = await apiFetch<DashboardPayload>('/api/loan-packaging/dashboard', {
       method: 'POST',
       body: JSON.stringify({
-        serviceType: 'loan_packaging',
+        serviceType: dashboard?.loanRequest?.service_type ?? 'loan_packaging',
         status: 'in_progress',
         businessName: loanForm.businessName,
         loanPurpose: loanForm.loanPurpose,
@@ -2534,7 +2670,7 @@ export default function LoanPackagingDashboardClient({
         method: 'POST',
         body: JSON.stringify({
           loanRequestId: dashboard?.loanRequest?.id,
-          serviceType: 'loan_packaging',
+          serviceType: dashboard?.loanRequest?.service_type ?? 'loan_packaging',
           status: dashboard?.loanRequest?.status || 'in_progress',
           businessName: loanForm.businessName,
           loanPurpose: loanForm.loanPurpose,
@@ -2593,7 +2729,7 @@ export default function LoanPackagingDashboardClient({
         method: 'POST',
         body: JSON.stringify({
           loanRequestId: dashboard?.loanRequest?.id,
-          serviceType: 'loan_packaging',
+          serviceType: dashboard?.loanRequest?.service_type ?? 'loan_packaging',
           status: dashboard?.loanRequest?.status || 'in_progress',
           businessName: loanForm.businessName,
           loanPurpose: nextLoanPurpose,
@@ -3448,6 +3584,23 @@ export default function LoanPackagingDashboardClient({
     [apiFetch, loadLenderLinks],
   );
 
+  const readinessInput = readinessProfile?.input ?? null;
+  const readinessResult = readinessProfile?.result ?? null;
+  const readinessComplete = Boolean(readinessInput?.skipped) || readinessResult?.completenessPct === 100;
+  const validationComplete = readinessInput?.validatedDscr != null;
+  const borrowerDisplayName = readinessInput?.firstName || readinessInput?.businessName || loanForm.businessName || 'Borrower';
+  const businessDisplayName = readinessInput?.businessName || loanForm.businessName || 'Not set';
+  const requestAmountDisplay = readinessInput?.loanAmount ?? parseNullableNumber(loanForm.loanAmount);
+  const requestPurposeDisplay = normalizeLoanPurpose(readinessInput?.loanPurpose ?? loanForm.loanPurpose) ?? readinessInput?.loanPurpose ?? loanForm.loanPurpose ?? 'Not set';
+  const readinessDscrDisplay = readinessResult?.dscr != null ? `${readinessResult.dscr.toFixed(2)}x` : 'Not calculated';
+  const creditDisplay = readinessInput?.creditScoreKnown !== false && readinessInput?.creditScore != null ? String(readinessInput.creditScore) : 'Unknown';
+  const sbaDisplay = readinessInput?.sbaInterest === 'yes'
+    ? 'Interested'
+    : readinessInput?.sbaInterest === 'no'
+      ? 'Not now'
+      : 'Not sure';
+  const readinessLabelDisplay = readinessResult?.shortLabel ?? 'Start here';
+
   if (bootstrapping) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
@@ -3463,27 +3616,52 @@ export default function LoanPackagingDashboardClient({
     <div className={`${bodyClassName} min-h-screen bg-[radial-gradient(circle_at_top,_#dbeafe_0%,_#f8fafc_32%,_#f5f5f4_100%)] text-slate-900`}>
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-slate-100">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
-        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-14 xl:px-8">
+        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-10 xl:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-3xl space-y-3">
               <p className="inline-flex items-center gap-2 rounded-full border border-blue-300/30 bg-blue-300/10 px-4 py-1 text-xs font-semibold tracking-[0.08em] uppercase">
                 <ShieldCheck className="h-4 w-4" />
-                Small Business Loan Packaging
+                Unified borrower workspace
               </p>
               <h1 className={`${headingClassName} text-4xl leading-tight lg:text-5xl`}>
                 Build A Lender-Ready Package
               </h1>
               <p className="text-slate-300 text-base lg:text-lg">
-                Complete each required document with clear guidance, auto-calculated templates, and secure sharing links.
-                Built for small business owners who want speed and clarity.
+                Your readiness, cash-flow validation, documents, templates, cover letter, and lender delivery now live in one guided workflow.
               </p>
             </div>
             <div className="rounded-2xl border border-slate-700 bg-slate-900/60 px-6 py-4 w-full max-w-sm">
-              <p className="text-xs uppercase tracking-[0.08em] text-slate-400 mb-2">Checklist Completion</p>
+              <p className="text-xs uppercase tracking-[0.08em] text-slate-400 mb-2">Package Completion</p>
               <p className="text-4xl font-bold text-white">{weightedChecklistProgressPercentage}%</p>
               <p className="text-sm text-slate-300 mt-2">
                 {dashboard?.progress.completedRequired ?? 0} of {dashboard?.progress.totalRequired ?? 0} required documents complete
               </p>
+            </div>
+          </div>
+
+          <div className="mt-6 rounded-[1.35rem] border border-white/10 bg-white/[0.07] p-4 shadow-2xl backdrop-blur">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-200">Borrower request snapshot</p>
+              <button type="button" onClick={() => selectJourneyPhase('prequalify')} className="rounded-full border border-cyan-200/25 bg-cyan-200/10 px-3 py-1 text-xs font-black text-cyan-100 transition hover:bg-cyan-200/20">
+                Update readiness
+              </button>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
+              {[
+                ['Borrower', borrowerDisplayName],
+                ['Business', businessDisplayName],
+                ['Purpose', requestPurposeDisplay],
+                ['Amount', formatCurrency(requestAmountDisplay)],
+                ['DSCR', readinessDscrDisplay],
+                ['Credit', creditDisplay],
+                ['SBA 7(a)', sbaDisplay],
+                ['Readiness', readinessLabelDisplay],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-xl bg-slate-950/35 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">{label}</p>
+                  <p className="mt-1 truncate text-sm font-black text-white" title={value}>{value}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -3515,35 +3693,87 @@ export default function LoanPackagingDashboardClient({
           </div>
         ) : null}
 
-        <div className="grid gap-6 xl:grid-cols-[224px,minmax(0,1fr)]">
-          <aside className="space-y-4 lg:sticky lg:top-24 self-start">
-            <div className="rounded-2xl border border-slate-200 bg-white/90 shadow-sm p-5">
-              <h2 className={`${headingClassName} text-xl mb-4`}>Workflow Status</h2>
-              <ul className="space-y-3">
-                {workflowSteps.map((step, index) => (
-                  <li
-                    key={step.id}
-                    className="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 bg-slate-50"
-                  >
-                    <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-semibold ${step.complete ? 'bg-emerald-600 text-white' : 'bg-slate-300 text-slate-700'}`}>
-                      {step.complete ? <CheckCircle2 className="h-4 w-4" /> : index + 1}
-                    </div>
-                    <span className="text-sm font-medium text-slate-800">{step.title}</span>
-                  </li>
-                ))}
-              </ul>
+        <div className="xl:grid xl:grid-cols-[290px_minmax(0,1fr)] xl:items-start xl:gap-5">
+          <div className="hidden xl:block">
+            <LoanJourneyProgressRail
+              activePhase={activeJourneyPhase}
+              hasPackageAccess
+              readinessComplete={readinessComplete}
+              validationComplete={validationComplete}
+              progress={{
+                prequalify: {
+                  percent: readinessInput?.skipped ? 100 : readinessResult?.completenessPct ?? 0,
+                  detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessResult.completenessPct}% of readiness inputs complete` : 'Not started',
+                },
+                validate: {
+                  percent: validationComplete ? 100 : 0,
+                  detail: validationComplete ? `Validated at ${readinessInput?.validatedDscr?.toFixed(2)}x` : 'Free bank-level review',
+                },
+                documents: {
+                  percent: documentsPhaseCompletionPct,
+                  detail: dashboard?.progress.totalRequired
+                    ? `${dashboard.progress.completedRequired}/${dashboard.progress.totalRequired} required items complete`
+                    : 'Loan profile and adaptive checklist',
+                  complete: loanProfileComplete && documentsComplete,
+                },
+                'cover-letter': {
+                  percent: coverLetterCompletionPct,
+                  detail: coverLetterComplete ? 'Approved for the package' : coverLetterReady ? 'Ready for review and approval' : 'Guided lender narrative',
+                  complete: coverLetterComplete,
+                },
+                deliver: {
+                  percent: deliverPhaseCompletionPct,
+                  detail: packageComplete ? (isLoanBrokeringRequest ? 'Submitted for lender outreach' : 'Package ready to share') : 'Package generation and lender delivery',
+                  complete: packageComplete,
+                },
+              }}
+              nextAction={nextWorkflowAction}
+              onPhaseSelect={selectJourneyPhase}
+            />
+          </div>
+
+          <div className="min-w-0">
+            <div className="xl:hidden">
+              <LoanJourneyPhaseNav
+                activePhase={activeJourneyPhase}
+                hasPackageAccess
+                readinessComplete={readinessComplete}
+                validationComplete={validationComplete}
+                onPhaseSelect={selectJourneyPhase}
+              />
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white/90 shadow-sm p-5">
-              <h3 className={`${headingClassName} text-lg mb-2`}>Next Action</h3>
-              <p className="text-sm text-slate-600">
-                {nextWorkflowAction}
+        {activeJourneyPhase === 'prequalify' ? (
+          <div className="mt-5">
+            <BorrowerReadinessPanel
+              accessToken={accessToken}
+              isAuthenticated
+              onResultChange={handleReadinessResultChange}
+              onSaved={handleReadinessSaved}
+              onPhaseRequest={selectJourneyPhase}
+            />
+          </div>
+        ) : activeJourneyPhase === 'validate' ? (
+          <div className="mt-5 space-y-4">
+            <section className="rounded-[1.5rem] border border-cyan-200 bg-cyan-50 p-5">
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate cash flow</p>
+              <h2 className="mt-2 text-2xl font-black text-cyan-950">Validate the numbers before lender outreach.</h2>
+              <p className="mt-2 max-w-4xl text-sm leading-6 text-cyan-900">
+                Use the quick check for a fast directional answer or switch to the bank-level review for multi-period financials, detailed debts, and a lender-style report. Completed analyses can feed the cover-letter and package consistency checks.
               </p>
-            </div>
-          </aside>
-
+            </section>
+            {!accountReadinessSynced ? (
+              <div className="rounded-[1.5rem] border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-600 shadow-sm">
+                Syncing your saved readiness details before opening validation...
+              </div>
+            ) : (
+              <CashFlowAnalysisWorkspace initialMode="bank" onContinueToPackage={() => selectJourneyPhase('documents')} />
+            )}
+          </div>
+        ) : (
+        <div className="mt-5">
           <div className="space-y-6">
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm">
+            <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'documents' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'loan-profile',
                 1,
@@ -3892,7 +4122,7 @@ export default function LoanPackagingDashboardClient({
               ) : null}
             </section>
 
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm">
+            <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'documents' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'documents',
                 2,
@@ -4111,7 +4341,7 @@ export default function LoanPackagingDashboardClient({
               ) : null}
             </section>
 
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm">
+            <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'cover-letter' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'cover-letter',
                 3,
@@ -4765,7 +4995,7 @@ export default function LoanPackagingDashboardClient({
                         </div>
                         <button
                           type="button"
-                          onClick={() => router.push(dashboard?.latestCashFlowAnalysisId ? `/report-preview?id=${encodeURIComponent(dashboard.latestCashFlowAnalysisId)}` : '/comprehensive-cash-flow-analysis')}
+                          onClick={() => router.push(dashboard?.latestCashFlowAnalysisId ? `/report-preview?id=${encodeURIComponent(dashboard.latestCashFlowAnalysisId)}` : '/loan-packaging?phase=validate')}
                           className="rounded-lg border border-blue-300 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
                         >
                           {dashboard?.cashFlowSummary ? 'View Analysis' : 'Complete Analysis'}
@@ -5229,7 +5459,7 @@ export default function LoanPackagingDashboardClient({
               ) : null}
             </section>
 
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm">
+            <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'deliver' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'package',
                 4,
@@ -5562,6 +5792,9 @@ export default function LoanPackagingDashboardClient({
                 </div>
               ) : null}
             </section>
+          </div>
+        </div>
+        )}
           </div>
         </div>
       </section>

@@ -2,11 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 
 /**
- * Uploads a PDF buffer to Supabase Storage and returns the public URL.
+ * Uploads a PDF buffer to Supabase Storage and returns a signed URL.
  * @param pdfBuffer Buffer of the PDF file
  * @param analysisId ID of the analysis
  * @param type 'full' | 'summary'
- * @returns Public URL of the uploaded PDF
+ * @returns Signed URL of the uploaded PDF
  */
 export async function uploadPdfToSupabase(pdfBuffer: Buffer, analysisId: string, type: 'full' | 'summary') {
   // Use a unique filename for each PDF
@@ -30,13 +30,7 @@ export async function uploadPdfToSupabase(pdfBuffer: Buffer, analysisId: string,
   });
   if (error) throw new Error('Failed to upload PDF to Supabase Storage: ' + error.message);
 
-  if (process.env.PDF_URL_MODE === 'public') {
-    const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(filename);
-    if (!urlData?.publicUrl) throw new Error('Failed to get public URL for uploaded PDF');
-    return urlData.publicUrl;
-  }
-
-  // Default to signed URLs to avoid exposing sensitive PDFs publicly.
+  // Always use signed URLs to avoid exposing sensitive PDFs publicly.
   const { data: signedData, error: signedError } = await supabase
     .storage
     .from(bucket)

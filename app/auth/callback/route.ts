@@ -3,23 +3,14 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { syncClientAccountForAuthUser } from '@/lib/server/client-account-sync';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { getSafeRedirectPath } from '@/lib/redirect';
 
 export const dynamic = 'force-dynamic';
-
-function safeRedirectPath(value: string | null): string {
-  if (!value) return '/customer-dashboard';
-  if (!value.startsWith('/')) return '/customer-dashboard';
-  if (value.startsWith('//')) return '/customer-dashboard';
-  return value;
-}
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
-  const requestedRedirect = safeRedirectPath(requestUrl.searchParams.get('redirectTo'));
-  const redirectUrl = requestedRedirect.includes('checkout=true')
-    ? '/cash-flow-analysis?checkout=true'
-    : requestedRedirect;
+  const redirectUrl = getSafeRedirectPath(requestUrl.searchParams.get('redirectTo'));
 
   if (code) {
     const cookieStore = await cookies();

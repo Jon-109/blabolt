@@ -869,7 +869,6 @@ SBA forms and program rules change. Official SBA sources, current lender instruc
 
 - `BROWSERLESS_API_KEY`
 - `SITE_URL`, `NEXT_PUBLIC_SITE_URL`, or `NEXT_PUBLIC_APP_URL`
-- Optional `PDF_URL_MODE`
 - Optional `PDF_RENDER_SECRET`
 
 ### OpenAI

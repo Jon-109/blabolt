@@ -62,6 +62,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Access link is expired or revoked' }, { status: 403 });
   }
 
+  const failureWindowSeconds = 15 * 60;
+  const failureWindowStart = new Date(Date.now() - failureWindowSeconds * 1000).toISOString();
+  const { count: recentFailureCount } = await admin
+    .from('lender_access_events')
+    .select('id', { count: 'exact', head: true })
+    .eq('lender_access_link_id', String(link.id))
+    .eq('success', false)
+    .gte('created_at', failureWindowStart);
+
+  if ((recentFailureCount ?? 0) >= 8) {
+    return NextResponse.json(
+      { error: 'Too many incorrect password attempts. Please wait before trying again.' },
+      { status: 429, headers: { 'Retry-After': String(failureWindowSeconds) } },
+    );
+  }
+
   const passwordHash = typeof link.password_hash === 'string' ? link.password_hash : '';
   const passwordValid = verifyPassword(password, passwordHash);
 

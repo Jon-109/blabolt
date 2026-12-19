@@ -45,7 +45,7 @@ const categories: FaqCategory[] = [
       {
         question: 'What is DSCR?',
         answer: 'Debt Service Coverage Ratio measures how much cash flow is available for each dollar of required debt payments. In simple terms, a 1.25x DSCR means the business generates about $1.25 of qualifying cash flow for every $1.00 of debt service. Lenders use it as one repayment measure, not as the only approval rule.',
-        cta: { href: '/cash-flow-analysis', label: 'Run the free cash-flow analysis' },
+        cta: { href: '/loan-packaging?phase=validate', label: 'Run the free cash-flow analysis' },
       },
       {
         question: 'What is the difference between the quick check and the bank-level analysis?',
@@ -69,7 +69,7 @@ const categories: FaqCategory[] = [
       {
         question: 'What is included in Loan Packaging?',
         answer: 'Loan Packaging includes the guided loan profile, purpose-specific document checklist, all five financial templates, document organization, lender-facing cover-letter workflow, package ZIP export, and secure lender links. It is a one-time $499 service for owners who plan to handle lender outreach themselves.',
-        cta: { href: '/loan-services', label: 'Explore loan packaging' },
+        cta: { href: '/loan-packaging?phase=documents', label: 'Preview loan packaging' },
       },
       {
         question: 'Which templates are included?',
@@ -267,8 +267,8 @@ export default function FaqPageClient() {
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <div className="grid gap-4 md:grid-cols-3">
             {[
-              { title: 'Check repayment first', text: 'Run the free cash-flow analysis before choosing a loan path.', href: '/cash-flow-analysis', label: 'Start analysis', icon: Calculator },
-              { title: 'Build the lender file', text: 'Use templates, packaging, or brokering based on how much support you want.', href: '/loan-services', label: 'Compare services', icon: BriefcaseBusiness },
+              { title: 'Check repayment first', text: 'Run the free cash-flow analysis before choosing a loan path.', href: '/loan-packaging?phase=validate', label: 'Start analysis', icon: Calculator },
+              { title: 'Build the lender file', text: 'Use templates, packaging, or brokering based on how much support you want.', href: '/loan-packaging?phase=deliver', label: 'Compare services', icon: BriefcaseBusiness },
               { title: 'Manage many borrowers', text: 'Use the loan dashboard if you advise or manage multiple client files.', href: '/partner', label: 'Explore Loan Dashboard', icon: Radar },
             ].map((item) => {
               const Icon = item.icon;

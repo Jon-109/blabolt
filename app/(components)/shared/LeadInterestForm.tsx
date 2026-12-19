@@ -264,7 +264,7 @@ export default function LeadInterestForm({
           <p className="mt-1 text-sm leading-6 text-slate-600">
             Run the free DSCR check to see whether your business cash flow may comfortably cover the loan payment before a lender reviews the request.
           </p>
-          <a href="/cash-flow-analysis#dscr-calculator" className="mt-3 inline-flex w-full items-center justify-center rounded-2xl bg-slate-950 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800 sm:w-auto">
+          <a href="/loan-packaging?phase=validate" className="mt-3 inline-flex w-full items-center justify-center rounded-2xl bg-slate-950 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800 sm:w-auto">
             Start Free DSCR Check
           </a>
         </div>

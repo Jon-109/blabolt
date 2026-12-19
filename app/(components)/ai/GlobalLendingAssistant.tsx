@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/supabase/helpers/client';
+import { BORROWER_READINESS_STORAGE_KEY, type BorrowerReadinessInput, type BorrowerReadinessResult } from '@/lib/borrower-readiness';
 
 type AssistantAction = {
   label: string;
@@ -38,6 +39,120 @@ const MEMBER_SUGGESTIONS = [
   'Review my saved loan readiness.',
   'What could make my application stronger?',
 ];
+
+const BANK_LEVEL_STORAGE_KEY = 'bank-level-cash-flow-draft-v1';
+
+function numericValue(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string') return null;
+  const normalized = value.replace(/[^\d.-]/g, '');
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function stringValue(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function readBrowserWorkspaceContext() {
+  if (typeof window === 'undefined') return undefined;
+
+  const context: {
+    readiness?: Record<string, unknown>;
+    bankLevelAnalysis?: Record<string, unknown>;
+  } = {};
+
+  try {
+    const raw = window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
+    if (raw) {
+      const stored = JSON.parse(raw) as {
+        input?: Partial<BorrowerReadinessInput>;
+        result?: Partial<BorrowerReadinessResult>;
+        source?: unknown;
+        updatedAt?: unknown;
+      };
+      const input = stored.input ?? {};
+      const result = stored.result ?? {};
+      const creditScore = input.creditScoreKnown === false ? null : numericValue(input.creditScore);
+      const hasReadinessData = Object.values(input).some((value) => value !== undefined && value !== null && value !== '') || Boolean(result.score);
+
+      if (hasReadinessData) {
+        context.readiness = {
+          firstName: stringValue(input.firstName),
+          businessName: stringValue(input.businessName),
+          loanPurpose: stringValue(input.loanPurpose),
+          loanAmount: numericValue(input.loanAmount),
+          monthlyNetIncome: numericValue(input.monthlyNetIncome),
+          currentMonthlyDebtService: numericValue(input.currentMonthlyDebtService),
+          creditScore,
+          creditScoreKnown: input.creditScoreKnown === false ? false : creditScore != null,
+          yearsInBusiness: numericValue(input.yearsInBusiness),
+          sbaInterest: input.sbaInterest ?? null,
+          dscr: numericValue(result.dscr),
+          validatedDscr: numericValue(input.validatedDscr),
+          readinessScore: typeof result.score === 'number' && Number.isFinite(result.score) ? Math.round(result.score) : null,
+          readinessBand: result.band ?? null,
+          recommendedAction: result.recommendedAction ?? null,
+          completenessPct: typeof result.completenessPct === 'number' && Number.isFinite(result.completenessPct) ? Math.round(result.completenessPct) : null,
+          skipped: input.skipped === true,
+          source: stringValue(stored.source),
+          updatedAt: stringValue(stored.updatedAt),
+        };
+      }
+    }
+  } catch {
+  }
+
+  try {
+    const raw = window.localStorage.getItem(BANK_LEVEL_STORAGE_KEY);
+    if (raw) {
+      const stored = JSON.parse(raw) as {
+        loanInfo?: Record<string, unknown>;
+        debts?: Array<Record<string, unknown>>;
+        financials?: Record<string, Record<string, unknown>>;
+        ytdMonth?: unknown;
+      };
+      const loanInfo = stored.loanInfo ?? {};
+      const debts = Array.isArray(stored.debts) ? stored.debts : [];
+      const totalMonthlyDebtPayments = debts.reduce((sum, debt) => sum + (numericValue(debt.monthlyPayment) ?? 0), 0);
+      const financialPeriodsWithData = Object.values(stored.financials ?? {}).filter((period) => (
+        period && typeof period === 'object' && Object.values(period).some((value) => (numericValue(value) ?? 0) !== 0)
+      )).length;
+      const requestedAmount = numericValue(loanInfo.requestedAmount);
+      const termMonths = numericValue(loanInfo.termMonths);
+      const interestRatePct = numericValue(loanInfo.interestRate);
+      const downPaymentPct = numericValue(loanInfo.downPaymentPercent);
+      const loanPurpose = stringValue(loanInfo.loanPurpose);
+      const hasMeaningfulDraft = Boolean(
+        loanPurpose ||
+        (requestedAmount ?? 0) > 0 ||
+        (termMonths ?? 0) > 0 ||
+        (interestRatePct ?? 0) > 0 ||
+        totalMonthlyDebtPayments > 0 ||
+        financialPeriodsWithData > 0,
+      );
+
+      if (hasMeaningfulDraft) {
+        context.bankLevelAnalysis = {
+          loanPurpose,
+          requestedAmount,
+          termMonths: termMonths == null ? null : Math.round(termMonths),
+          interestRatePct,
+          downPaymentPct,
+          ytdMonth: numericValue(stored.ytdMonth),
+          debtEntryCount: debts.length,
+          totalMonthlyDebtPayments: totalMonthlyDebtPayments > 0 ? totalMonthlyDebtPayments : null,
+          financialPeriodsWithData,
+          hasMeaningfulDraft,
+        };
+      }
+    }
+  } catch {
+  }
+
+  return Object.keys(context).length > 0 ? context : undefined;
+}
 
 function isChatMessage(value: unknown): value is ChatMessage {
   if (!value || typeof value !== 'object') {
@@ -156,6 +271,7 @@ export default function GlobalLendingAssistant() {
         body: JSON.stringify({
           scope: 'global',
           currentPage: pathname,
+          browserWorkspace: readBrowserWorkspaceContext(),
           messages: nextMessages.slice(-10).map(({ role, content: messageContent }) => ({
             role,
             content: messageContent,
@@ -273,7 +389,9 @@ export default function GlobalLendingAssistant() {
                     </p>
                     <p className="mt-2 text-sm leading-6 text-slate-600">
                       Ask about loan options, cash flow, lender requirements, documents, or your next step.
-                      {isAuthenticated ? ' I can use your saved account information when it is relevant.' : ''}
+                      {isAuthenticated
+                        ? ' I can use your saved account information and any newer workspace details stored in this browser when they are relevant.'
+                        : ' I can use readiness details currently stored in this browser, but they are not saved to an account until you sign in and save them.'}
                     </p>
                   </div>
                   <div className="space-y-2">
@@ -338,7 +456,7 @@ export default function GlobalLendingAssistant() {
                   {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 </button>
               </form>
-              <p className="mt-2 text-center text-[10px] leading-4 text-slate-500">General guidance only. Verify important financing decisions with your lender or advisor.</p>
+              <p className="mt-2 text-center text-[10px] leading-4 text-slate-500">AI-generated general guidance using our AI provider. Verify important financing decisions with your lender or advisor. Do not paste SSNs, bank credentials, or full account numbers.</p>
             </footer>
           </section>
         </div>

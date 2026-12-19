@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminApiIdentity } from '@/lib/server/admin-api-auth';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { findClientAccountByIdOrUserId } from '@/lib/server/client-account-lookup';
 import {
   type AnyRow,
   buildPackagingProgress,
@@ -98,11 +99,7 @@ function latestIsoDate(...values: unknown[]): string {
 }
 
 async function ensureClientAccountRow(admin: ReturnType<typeof getSupabaseAdmin>, clientId: string) {
-  const existing = await admin
-    .from('client_accounts')
-    .select('*')
-    .or(`id.eq.${clientId},user_id.eq.${clientId}`)
-    .maybeSingle();
+  const existing = await findClientAccountByIdOrUserId(admin, clientId);
 
   if (existing.data) {
     return existing.data as AnyRow;

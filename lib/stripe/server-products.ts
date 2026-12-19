@@ -50,7 +50,7 @@ const STRIPE_CHECKOUT_PRODUCT_CONFIGS: Record<StripeCheckoutProductType, StripeC
     priceId: process.env.STRIPE_PRICE_ID_LOAN_PACKAGING,
     productId: process.env.NEXT_PUBLIC_STRIPE_PRODUCT_ID_LOAN_PACKAGING,
     successPath: '/loan-packaging',
-    cancelPath: '/loan-services?cancelled=true',
+    cancelPath: '/loan-packaging?phase=deliver&cancelled=true',
   },
 };
 

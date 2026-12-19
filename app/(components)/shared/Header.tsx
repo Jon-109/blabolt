@@ -286,13 +286,13 @@ const Header = () => {
   }, [displayName]);
 
   const comprehensiveNavHref = isLoggedIn && canAccessComprehensive
-    ? '/comprehensive-cash-flow-analysis'
+    ? '/loan-packaging?phase=validate'
     : '/cash-flow-analysis';
   const comprehensiveNavLabel = isLoggedIn && canAccessComprehensive ? 'My Analysis' : 'Cash Flow Analysis';
   const templatesNavHref = '/templates';
   const templatesNavLabel = 'My Templates';
   const loanPackagingNavHref = '/loan-packaging';
-  const loanPackagingNavLabel = 'Loan Package';
+  const loanPackagingNavLabel = 'Loan Workspace';
 
   if (pathname.startsWith('/report/print/') || pathname.startsWith('/report/template/')) return null;
 
@@ -437,11 +437,11 @@ const Header = () => {
                 </Link>
               ) : (
                 <Link
-                  href="/loan-services"
-                  className="rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                  href="/loan-packaging"
+                  className="rounded-full bg-gradient-to-r from-slate-900 to-sky-900 px-5 py-2 text-sm font-semibold text-white shadow-md transition hover:from-slate-800 hover:to-sky-800"
                   id="header-link-loan-services"
                 >
-                  Loan Packaging
+                  Loan Readiness
                 </Link>
               )}
               {isLoggedIn && isAdmin ? (
@@ -462,11 +462,11 @@ const Header = () => {
           ) : isLoggedIn ? (
             <div className="ml-2 flex items-center gap-2 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-sm">
               <Link
-                href="/customer-dashboard"
+                href="/loan-packaging"
                 className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800 transition hover:bg-blue-100"
                 id="header-link-customer-dashboard"
               >
-                Dashboard
+                Workspace
               </Link>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">{greeting}</span>
               <button
@@ -594,7 +594,7 @@ const Header = () => {
                         id="header-mobile-link-loan-packaging"
                       />
                     ) : (
-                      <MenuItem href="/loan-services" label="Loan Packaging" onClick={() => setIsMobileMenuOpen(false)} id="header-mobile-link-loan-services" />
+                      <MenuItem href="/loan-packaging" label="Loan Readiness" onClick={() => setIsMobileMenuOpen(false)} id="header-mobile-link-loan-services" />
                     )}
                   </>
                 )}
@@ -603,12 +603,12 @@ const Header = () => {
                   <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <p className="text-sm font-semibold text-slate-700">{greeting}</p>
                     <Link
-                      href="/customer-dashboard"
+                      href="/loan-packaging"
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-800"
                       id="header-mobile-link-customer-dashboard"
                     >
-                      My Dashboard
+                      My Loan Workspace
                     </Link>
                     <button
                       onClick={handleSignOut}
