@@ -1,9 +1,21 @@
+import type { PostgrestError } from '@supabase/supabase-js';
+
 import type { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 
 type AdminClient = ReturnType<typeof getSupabaseAdmin>;
+
+type ClientAccountLookupRow = {
+  id?: string;
+  user_id?: string | null;
+  email?: string | null;
+  full_name?: string | null;
+  organization_id?: string | null;
+  [key: string]: unknown;
+};
+
 type ClientAccountLookupResult = {
-  data: any;
-  error: any;
+  data: ClientAccountLookupRow | null;
+  error: PostgrestError | null;
 };
 
 export async function findClientAccountByIdOrUserId(

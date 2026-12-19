@@ -67,7 +67,7 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await expect(page.getByText('Choose how you want lender outreach to work.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Guided Loan Packaging' })).toBeVisible();
 
-  await page.getByRole('button', { name: /Pre-qualify/ }).first().click();
+  await page.getByRole('tab', { name: /Pre-qualify/ }).first().click();
   await page.getByRole('button', { name: /I already know I qualify/ }).click();
   await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible();
   const readinessDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bla-borrower-readiness-draft-v1') ?? '{}'));

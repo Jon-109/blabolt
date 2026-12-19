@@ -51,8 +51,8 @@ import CashFlowAnalysisWorkspace from '@/app/(components)/cash-flow/CashFlowAnal
 import { BORROWER_READINESS_STORAGE_KEY, mergeBorrowerReadinessInputs, type BorrowerReadinessInput, type BorrowerReadinessResult } from '@/lib/borrower-readiness';
 import { mergeAccountReadinessIntoLocalDraft } from '@/lib/client/borrower-readiness-local';
 import BorrowerReadinessPanel from './components/BorrowerReadinessPanel';
+import BorrowerRequestSnapshot from './components/BorrowerRequestSnapshot';
 import LoanJourneyPhaseNav, { type LoanJourneyPhase } from './components/LoanJourneyPhaseNav';
-import LoanJourneyProgressRail from './components/LoanJourneyProgressRail';
 
 interface LoanPackagingDashboardClientProps {
   headingClassName: string;
@@ -1984,6 +1984,7 @@ export default function LoanPackagingDashboardClient({
     [activeCoverLetterTab],
   );
   const coverLetterTabsRef = useRef<HTMLDivElement | null>(null);
+  const workspaceContentRef = useRef<HTMLDivElement | null>(null);
   const scrollCoverLetterTabsIntoView = useCallback(() => {
     window.requestAnimationFrame(() => {
       coverLetterTabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2046,7 +2047,9 @@ export default function LoanPackagingDashboardClient({
       const url = new URL(window.location.href);
       url.searchParams.set('phase', phase);
       window.history.replaceState({}, '', url.toString());
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.requestAnimationFrame(() => {
+        workspaceContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     }
   }, []);
 
@@ -2648,6 +2651,7 @@ export default function LoanPackagingDashboardClient({
   }, [
     apiFetch,
     dashboard?.loanRequest?.id,
+    dashboard?.loanRequest?.service_type,
     loanForm.annualRevenue,
     loanForm.businessName,
     loanForm.loanAmount,
@@ -2697,6 +2701,7 @@ export default function LoanPackagingDashboardClient({
     apiFetch,
     coverLetterForm.useOfFundsBreakdown,
     dashboard?.loanRequest?.id,
+    dashboard?.loanRequest?.service_type,
     dashboard?.loanRequest?.status,
     hydrateDashboardState,
     loanForm.annualRevenue,
@@ -2749,6 +2754,7 @@ export default function LoanPackagingDashboardClient({
     accessToken,
     apiFetch,
     dashboard?.loanRequest?.id,
+    dashboard?.loanRequest?.service_type,
     dashboard?.loanRequest?.status,
     hydrateDashboardState,
     loanForm.annualRevenue,
@@ -3588,17 +3594,21 @@ export default function LoanPackagingDashboardClient({
   const readinessResult = readinessProfile?.result ?? null;
   const readinessComplete = Boolean(readinessInput?.skipped) || readinessResult?.completenessPct === 100;
   const validationComplete = readinessInput?.validatedDscr != null;
-  const borrowerDisplayName = readinessInput?.firstName || readinessInput?.businessName || loanForm.businessName || 'Borrower';
-  const businessDisplayName = readinessInput?.businessName || loanForm.businessName || 'Not set';
-  const requestAmountDisplay = readinessInput?.loanAmount ?? parseNullableNumber(loanForm.loanAmount);
-  const requestPurposeDisplay = normalizeLoanPurpose(readinessInput?.loanPurpose ?? loanForm.loanPurpose) ?? readinessInput?.loanPurpose ?? loanForm.loanPurpose ?? 'Not set';
-  const readinessDscrDisplay = readinessResult?.dscr != null ? `${readinessResult.dscr.toFixed(2)}x` : 'Not calculated';
+  const borrowerDisplayName = readinessInput?.firstName || sharedProfile.personalName || 'Not set';
+  const businessDisplayName = loanForm.businessName || readinessInput?.businessName || sharedProfile.businessName || sharedProfile.businessLegalName || 'Not set';
+  const requestAmountDisplay = parseNullableNumber(loanForm.loanAmount) ?? readinessInput?.loanAmount ?? sharedProfile.loanAmount;
+  const requestPurposeSource = loanForm.loanPurpose || readinessInput?.loanPurpose || sharedProfile.loanPurpose || '';
+  const requestPurposeDisplay = normalizeLoanPurpose(requestPurposeSource) || requestPurposeSource || 'Not set';
+  const readinessDscrValue = readinessInput?.validatedDscr ?? readinessResult?.dscr ?? null;
+  const readinessDscrDisplay = readinessDscrValue != null ? `${readinessDscrValue.toFixed(2)}x` : 'Not calculated';
   const creditDisplay = readinessInput?.creditScoreKnown !== false && readinessInput?.creditScore != null ? String(readinessInput.creditScore) : 'Unknown';
   const sbaDisplay = readinessInput?.sbaInterest === 'yes'
     ? 'Interested'
     : readinessInput?.sbaInterest === 'no'
       ? 'Not now'
-      : 'Not sure';
+      : readinessInput?.sbaInterest === 'not_sure'
+        ? 'Not sure'
+        : 'Not set';
   const readinessLabelDisplay = readinessResult?.shortLabel ?? 'Start here';
 
   if (bootstrapping) {
@@ -3614,75 +3624,133 @@ export default function LoanPackagingDashboardClient({
 
   return (
     <div className={`${bodyClassName} min-h-screen bg-[radial-gradient(circle_at_top,_#dbeafe_0%,_#f8fafc_32%,_#f5f5f4_100%)] text-slate-900`}>
+      <BorrowerRequestSnapshot
+        items={[
+          { label: 'Borrower', value: borrowerDisplayName },
+          { label: 'Business', value: businessDisplayName },
+          { label: 'Purpose', value: requestPurposeDisplay },
+          { label: 'Amount', value: formatCurrency(requestAmountDisplay) },
+          { label: 'DSCR', value: readinessDscrDisplay },
+          { label: 'Credit', value: creditDisplay },
+          { label: 'SBA 7(a)', value: sbaDisplay },
+          { label: 'Readiness', value: readinessLabelDisplay },
+        ]}
+        trailing={(
+          <div className="flex items-center gap-2 whitespace-nowrap" title={`${dashboard?.progress.completedRequired ?? 0} of ${dashboard?.progress.totalRequired ?? 0} required documents complete`}>
+            <span className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">Package</span>
+            <span className="text-xs font-black text-slate-950">{weightedChecklistProgressPercentage}%</span>
+            <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
+              <span className="block h-full rounded-full bg-cyan-600 transition-all" style={{ width: `${weightedChecklistProgressPercentage}%` }} />
+            </span>
+          </div>
+        )}
+        action={(
+          <button
+            type="button"
+            onClick={() => selectJourneyPhase('prequalify')}
+            className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-black text-slate-800 transition hover:border-cyan-300 hover:bg-cyan-50"
+          >
+            Update readiness
+          </button>
+        )}
+      />
+
+      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-2 backdrop-blur">
+        <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
+          <LoanJourneyPhaseNav
+            activePhase={activeJourneyPhase}
+            hasPackageAccess
+            readinessComplete={readinessComplete}
+            validationComplete={validationComplete}
+            progress={{
+              prequalify: {
+                percent: readinessInput?.skipped ? 100 : readinessResult?.completenessPct ?? 0,
+                detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessResult.completenessPct}% of readiness inputs complete` : 'Not started',
+              },
+              validate: {
+                percent: validationComplete ? 100 : 0,
+                detail: validationComplete ? `Validated at ${readinessInput?.validatedDscr?.toFixed(2)}x` : 'Free bank-level review',
+              },
+              documents: {
+                percent: documentsPhaseCompletionPct,
+                detail: dashboard?.progress.totalRequired
+                  ? `${dashboard.progress.completedRequired}/${dashboard.progress.totalRequired} required items complete`
+                  : 'Loan profile and adaptive checklist',
+                complete: loanProfileComplete && documentsComplete,
+              },
+              'cover-letter': {
+                percent: coverLetterCompletionPct,
+                detail: coverLetterComplete ? 'Approved for the package' : coverLetterReady ? 'Ready for review and approval' : 'Guided lender narrative',
+                complete: coverLetterComplete,
+              },
+              deliver: {
+                percent: deliverPhaseCompletionPct,
+                detail: packageComplete ? (isLoanBrokeringRequest ? 'Submitted for lender outreach' : 'Package ready to share') : 'Package generation and lender delivery',
+                complete: packageComplete,
+              },
+            }}
+            onPhaseSelect={selectJourneyPhase}
+          />
+        </div>
+      </div>
+
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-slate-100">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
-        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-10 xl:px-8">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-3xl space-y-3">
-              <p className="inline-flex items-center gap-2 rounded-full border border-blue-300/30 bg-blue-300/10 px-4 py-1 text-xs font-semibold tracking-[0.08em] uppercase">
-                <ShieldCheck className="h-4 w-4" />
+        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-4 xl:px-8">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-4xl">
+              <p className="hidden items-center gap-2 rounded-full border border-blue-300/30 bg-blue-300/10 px-3 py-1 text-[11px] font-semibold tracking-[0.08em] uppercase sm:inline-flex">
+                <ShieldCheck className="h-3.5 w-3.5" />
                 Unified borrower workspace
               </p>
-              <h1 className={`${headingClassName} text-4xl leading-tight lg:text-5xl`}>
+              <h1 className={`${headingClassName} mt-2 text-2xl leading-tight lg:text-3xl`}>
                 Build A Lender-Ready Package
               </h1>
-              <p className="text-slate-300 text-base lg:text-lg">
-                Your readiness, cash-flow validation, documents, templates, cover letter, and lender delivery now live in one guided workflow.
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300 lg:text-base">
+                Readiness, validation, documents, cover letter, and lender delivery in one guided workflow.
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-700 bg-slate-900/60 px-6 py-4 w-full max-w-sm">
-              <p className="text-xs uppercase tracking-[0.08em] text-slate-400 mb-2">Package Completion</p>
-              <p className="text-4xl font-bold text-white">{weightedChecklistProgressPercentage}%</p>
-              <p className="text-sm text-slate-300 mt-2">
-                {dashboard?.progress.completedRequired ?? 0} of {dashboard?.progress.totalRequired ?? 0} required documents complete
-              </p>
-            </div>
-          </div>
 
-          <div className="mt-6 rounded-[1.35rem] border border-white/10 bg-white/[0.07] p-4 shadow-2xl backdrop-blur">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-200">Borrower request snapshot</p>
-              <button type="button" onClick={() => selectJourneyPhase('prequalify')} className="rounded-full border border-cyan-200/25 bg-cyan-200/10 px-3 py-1 text-xs font-black text-cyan-100 transition hover:bg-cyan-200/20">
-                Update readiness
-              </button>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
-              {[
-                ['Borrower', borrowerDisplayName],
-                ['Business', businessDisplayName],
-                ['Purpose', requestPurposeDisplay],
-                ['Amount', formatCurrency(requestAmountDisplay)],
-                ['DSCR', readinessDscrDisplay],
-                ['Credit', creditDisplay],
-                ['SBA 7(a)', sbaDisplay],
-                ['Readiness', readinessLabelDisplay],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl bg-slate-950/35 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">{label}</p>
-                  <p className="mt-1 truncate text-sm font-black text-white" title={value}>{value}</p>
+            <div className="hidden rounded-2xl border border-slate-700 bg-slate-900/60 px-4 py-3 shadow-xl lg:block lg:w-[430px]">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Package completion</p>
+                  <p className="mt-1 text-3xl font-black leading-none text-white">{weightedChecklistProgressPercentage}%</p>
                 </div>
-              ))}
+                <div className="min-w-0 flex-1">
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-700">
+                    <div className="h-full rounded-full bg-cyan-400 transition-all" style={{ width: `${weightedChecklistProgressPercentage}%` }} />
+                  </div>
+                  <p className="mt-2 text-xs font-semibold text-slate-300">
+                    {dashboard?.progress.completedRequired ?? 0} of {dashboard?.progress.totalRequired ?? 0} required documents complete
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 border-t border-white/10 pt-2">
+                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-cyan-200">Next best action</p>
+                <p className="mt-1 text-xs font-bold leading-5 text-white">{nextWorkflowAction}</p>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto w-full max-w-[1600px] px-6 py-8 xl:px-8">
+      <section className="mx-auto w-full max-w-[1600px] px-6 pb-20 pt-4 xl:px-8">
         {statusMessage && (
-          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
             {statusMessage}
           </div>
         )}
 
         {errorMessage && (
-          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center gap-2">
+          <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800 flex items-center gap-2">
             <AlertTriangle className="h-4 w-4" />
             {errorMessage}
           </div>
         )}
 
         {dashboard?.privacy?.aiExtractionEnabled ? (
-          <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950">
+          <div className="mb-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-950">
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
               <div>
@@ -3693,58 +3761,11 @@ export default function LoanPackagingDashboardClient({
           </div>
         ) : null}
 
-        <div className="xl:grid xl:grid-cols-[290px_minmax(0,1fr)] xl:items-start xl:gap-5">
-          <div className="hidden xl:block">
-            <LoanJourneyProgressRail
-              activePhase={activeJourneyPhase}
-              hasPackageAccess
-              readinessComplete={readinessComplete}
-              validationComplete={validationComplete}
-              progress={{
-                prequalify: {
-                  percent: readinessInput?.skipped ? 100 : readinessResult?.completenessPct ?? 0,
-                  detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessResult.completenessPct}% of readiness inputs complete` : 'Not started',
-                },
-                validate: {
-                  percent: validationComplete ? 100 : 0,
-                  detail: validationComplete ? `Validated at ${readinessInput?.validatedDscr?.toFixed(2)}x` : 'Free bank-level review',
-                },
-                documents: {
-                  percent: documentsPhaseCompletionPct,
-                  detail: dashboard?.progress.totalRequired
-                    ? `${dashboard.progress.completedRequired}/${dashboard.progress.totalRequired} required items complete`
-                    : 'Loan profile and adaptive checklist',
-                  complete: loanProfileComplete && documentsComplete,
-                },
-                'cover-letter': {
-                  percent: coverLetterCompletionPct,
-                  detail: coverLetterComplete ? 'Approved for the package' : coverLetterReady ? 'Ready for review and approval' : 'Guided lender narrative',
-                  complete: coverLetterComplete,
-                },
-                deliver: {
-                  percent: deliverPhaseCompletionPct,
-                  detail: packageComplete ? (isLoanBrokeringRequest ? 'Submitted for lender outreach' : 'Package ready to share') : 'Package generation and lender delivery',
-                  complete: packageComplete,
-                },
-              }}
-              nextAction={nextWorkflowAction}
-              onPhaseSelect={selectJourneyPhase}
-            />
-          </div>
-
-          <div className="min-w-0">
-            <div className="xl:hidden">
-              <LoanJourneyPhaseNav
-                activePhase={activeJourneyPhase}
-                hasPackageAccess
-                readinessComplete={readinessComplete}
-                validationComplete={validationComplete}
-                onPhaseSelect={selectJourneyPhase}
-              />
-            </div>
+        <div>
+          <div ref={workspaceContentRef} className="min-w-0 scroll-mt-36">
 
         {activeJourneyPhase === 'prequalify' ? (
-          <div className="mt-5">
+          <div className="mt-1">
             <BorrowerReadinessPanel
               accessToken={accessToken}
               isAuthenticated
@@ -3754,8 +3775,8 @@ export default function LoanPackagingDashboardClient({
             />
           </div>
         ) : activeJourneyPhase === 'validate' ? (
-          <div className="mt-5 space-y-4">
-            <section className="rounded-[1.5rem] border border-cyan-200 bg-cyan-50 p-5">
+          <div className="mt-1 space-y-3">
+            <section className="rounded-2xl border border-cyan-200 bg-cyan-50 p-4">
               <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate cash flow</p>
               <h2 className="mt-2 text-2xl font-black text-cyan-950">Validate the numbers before lender outreach.</h2>
               <p className="mt-2 max-w-4xl text-sm leading-6 text-cyan-900">
@@ -3763,7 +3784,7 @@ export default function LoanPackagingDashboardClient({
               </p>
             </section>
             {!accountReadinessSynced ? (
-              <div className="rounded-[1.5rem] border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-600 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold text-slate-600 shadow-sm">
                 Syncing your saved readiness details before opening validation...
               </div>
             ) : (
@@ -3771,8 +3792,8 @@ export default function LoanPackagingDashboardClient({
             )}
           </div>
         ) : (
-        <div className="mt-5">
-          <div className="space-y-6">
+        <div className="mt-1">
+          <div className="space-y-4">
             <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'documents' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'loan-profile',

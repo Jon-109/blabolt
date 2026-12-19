@@ -5,13 +5,10 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  BadgeDollarSign,
   CheckCircle2,
   CreditCard,
   FileCheck2,
-  FileText,
   Handshake,
-  Landmark,
   Lock,
   Package,
   ShieldCheck,
@@ -32,8 +29,8 @@ import {
 } from '@/lib/borrower-readiness';
 import { DEFAULT_REQUIREMENT_ROWS, documentRequirementMatchesLoanPurpose, normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
 import BorrowerReadinessPanel from './BorrowerReadinessPanel';
+import BorrowerRequestSnapshot from './BorrowerRequestSnapshot';
 import LoanJourneyPhaseNav, { type LoanJourneyPhase } from './LoanJourneyPhaseNav';
-import LoanJourneyProgressRail from './LoanJourneyProgressRail';
 
 type Props = {
   accessToken?: string | null;
@@ -336,6 +333,7 @@ export default function BorrowerJourneyWorkspace({
           });
         }
       } catch {
+        void 0;
       } finally {
         if (!cancelled) {
           setAccountReadinessSynced(true);
@@ -433,176 +431,170 @@ export default function BorrowerJourneyWorkspace({
     : !validationComplete
       ? 'Validate the cash flow with the free bank-level review before paying for packaging.'
       : 'Compare guided packaging with brokered outreach and unlock the full package workflow.';
-  const accountNote = !isAuthenticated ? (
-    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-      <p className="text-xs font-black uppercase tracking-[0.12em] text-amber-800">Browser-only progress</p>
-      <p className="mt-1.5 text-sm leading-5 text-amber-900">You can use the free steps without an account. Right now, unfinished progress is stored only in this browser.</p>
-      <Link href={`/login?redirectTo=${encodeURIComponent(`/loan-packaging?phase=${activePhase}`)}`} onClick={markReadinessForPostLoginSave} className="mt-2 inline-flex items-center gap-1 text-xs font-black text-amber-950 underline decoration-amber-300 underline-offset-4 hover:text-amber-800">
-        Sign in or create a free account to save <ArrowRight className="h-3 w-3" />
-      </Link>
-    </div>
-  ) : null;
-
   return (
     <div className={`${bodyClassName} min-h-screen bg-[radial-gradient(circle_at_top,_#dbeafe_0%,_#f8fafc_34%,_#f5f5f4_100%)] text-slate-900`}>
+      <BorrowerRequestSnapshot
+        items={[
+          { label: 'Borrower', value: readinessInput?.firstName || 'Not set' },
+          { label: 'Business', value: readinessInput?.businessName || 'Not set' },
+          { label: 'Purpose', value: normalizeLoanPurpose(readinessInput?.loanPurpose) ?? readinessInput?.loanPurpose ?? 'Not set' },
+          { label: 'Amount', value: formatCurrency(readinessInput?.loanAmount) },
+          { label: 'DSCR', value: formatDscr(readinessInput?.validatedDscr ?? readinessResult?.dscr) },
+          {
+            label: 'Credit',
+            value: readinessInput?.creditScoreKnown === false
+              ? 'Unknown'
+              : readinessInput?.creditScore != null
+                ? String(readinessInput.creditScore)
+                : 'Unknown',
+          },
+          { label: 'SBA 7(a)', value: readinessInput?.sbaInterest === 'yes' ? 'Interested' : readinessInput?.sbaInterest === 'no' ? 'Not now' : readinessInput?.sbaInterest === 'not_sure' ? 'Not sure' : 'Not set' },
+          { label: 'Readiness', value: readinessResult?.shortLabel ?? 'Start here' },
+        ]}
+        action={!isAuthenticated ? (
+          <Link
+            href={`/login?redirectTo=${encodeURIComponent(`/loan-packaging?phase=${activePhase}`)}`}
+            onClick={markReadinessForPostLoginSave}
+            className="inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-slate-950 px-3 text-xs font-black text-white transition hover:bg-slate-800"
+          >
+            Save progress <ArrowRight className="h-3 w-3" />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => selectPhase('prequalify')}
+            className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-black text-slate-800 transition hover:border-cyan-300 hover:bg-cyan-50"
+          >
+            Update readiness
+          </button>
+        )}
+      />
+
+      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-2 backdrop-blur">
+        <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
+          <LoanJourneyPhaseNav
+            activePhase={activePhase}
+            hasPackageAccess={false}
+            readinessComplete={readinessComplete}
+            validationComplete={validationComplete}
+            progress={{
+              prequalify: {
+                percent: readinessProgressPct,
+                detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessProgressPct}% of readiness inputs complete` : 'Not started',
+              },
+              validate: {
+                percent: validationComplete ? 100 : 0,
+                detail: validationComplete ? `Validated at ${formatDscr(readinessInput?.validatedDscr)}` : 'Free bank-level review',
+              },
+              documents: { percent: 0, detail: 'Preview available · full checklist locked' },
+              'cover-letter': { percent: 0, detail: 'Preview available · builder locked' },
+              deliver: { percent: 0, detail: 'Compare packaging and brokered outreach' },
+            }}
+            onPhaseSelect={selectPhase}
+          />
+        </div>
+      </div>
+
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-[#0b3345] text-white">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
-        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-10 xl:px-8">
-          <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr] xl:items-end">
-            <div>
-              <p className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-1 text-xs font-black uppercase tracking-[0.12em] text-cyan-100">
-                <ShieldCheck className="h-4 w-4" /> Unified loan readiness workspace
+        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-4 xl:px-8">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-4xl">
+              <p className="hidden items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-cyan-100 sm:inline-flex">
+                <ShieldCheck className="h-3.5 w-3.5" /> Unified loan readiness workspace
               </p>
-              <h1 className={`${headingClassName} mt-4 max-w-3xl text-4xl leading-tight lg:text-5xl`}>
+              <h1 className={`${headingClassName} mt-2 max-w-3xl text-2xl leading-tight lg:text-3xl`}>
                 Start with readiness. Finish with a lender-ready file.
               </h1>
-              <p className="mt-3 max-w-2xl text-base leading-7 text-slate-300">
-                One guided workspace for pre-qualification, cash-flow validation, documents, templates, cover letter, and lender delivery. The free steps come first; packaging unlocks only when you are ready.
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300 lg:text-base">
+                Pre-qualify, validate, package, and deliver from one guided workspace.
               </p>
-              <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold text-slate-200">
-                <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5">No credit pull</span>
-                <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5">Free readiness + validation</span>
-                <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5">{isAuthenticated ? 'Save readiness to your account when ready' : 'Create an account only when you want to save'}</span>
-              </div>
             </div>
 
-            <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.07] p-4 shadow-2xl backdrop-blur">
-              <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-200">Your request snapshot</p>
-              <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-                <div className="rounded-xl bg-slate-950/35 p-3"><p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">Borrower</p><p className="mt-1 truncate text-sm font-black text-white">{readinessInput?.firstName || 'Not set'}</p></div>
-                <div className="rounded-xl bg-slate-950/35 p-3"><p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">Business</p><p className="mt-1 truncate text-sm font-black text-white">{readinessInput?.businessName || 'Not set'}</p></div>
-                <div className="rounded-xl bg-slate-950/35 p-3"><p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">Loan purpose</p><p className="mt-1 truncate text-sm font-black text-white">{normalizeLoanPurpose(readinessInput?.loanPurpose) ?? readinessInput?.loanPurpose ?? 'Not set'}</p></div>
-                <div className="rounded-xl bg-slate-950/35 p-3"><p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">Amount</p><p className="mt-1 text-sm font-black text-white">{formatCurrency(readinessInput?.loanAmount)}</p></div>
-                <div className="rounded-xl bg-slate-950/35 p-3"><p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">DSCR</p><p className="mt-1 text-sm font-black text-white">{formatDscr(readinessResult?.dscr)}</p></div>
-                <div className="rounded-xl bg-slate-950/35 p-3"><p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">Credit</p><p className="mt-1 text-sm font-black text-white">{readinessInput?.creditScoreKnown === false ? 'Unknown' : readinessInput?.creditScore ?? 'Unknown'}</p></div>
-                <div className="rounded-xl bg-slate-950/35 p-3"><p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">SBA 7(a)</p><p className="mt-1 text-sm font-black text-white">{readinessInput?.sbaInterest === 'yes' ? 'Interested' : readinessInput?.sbaInterest === 'no' ? 'Not now' : 'Not sure'}</p></div>
-                <div className="rounded-xl bg-slate-950/35 p-3"><p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">Readiness</p><p className="mt-1 text-sm font-black text-white">{readinessResult?.shortLabel ?? 'Start here'}</p></div>
-              </div>
+            <div className="hidden rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-3 shadow-2xl backdrop-blur lg:block lg:w-[390px]">
+              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-200">Next best action</p>
+              <p className="mt-1 text-sm font-bold leading-5 text-white">{workspaceNextAction}</p>
             </div>
           </div>
+
         </div>
       </section>
 
-      <div className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 xl:px-8">
+      <div className="mx-auto w-full max-w-[1600px] px-4 pb-20 pt-4 sm:px-6 xl:px-8">
         {paymentPending ? (
-          <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mb-3 flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900 sm:flex-row sm:items-center sm:justify-between">
             <span>{paymentActivationTimedOut ? 'Payment confirmation is taking longer than expected. If your payment completed, check again to refresh access.' : 'Payment confirmation is still being finalized. You can use the free readiness steps while access is activated.'}</span>
             {paymentActivationTimedOut ? <button type="button" onClick={() => window.location.reload()} className="inline-flex shrink-0 items-center justify-center rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-black text-amber-950">Check again</button> : null}
           </div>
         ) : null}
         {checkoutCancelled ? (
-          <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+          <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900">
             Checkout was cancelled. Your free readiness progress is still here whenever you are ready to continue.
           </div>
         ) : null}
         {profileSaved ? (
-          <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-900">
             Your readiness profile is saved and connected to your workspace.
           </div>
         ) : null}
-        {!isAuthenticated ? (
-          <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950 sm:flex-row sm:items-center sm:justify-between xl:hidden">
-            <span>Free progress is stored only in this browser until you sign in or create a free account.</span>
-            <Link href={`/login?redirectTo=${encodeURIComponent(`/loan-packaging?phase=${activePhase}`)}`} onClick={markReadinessForPostLoginSave} className="inline-flex shrink-0 items-center gap-1 font-black underline decoration-amber-300 underline-offset-4">
-              Save my progress <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        ) : null}
 
-        <div className="xl:grid xl:grid-cols-[290px_minmax(0,1fr)] xl:items-start xl:gap-5">
-          <div className="hidden xl:block">
-            <LoanJourneyProgressRail
-              activePhase={activePhase}
-              hasPackageAccess={false}
-              readinessComplete={readinessComplete}
-              validationComplete={validationComplete}
-              progress={{
-                prequalify: {
-                  percent: readinessProgressPct,
-                  detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessProgressPct}% of readiness inputs complete` : 'Not started',
-                },
-                validate: {
-                  percent: validationComplete ? 100 : 0,
-                  detail: validationComplete ? `Validated at ${formatDscr(readinessInput?.validatedDscr)}` : 'Free bank-level review',
-                },
-                documents: { percent: 0, detail: 'Preview available · full checklist locked' },
-                'cover-letter': { percent: 0, detail: 'Preview available · builder locked' },
-                deliver: { percent: 0, detail: 'Compare packaging and brokered outreach' },
-              }}
-              nextAction={workspaceNextAction}
-              accountNote={accountNote}
-              onPhaseSelect={selectPhase}
-            />
-          </div>
-
-          <div ref={workspaceContentRef} className="min-w-0 scroll-mt-24">
-            <div className="xl:hidden">
-              <LoanJourneyPhaseNav
-                activePhase={activePhase}
-                hasPackageAccess={false}
-                readinessComplete={readinessComplete}
-                validationComplete={validationComplete}
-                onPhaseSelect={selectPhase}
+        <div ref={workspaceContentRef} className="min-w-0 scroll-mt-36">
+          <div className="mt-1">
+            {activePhase === 'prequalify' ? (
+              <BorrowerReadinessPanel
+                accessToken={accessToken}
+                isAuthenticated={isAuthenticated}
+                onResultChange={handleResultChange}
+                onSaved={() => setProfileSaved(true)}
+                onPhaseRequest={selectPhase}
               />
-            </div>
+            ) : null}
 
-        <div className="mt-5">
-          {activePhase === 'prequalify' ? (
-            <BorrowerReadinessPanel
-              accessToken={accessToken}
-              isAuthenticated={isAuthenticated}
-              onResultChange={handleResultChange}
-              onSaved={() => setProfileSaved(true)}
-              onPhaseRequest={selectPhase}
-            />
-          ) : null}
-
-          {activePhase === 'validate' ? (
-            <div className="space-y-4">
-              <section className="rounded-[1.5rem] border border-cyan-200 bg-cyan-50 p-5">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Free validation</p>
-                    <h2 className="mt-2 text-2xl font-black text-cyan-950">Validate the payment before paying for packaging.</h2>
-                    <p className="mt-2 max-w-4xl text-sm leading-6 text-cyan-900">
-                      Start with the quick DSCR check or switch to the bank-level review. The bank-level version uses multi-period financials and debt details so you can see the file more like a lender would.
-                    </p>
+            {activePhase === 'validate' ? (
+              <div className="space-y-4">
+                <section className="rounded-2xl border border-cyan-200 bg-cyan-50 p-4">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                      <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Free validation</p>
+                      <h2 className="mt-1.5 text-xl font-black text-cyan-950 sm:text-2xl">Validate the payment before paying for packaging.</h2>
+                      <p className="mt-1.5 max-w-4xl text-sm leading-6 text-cyan-900">
+                        Start with the quick DSCR check or switch to the bank-level review. The bank-level version uses multi-period financials and debt details so you can see the file more like a lender would.
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => selectPhase('documents')} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-700 bg-white px-4 text-sm font-black text-cyan-900">
+                      Skip to package preview <ArrowRight className="h-4 w-4" />
+                    </button>
                   </div>
-                  <button type="button" onClick={() => selectPhase('documents')} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-700 bg-white px-4 text-sm font-black text-cyan-900">
-                    Skip to package preview <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </section>
-              {!accountReadinessSynced ? (
-                <div className="rounded-[1.5rem] border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-600 shadow-sm">
-                  Syncing your saved readiness details before opening validation...
-                </div>
-              ) : (
-                <CashFlowAnalysisWorkspace initialMode="bank" onContinueToPackage={() => selectPhase('documents')} />
-              )}
-            </div>
-          ) : null}
-
-          {activePhase === 'documents' ? <LockedDocumentsPreview loanPurpose={readinessInput?.loanPurpose} canAccessTemplates={canAccessTemplates} /> : null}
-          {activePhase === 'cover-letter' ? <CoverLetterPreview /> : null}
-          {activePhase === 'deliver' ? <DeliverPreview recommendedAction={readinessResult?.recommendedAction} /> : null}
-        </div>
-
-        {activePhase !== 'deliver' ? (
-          <section className="mt-6 rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">When you are ready</p>
-                <h2 className="mt-1 text-xl font-black text-slate-950">Unlock the full package workflow only after the free steps make sense.</h2>
-                <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">Packaging and brokering both include the document checklist, templates, cover-letter workflow, and delivery tools. The difference is who manages lender outreach.</p>
+                </section>
+                {!accountReadinessSynced ? (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold text-slate-600 shadow-sm">
+                    Syncing your saved readiness details before opening validation...
+                  </div>
+                ) : (
+                  <CashFlowAnalysisWorkspace initialMode="bank" onContinueToPackage={() => selectPhase('documents')} />
+                )}
               </div>
-              <button type="button" onClick={() => selectPhase('deliver')} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white hover:bg-slate-800">
-                Compare Packaging + Brokering <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </section>
-        ) : null}
+            ) : null}
+
+            {activePhase === 'documents' ? <LockedDocumentsPreview loanPurpose={readinessInput?.loanPurpose} canAccessTemplates={canAccessTemplates} /> : null}
+            {activePhase === 'cover-letter' ? <CoverLetterPreview /> : null}
+            {activePhase === 'deliver' ? <DeliverPreview recommendedAction={readinessResult?.recommendedAction} /> : null}
           </div>
+
+          {activePhase !== 'deliver' ? (
+            <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">When you are ready</p>
+                  <h2 className="mt-1 text-lg font-black text-slate-950 sm:text-xl">Unlock the full package workflow only after the free steps make sense.</h2>
+                  <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">Packaging and brokering both include the document checklist, templates, cover-letter workflow, and delivery tools. The difference is who manages lender outreach.</p>
+                </div>
+                <button type="button" onClick={() => selectPhase('deliver')} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white hover:bg-slate-800">
+                  Compare Packaging + Brokering <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </section>
+          ) : null}
         </div>
       </div>
     </div>

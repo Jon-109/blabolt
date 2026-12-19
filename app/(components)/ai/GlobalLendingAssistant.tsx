@@ -102,6 +102,7 @@ function readBrowserWorkspaceContext() {
       }
     }
   } catch {
+    delete context.readiness;
   }
 
   try {
@@ -149,6 +150,7 @@ function readBrowserWorkspaceContext() {
       }
     }
   } catch {
+    delete context.bankLevelAnalysis;
   }
 
   return Object.keys(context).length > 0 ? context : undefined;

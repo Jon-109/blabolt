@@ -469,12 +469,12 @@ export default function BorrowerReadinessPanel({
 
   return (
     <TooltipProvider delayDuration={100}>
-      <div className="grid gap-5 xl:grid-cols-[1.05fr_0.95fr]">
-        <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <div className="grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">
+        <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 1 · Free pre-qualification</p>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">Tell us what you are trying to finance.</h2>
+              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-950 sm:text-2xl">Tell us what you are trying to finance.</h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">
                 This is a plain-English starting point, not a loan application. There is no credit pull. We use cash flow, self-reported credit, and operating history to point you toward the safest next step.
               </p>
@@ -482,14 +482,17 @@ export default function BorrowerReadinessPanel({
             <span className="hidden rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800 sm:inline-flex">Free</span>
           </div>
 
-          <div className="mt-4 flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <Info className="mt-0.5 h-5 w-5 shrink-0 text-cyan-800" />
-            <p className="text-xs leading-5 text-slate-600">
+          <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+            <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-black text-slate-700 marker:hidden">
+              <Info className="h-4 w-4 shrink-0 text-cyan-800" />
+              How this relates to the Five Cs of credit
+            </summary>
+            <p className="mt-2 text-xs leading-5 text-slate-600">
               Lenders often describe the <span className="font-bold text-slate-800">Five Cs of credit</span>: character, capacity, capital, collateral, and conditions. This first check uses self-reported credit as a proxy for <span className="font-bold text-slate-800">character</span> and cash-flow coverage for <span className="font-bold text-slate-800">capacity</span>. The package workflow then helps document the rest in plain English.
             </p>
-          </div>
+          </details>
 
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="space-y-1.5">
               <span className="text-sm font-bold text-slate-800">Your first name</span>
               <input value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Alex" />
@@ -525,7 +528,7 @@ export default function BorrowerReadinessPanel({
             </div>
           </div>
 
-          <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <FieldLabel htmlFor="readiness-credit-score" label="Estimated personal credit score" help="This is self-reported only. BLA does not pull your credit here. Lenders use credit history as part of the broader 'character' test, while cash-flow coverage relates to 'capacity.'" />
               <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
@@ -585,11 +588,11 @@ export default function BorrowerReadinessPanel({
           {saveMessage ? <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />{saveMessage}</div> : null}
 
           <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-            <button type="button" onClick={() => void saveReadiness()} disabled={saving || !hydrated} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="button" onClick={() => void saveReadiness()} disabled={saving || !hydrated} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               {isAuthenticated ? 'Save My Readiness' : 'Create Free Workspace + Save'}
             </button>
-            <button type="button" onClick={() => { trackRecommendationContinue(); onPhaseRequest?.(recommendedPhase); }} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-700 bg-cyan-50 px-5 text-sm font-black text-cyan-900 transition hover:bg-cyan-100">
+            <button type="button" onClick={() => { trackRecommendationContinue(); onPhaseRequest?.(recommendedPhase); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-700 bg-cyan-50 px-5 text-sm font-black text-cyan-900 transition hover:bg-cyan-100">
               {result.recommendedAction === 'validate_cash_flow' || result.recommendedAction === 'repair_structure' ? 'Validate My Cash Flow' : 'Preview My Loan Package'}
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -607,11 +610,11 @@ export default function BorrowerReadinessPanel({
         </section>
 
         <section className="space-y-4">
-          <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Readiness estimate</p>
-                <div className="mt-2 flex items-end gap-2"><p className={`text-5xl font-black ${scoreTone}`}>{form.skipped ? '—' : result.score}</p><p className="pb-2 text-sm font-bold text-slate-500">/100</p></div>
+                <div className="mt-2 flex items-end gap-2"><p className={`text-4xl font-black ${scoreTone}`}>{form.skipped ? '—' : result.score}</p><p className="pb-2 text-sm font-bold text-slate-500">/100</p></div>
               </div>
               <ResultPill result={result} />
             </div>
