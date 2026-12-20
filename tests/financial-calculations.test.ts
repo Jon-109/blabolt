@@ -6,6 +6,7 @@ import {
   buildAnnualizedLoanPayments,
   calculateDscrForYear,
   normalizeFinancialsPayload,
+  selectPreferredCashFlowAnalysis,
   selectValidatedEbitda,
 } from '@/lib/financial/calculations';
 import { calculateDscrBenchmarkMath, calculateMonthlyLoanPayment, getDscrBand } from '@/lib/financial/dscr';
@@ -69,6 +70,57 @@ describe('validated EBITDA selection', () => {
     });
 
     expect(selectValidatedEbitda(financials)).toBe(5000.25);
+  });
+});
+
+describe('cash-flow analysis selection', () => {
+  it('skips a newer empty draft when an older row contains the validated analysis', () => {
+    const emptyDraft = {
+      id: 'empty-draft',
+      financials: {},
+      debts: [],
+      dscr: {},
+    };
+    const validatedAnalysis = {
+      id: 'validated-analysis',
+      financials: {
+        year2026YTD: { input: { revenue: '1000' } },
+      },
+      debts: { entries: [], reportGenerated: true },
+      dscr: { '2026YTD': 1.21 },
+    };
+
+    expect(selectPreferredCashFlowAnalysis([emptyDraft, validatedAnalysis])?.id).toBe('validated-analysis');
+  });
+
+  it('keeps the newest row when it contains meaningful revised financial data', () => {
+    const revisedDraft = {
+      id: 'revised-draft',
+      financials: {
+        year2025: { input: { revenue: '1200' } },
+      },
+      debts: { entries: [] },
+      dscr: {},
+    };
+    const olderAnalysis = {
+      id: 'older-analysis',
+      financials: {
+        year2025: { input: { revenue: '1000' } },
+      },
+      debts: { entries: [], reportGenerated: true },
+      dscr: { '2025': 1.3 },
+    };
+
+    expect(selectPreferredCashFlowAnalysis([revisedDraft, olderAnalysis])?.id).toBe('revised-draft');
+  });
+
+  it('falls back to the latest row when no row has financial, debt, or DSCR data yet', () => {
+    const rows = [
+      { id: 'newest-empty', financials: {}, debts: [], dscr: {} },
+      { id: 'oldest-empty', financials: {}, debts: [], dscr: {} },
+    ];
+
+    expect(selectPreferredCashFlowAnalysis(rows)?.id).toBe('newest-empty');
   });
 });
 

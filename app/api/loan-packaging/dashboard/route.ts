@@ -14,7 +14,7 @@ import {
   PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS,
   inferSecondaryLoanPurposesFromUseOfFunds,
 } from '@/lib/loan-packaging/requirement-resolution';
-import { CASH_FLOW_YEARS, getYtdMonthNumber, normalizeFinancialsPayload, parseCurrencyLike } from '@/lib/financial/calculations';
+import { CASH_FLOW_YEARS, getYtdMonthNumber, normalizeFinancialsPayload, parseCurrencyLike, selectPreferredCashFlowAnalysis } from '@/lib/financial/calculations';
 import {
   buildCashFlowTemplatePrefill,
   buildLoanRequestTemplateContext,
@@ -522,7 +522,7 @@ async function fetchRequirements(
     template_key: null,
     max_size_mb: 50,
     allowed_mime_types: ['application/pdf', 'image/png', 'image/jpeg', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-    checklist_reason: 'Custom admin-added document for this client package.',
+    checklist_reason: 'Custom supporting document added for this loan package.',
     custom_requirement: true,
   }));
 
@@ -806,15 +806,15 @@ async function buildDashboardPayload(
     userId,
   );
 
-  const { data: cashFlowAnalysis } = await admin
+  const { data: cashFlowAnalysisRows } = await admin
     .from('cash_flow_analyses')
-    .select('id,business_name,loan_purpose,desired_amount,financials,first_name,last_name,debts,dscr,updated_at')
+    .select('id,business_name,loan_purpose,desired_amount,estimated_payment,financials,first_name,last_name,debts,dscr,status,term,interest_rate,down_payment,down_payment293,proposed_loan,annualized_loan,updated_at')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(8);
 
-  const normalizedCashFlowAnalysis = (cashFlowAnalysis as AnyRow | null) ?? null;
+  const normalizedCashFlowAnalysis = selectPreferredCashFlowAnalysis((cashFlowAnalysisRows as AnyRow[] | null) ?? []);
+  const cashFlowWorkspacePrefill = normalizedCashFlowAnalysis;
   const cashFlowTemplatePrefill = buildCashFlowTemplatePrefill(normalizedCashFlowAnalysis);
   const cashFlowSummary = buildCashFlowSummary(normalizedCashFlowAnalysis);
   const sharedProfileTemplateContext = normalizeTemplateContext({
@@ -863,6 +863,7 @@ async function buildDashboardPayload(
       loanRequestTemplateContext,
       cashFlowTemplatePrefill,
       latestCashFlowAnalysisId: normalizedCashFlowAnalysis?.id ?? null,
+      cashFlowWorkspacePrefill,
       cashFlowSummary,
     };
   }
@@ -939,6 +940,7 @@ async function buildDashboardPayload(
     loanRequestTemplateContext,
     cashFlowTemplatePrefill,
     latestCashFlowAnalysisId: normalizedCashFlowAnalysis?.id ?? null,
+    cashFlowWorkspacePrefill,
     cashFlowSummary,
     privacy: {
       partnerManaged: Boolean(workspacePrivacySettings),

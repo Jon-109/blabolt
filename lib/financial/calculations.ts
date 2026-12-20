@@ -340,6 +340,60 @@ export function selectValidatedEbitda(financials: FinancialsPayload): number | n
   return null;
 }
 
+type CashFlowAnalysisSelectionRow = {
+  financials?: unknown;
+  debts?: unknown;
+  dscr?: unknown;
+};
+
+function containsNumericValue(value: unknown, depth = 0): boolean {
+  if (depth > 5 || value == null) return false;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'string') return value.trim() !== '' && Number.isFinite(Number(value));
+  if (Array.isArray(value)) return value.some((entry) => containsNumericValue(entry, depth + 1));
+  if (typeof value === 'object') {
+    return Object.values(value as Record<string, unknown>).some((entry) => containsNumericValue(entry, depth + 1));
+  }
+  return false;
+}
+
+export function hasMeaningfulCashFlowAnalysisData(row: CashFlowAnalysisSelectionRow | null | undefined): boolean {
+  if (!row) return false;
+
+  const financials = normalizeFinancialsPayload(row.financials);
+  if (
+    hasAnyFinancialInput(financials.year2024.input) ||
+    hasAnyFinancialInput(financials.year2025.input) ||
+    hasAnyFinancialInput(financials.year2026YTD.input)
+  ) {
+    return true;
+  }
+
+  const debts = row.debts;
+  if (Array.isArray(debts) && debts.length > 0) return true;
+  if (debts && typeof debts === 'object' && !Array.isArray(debts)) {
+    const debtRecord = debts as Record<string, unknown>;
+    if (debtRecord.reportGenerated === true) return true;
+    if (Array.isArray(debtRecord.entries) && debtRecord.entries.length > 0) return true;
+    const noDebtCategories = debtRecord.noDebtCategories;
+    if (
+      noDebtCategories &&
+      typeof noDebtCategories === 'object' &&
+      !Array.isArray(noDebtCategories) &&
+      Object.values(noDebtCategories as Record<string, unknown>).some(Boolean)
+    ) {
+      return true;
+    }
+  }
+
+  return containsNumericValue(row.dscr);
+}
+
+export function selectPreferredCashFlowAnalysis<T extends CashFlowAnalysisSelectionRow>(rows: T[] | null | undefined): T | null {
+  if (!rows?.length) return null;
+  return rows.find((row) => hasMeaningfulCashFlowAnalysisData(row)) ?? rows[0] ?? null;
+}
+
 export function calculateDebtSummary(debts: Debt[]): DebtSummary {
   const categories = [
     'REAL_ESTATE',

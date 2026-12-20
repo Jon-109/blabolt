@@ -19,6 +19,21 @@ describe('calculateBorrowerReadiness', () => {
     expect(result.scoreBreakdown.cashFlow).toBeGreaterThan(40);
   });
 
+  it('derives operating history from the business start month when available', () => {
+    const result = calculateBorrowerReadiness({
+      loanPurpose: 'Equipment Purchase',
+      loanAmount: 150000,
+      monthlyNetIncome: 18000,
+      currentMonthlyDebtService: 3000,
+      creditScore: 730,
+      yearsInBusiness: 0,
+      businessStartDate: '2000-01',
+      sbaInterest: 'no',
+    });
+
+    expect(result.scoreBreakdown.timeInBusiness).toBe(10);
+  });
+
   it('recommends repair when cash flow does not cover debt', () => {
     const result = calculateBorrowerReadiness({
       loanPurpose: 'Working Capital',

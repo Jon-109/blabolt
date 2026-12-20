@@ -33,6 +33,7 @@ export type BorrowerReadinessInput = {
   creditScore?: number | null;
   creditScoreKnown?: boolean;
   yearsInBusiness?: number | null;
+  businessStartDate?: string | null;
   sbaInterest?: SbaInterest | null;
   termMonths?: number | null;
   interestRatePct?: number | null;
@@ -99,6 +100,24 @@ function finite(value: unknown): number | null {
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
+}
+
+export function calculateYearsInBusinessFromStartDate(value: string | null | undefined, referenceDate = new Date()): number | null {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec((value ?? '').trim());
+  if (!match) return null;
+
+  const startYear = Number(match[1]);
+  const startMonthIndex = Number(match[2]) - 1;
+  const startMonthNumber = startYear * 12 + startMonthIndex;
+  const currentMonthNumber = referenceDate.getFullYear() * 12 + referenceDate.getMonth();
+  const elapsedMonths = currentMonthNumber - startMonthNumber;
+  if (elapsedMonths < 0 || startYear < 1800) return null;
+
+  return Math.round((elapsedMonths / 12) * 10) / 10;
+}
+
+export function currentBusinessStartMonth(referenceDate = new Date()): string {
+  return `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}`;
 }
 
 function normalizePurposeKey(value: string | null | undefined): string {
@@ -207,7 +226,7 @@ export function calculateBorrowerReadiness(input: BorrowerReadinessInput): Borro
   const monthlyNetIncome = finite(input.monthlyNetIncome);
   const currentMonthlyDebtService = Math.max(0, finite(input.currentMonthlyDebtService) ?? 0);
   const creditScore = input.creditScoreKnown === false ? null : finite(input.creditScore);
-  const yearsInBusiness = finite(input.yearsInBusiness);
+  const yearsInBusiness = calculateYearsInBusinessFromStartDate(input.businessStartDate) ?? finite(input.yearsInBusiness);
   const purposeAssumptions = getPurposeAssumptions(input.loanPurpose);
   const termMonths = Math.max(1, finite(input.termMonths) ?? purposeAssumptions.termMonths);
   const annualRate = clamp((finite(input.interestRatePct) ?? purposeAssumptions.annualRate * 100) / 100, 0, 1);

@@ -30,6 +30,23 @@ function sanitizeFileName(fileName: string): string {
   return fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
+function slugifyCustomDocumentName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 72) || 'custom_document';
+}
+
+const CUSTOM_UPLOAD_REQUIREMENT_KEY = '__custom__';
+const CUSTOM_UPLOAD_ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+];
+
 function getEffectiveMimeType(file: File): string {
   if (file.type) {
     return file.type.toLowerCase();
@@ -151,12 +168,19 @@ export async function POST(req: NextRequest) {
   const formData = await req.formData();
 
   const loanRequestId = String(formData.get('loanRequestId') || '');
-  const requirementKey = String(formData.get('requirementKey') || '');
+  const requestedRequirementKey = String(formData.get('requirementKey') || '');
+  const customDisplayName = String(formData.get('customDisplayName') || '').trim();
   const file = formData.get('file');
 
-  if (!loanRequestId || !requirementKey || !(file instanceof File)) {
+  if (!loanRequestId || !requestedRequirementKey || !(file instanceof File)) {
     return NextResponse.json(
       { error: 'loanRequestId, requirementKey, and file are required' },
+      { status: 400 },
+    );
+  }
+  if (requestedRequirementKey === CUSTOM_UPLOAD_REQUIREMENT_KEY && (customDisplayName.length < 2 || customDisplayName.length > 180)) {
+    return NextResponse.json(
+      { error: 'Enter a custom document name between 2 and 180 characters.' },
       { status: 400 },
     );
   }
@@ -174,6 +198,30 @@ export async function POST(req: NextRequest) {
 
   if (!loanRequest) {
     return NextResponse.json({ error: 'Loan request not found' }, { status: 404 });
+  }
+
+  if (requestedRequirementKey === CUSTOM_UPLOAD_REQUIREMENT_KEY) {
+    const normalizedCustomDisplayName = customDisplayName.replace(/\s+/g, ' ').trim().toLowerCase();
+    const { data: existingCustomRequirements, error: existingCustomError } = await admin
+      .from('loan_request_document_customizations')
+      .select('display_name')
+      .eq('loan_request_id', loanRequestId)
+      .eq('user_id', auth.user.id)
+      .eq('is_active', true);
+
+    if (existingCustomError) {
+      return NextResponse.json({ error: existingCustomError.message }, { status: 500 });
+    }
+
+    const duplicateCustomName = (existingCustomRequirements as Array<{ display_name?: unknown }> | null)?.some((row) => (
+      typeof row.display_name === 'string' && row.display_name.replace(/\s+/g, ' ').trim().toLowerCase() === normalizedCustomDisplayName
+    ));
+    if (duplicateCustomName) {
+      return NextResponse.json(
+        { error: 'A custom supporting document with this name already exists. Upload the new file to that checklist item instead.' },
+        { status: 400 },
+      );
+    }
   }
 
   const { data: partnerAccount } = await admin
@@ -209,7 +257,7 @@ export async function POST(req: NextRequest) {
 
   const overrides = workspaceSettings?.document_requirement_overrides;
   const requirementOverride = overrides && typeof overrides === 'object' && !Array.isArray(overrides)
-    ? (overrides as Record<string, { hidden?: boolean }>)[requirementKey]
+    ? (overrides as Record<string, { hidden?: boolean }>)[requestedRequirementKey]
     : undefined;
   if (requirementOverride?.hidden) {
     return NextResponse.json(
@@ -218,28 +266,67 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const serviceTypes = String(loanRequest.service_type) === 'loan_brokering'
-    ? ['loan_packaging', 'loan_brokering']
-    : [String(loanRequest.service_type)];
-  const requirementResult = await admin
-    .from('document_requirements')
-    .select('*')
-    .eq('requirement_key', requirementKey)
-    .in('service_type', serviceTypes)
-    .eq('is_active', true)
-    .maybeSingle();
+  let requirementKey = requestedRequirementKey;
+  let requirement: AnyRow | null = null;
 
-  const requirement = (requirementResult.data as AnyRow | null) ?? null;
+  if (requestedRequirementKey === CUSTOM_UPLOAD_REQUIREMENT_KEY) {
+    requirementKey = `custom_${slugifyCustomDocumentName(customDisplayName)}_${randomUUID().slice(0, 8)}`;
+    requirement = {
+      requirement_key: requirementKey,
+      display_name: customDisplayName,
+      description: 'Borrower-added supporting document.',
+      category: 'other',
+      required: false,
+      sort_order: 1000,
+      is_active: true,
+      loan_purpose: null,
+      allowed_mime_types: CUSTOM_UPLOAD_ALLOWED_MIME_TYPES,
+      max_size_mb: 50,
+    };
+  } else if (requestedRequirementKey.startsWith('custom_')) {
+    const customRequirementResult = await admin
+      .from('loan_request_document_customizations')
+      .select('*')
+      .eq('loan_request_id', loanRequestId)
+      .eq('user_id', auth.user.id)
+      .eq('requirement_key', requestedRequirementKey)
+      .eq('is_active', true)
+      .maybeSingle();
 
-  if (!requirement) {
-    return NextResponse.json({ error: 'Document requirement not found' }, { status: 404 });
-  }
+    if (!customRequirementResult.data) {
+      return NextResponse.json({ error: 'Document requirement not found' }, { status: 404 });
+    }
 
-  if (!requirementMatchesAnyPurpose(requirement.loan_purpose, resolveApplicableLoanPurposes(loanRequest as AnyRow))) {
-    return NextResponse.json(
-      { error: 'Document requirement does not apply to the current loan purpose' },
-      { status: 400 },
-    );
+    requirement = {
+      ...(customRequirementResult.data as AnyRow),
+      loan_purpose: null,
+      allowed_mime_types: CUSTOM_UPLOAD_ALLOWED_MIME_TYPES,
+      max_size_mb: 50,
+    };
+  } else {
+    const serviceTypes = String(loanRequest.service_type) === 'loan_brokering'
+      ? ['loan_packaging', 'loan_brokering']
+      : [String(loanRequest.service_type)];
+    const requirementResult = await admin
+      .from('document_requirements')
+      .select('*')
+      .eq('requirement_key', requirementKey)
+      .in('service_type', serviceTypes)
+      .eq('is_active', true)
+      .maybeSingle();
+
+    requirement = (requirementResult.data as AnyRow | null) ?? null;
+
+    if (!requirement) {
+      return NextResponse.json({ error: 'Document requirement not found' }, { status: 404 });
+    }
+
+    if (!requirementMatchesAnyPurpose(requirement.loan_purpose, resolveApplicableLoanPurposes(loanRequest as AnyRow))) {
+      return NextResponse.json(
+        { error: 'Document requirement does not apply to the current loan purpose' },
+        { status: 400 },
+      );
+    }
   }
 
   const existingDocumentResult = await admin
@@ -303,6 +390,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: uploadResult.error.message }, { status: 500 });
   }
 
+  if (requestedRequirementKey === CUSTOM_UPLOAD_REQUIREMENT_KEY) {
+    const customInsert = await admin
+      .from('loan_request_document_customizations')
+      .insert({
+        loan_request_id: loanRequestId,
+        user_id: auth.user.id,
+        requirement_key: requirementKey,
+        display_name: customDisplayName,
+        description: 'Borrower-added supporting document.',
+        category: 'other',
+        required: false,
+        sort_order: 1000,
+        is_active: true,
+      })
+      .select('id')
+      .single();
+
+    if (customInsert.error) {
+      await admin.storage.from('loan-package-documents').remove([objectPath]);
+      return NextResponse.json({ error: customInsert.error.message || 'Failed to add the custom document requirement.' }, { status: 500 });
+    }
+  }
+
   const nowIso = new Date().toISOString();
 
   const documentResult = await admin
@@ -337,6 +447,14 @@ export async function POST(req: NextRequest) {
 
   if (documentResult.error || !documentResult.data) {
     await admin.storage.from('loan-package-documents').remove([objectPath]);
+    if (requestedRequirementKey === CUSTOM_UPLOAD_REQUIREMENT_KEY) {
+      await admin
+        .from('loan_request_document_customizations')
+        .delete()
+        .eq('loan_request_id', loanRequestId)
+        .eq('user_id', auth.user.id)
+        .eq('requirement_key', requirementKey);
+    }
     return NextResponse.json({ error: documentResult.error?.message || 'Failed to persist document metadata' }, { status: 500 });
   }
 

@@ -219,16 +219,6 @@ const Header = () => {
         <div className="hidden items-center gap-1.5 lg:flex">
           {isPackagingWorkspace ? (
             <>
-              {isLoggedIn && isAdmin ? (
-                <Link
-                  href="/admin"
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
-                  id="header-link-admin-dashboard"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  Admin
-                </Link>
-              ) : null}
               {hasTemplatesAccess ? (
                 <Link
                   href={templatesNavHref}
@@ -292,36 +282,37 @@ const Header = () => {
                   Loan Workspace
                 </Link>
               )}
-              {isLoggedIn && isAdmin ? (
-                <Link
-                  href="/admin"
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
-                  id="header-link-admin-dashboard"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  Admin
-                </Link>
-              ) : null}
             </>
           )}
-
-          {isLoggedIn && isAdmin ? (
-            <AdminClientPreviewSelect compact />
-          ) : null}
 
           {isLoading ? (
             <div className="ml-2 h-10 w-28 animate-pulse rounded-full bg-slate-100" />
           ) : isLoggedIn ? (
-            <div className="ml-2 flex items-center gap-2 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-sm">
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">{greeting}</span>
-              <button
-                onClick={handleSignOut}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
-                id="header-button-logout"
-              >
-                <LogOut className="h-4 w-4" />
-                Log Out
-              </button>
+            <div className="ml-2 flex items-center gap-2">
+              {isAdmin ? (
+                <>
+                  <Link
+                    href="/admin"
+                    className="inline-flex h-9 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-black text-emerald-800 transition hover:bg-emerald-100"
+                    id="header-link-admin-dashboard"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Admin
+                  </Link>
+                  <AdminClientPreviewSelect compact />
+                </>
+              ) : null}
+              <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-sm">
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">{greeting}</span>
+                <button
+                  onClick={handleSignOut}
+                  className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
+                  id="header-button-logout"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Log Out
+                </button>
+              </div>
             </div>
           ) : (
             <Link
@@ -575,11 +566,11 @@ const AdminClientPreviewSelect = ({ compact = false, mobile = false }: { compact
   const buttonLabel = selectedClient
     ? (selectedClient.fullName || selectedClient.businessName || selectedClient.email || 'Client preview')
     : selectedClientId
-      ? 'Current client preview'
-      : 'Preview client workspace';
+      ? 'Client preview'
+      : 'Preview client';
 
   return (
-    <div ref={rootRef} className={`${compact ? 'relative ml-1 hidden w-60 xl:block' : ''} ${mobile ? 'relative block w-full' : ''}`}>
+    <div ref={rootRef} className={`${compact ? 'relative hidden w-44 xl:block 2xl:w-48' : ''} ${mobile ? 'relative block w-full' : ''}`}>
       <button
         type="button"
         onClick={() => {
@@ -599,7 +590,7 @@ const AdminClientPreviewSelect = ({ compact = false, mobile = false }: { compact
       {isOpen ? (
         <div className={mobile
           ? 'mt-2 overflow-hidden rounded-xl border border-emerald-200 bg-white shadow-xl'
-          : 'absolute right-0 top-full z-[80] mt-2 w-[24rem] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl'
+          : 'absolute right-0 top-full z-[80] mt-2 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl'
         }>
           <div className="border-b border-slate-200 bg-slate-50 p-2">
             <input

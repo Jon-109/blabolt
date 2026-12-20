@@ -280,7 +280,11 @@ export default function BorrowerJourneyWorkspace({
   const [profileSaved, setProfileSaved] = useState(false);
   const [checkoutCancelled, setCheckoutCancelled] = useState(false);
   const [accountReadinessSynced, setAccountReadinessSynced] = useState(() => !isAuthenticated || !accessToken);
+  const [validationMethodSelected, setValidationMethodSelected] = useState(false);
   const workspaceContentRef = useRef<HTMLDivElement | null>(null);
+  const handleValidationMethodChoiceResolved = useCallback((selected: boolean) => {
+    setValidationMethodSelected(selected);
+  }, []);
 
   useEffect(() => {
     setActivePhase(
@@ -469,23 +473,23 @@ export default function BorrowerJourneyWorkspace({
 
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-[#0b3345] text-white">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
-        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-3 xl:px-8">
+        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-2.5 xl:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-4xl">
+            <div className="min-w-0 max-w-4xl flex-1">
               <p className="hidden items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-cyan-100 sm:inline-flex">
                 <ShieldCheck className="h-3.5 w-3.5" /> Unified loan readiness workspace
               </p>
-              <h1 className={`${headingClassName} mt-2 max-w-3xl text-2xl leading-tight lg:text-3xl`}>
+              <h1 className={`${headingClassName} mt-1.5 max-w-3xl text-2xl leading-tight lg:text-3xl`}>
                 Pre-qualify. Validate. Build a lender-ready file.
               </h1>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300 lg:text-base">
-                Pre-qualify, validate cash flow, prepare documents and the cover letter, then deliver to lenders in one guided workflow.
+              <p className="mt-1.5 max-w-3xl text-sm leading-5 text-slate-300 xl:max-w-none xl:whitespace-nowrap">
+                Pre-qualify, validate cash flow, prepare documents and the cover letter, then deliver to lenders.
               </p>
             </div>
 
-            <div className="hidden rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-3 shadow-2xl backdrop-blur lg:block lg:w-[390px]">
+            <div className="hidden rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-2.5 shadow-2xl backdrop-blur lg:block lg:w-[390px]">
               <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-200">Next best action</p>
-              <p className="mt-1 text-sm font-bold leading-5 text-white">{workspaceNextAction}</p>
+              <p className="mt-1 text-xs font-bold leading-4 text-white">{workspaceNextAction}</p>
             </div>
           </div>
 
@@ -549,26 +553,12 @@ export default function BorrowerJourneyWorkspace({
 
             {activePhase === 'validate' ? (
               <div className="space-y-4">
-                <section className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5">
-                  <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate Cash Flow</p>
-                      <h2 className="mt-0.5 text-base font-black text-cyan-950">Validate the payment before paying for packaging.</h2>
-                      <p className="mt-1 max-w-4xl text-xs leading-5 text-cyan-900">
-                        Start quick or use the bank-level review for multi-period financials, debt details, EBITDA, DSCR, and a lender-style report.
-                      </p>
-                    </div>
-                    <button type="button" onClick={() => selectPhase('documents')} className="inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-700 bg-white px-3 text-xs font-black text-cyan-900">
-                      Skip to package preview <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </section>
                 {!accountReadinessSynced ? (
                   <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold text-slate-600 shadow-sm">
                     Syncing your saved readiness details before opening validation...
                   </div>
                 ) : (
-                  <CashFlowAnalysisWorkspace initialMode="bank" onContinueToPackage={() => selectPhase('documents')} />
+                  <CashFlowAnalysisWorkspace requireMethodChoice onContinueToPackage={() => selectPhase('documents')} onMethodChoiceResolved={handleValidationMethodChoiceResolved} />
                 )}
               </div>
             ) : null}
@@ -578,7 +568,7 @@ export default function BorrowerJourneyWorkspace({
             {activePhase === 'deliver' ? <DeliverPreview recommendedAction={readinessResult?.recommendedAction} /> : null}
           </div>
 
-          {activePhase !== 'deliver' ? (
+          {activePhase !== 'deliver' && (activePhase !== 'validate' || validationMethodSelected) ? (
             <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>

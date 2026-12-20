@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import {
   ArrowLeft,
@@ -43,10 +43,24 @@ import { normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
 import { formatCurrencyInput as formatSharedCurrencyInput, sanitizeCurrencyInput } from '@/lib/currency-input';
 
 const STORAGE_KEY = 'bank-level-cash-flow-draft-v1';
+const ANALYSIS_MODE_STORAGE_KEY = 'bla-cash-flow-analysis-mode-v1';
 const YEARS = ['2024', '2025', '2026YTD'] as const;
 type YearKey = (typeof YEARS)[number];
 type AnalysisMode = 'quick' | 'bank';
 type BankTab = 'financials' | 'debts' | 'adjustments';
+
+export interface CashFlowWorkspacePrefill {
+  id: string;
+  status?: string | null;
+  loan_purpose?: string | null;
+  desired_amount?: number | string | null;
+  financials?: unknown;
+  debts?: unknown;
+  term?: string | null;
+  interest_rate?: number | string | null;
+  down_payment293?: string | null;
+  updated_at?: string | null;
+}
 
 const yearLabels: Record<YearKey, string> = {
   '2024': '2024',
@@ -134,7 +148,7 @@ function CurrencyInput({ value, onChange, id, invalid = false, max, ariaLabel }:
       onChange={(event) => onChange(sanitizeCurrencyInput(event.target.value, { max }))}
       inputMode="decimal"
       placeholder="$0"
-      className={`h-11 w-full rounded-xl border bg-white px-3 font-mono text-sm text-slate-900 outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${invalid ? 'border-rose-400' : 'border-slate-300'}`}
+      className={`h-10 w-full rounded-xl border bg-white px-3 font-mono text-sm text-slate-900 outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${invalid ? 'border-rose-400' : 'border-slate-300'}`}
       aria-label={ariaLabel}
     />
   );
@@ -166,7 +180,7 @@ function DerivedDownPaymentInput({ calculatedAmount, onChange, id }: { calculate
       }}
       inputMode="decimal"
       placeholder="$0"
-      className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100"
+      className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100"
     />
   );
 }
@@ -175,7 +189,7 @@ function ModeSelector({ mode, onChange }: { mode: AnalysisMode; onChange: (mode:
   const options = [
     {
       id: 'quick' as const,
-      title: 'Quick DSCR check',
+      title: 'Quick Check',
       description: 'Fast directional answer for exploring a request.',
       badges: ['60 seconds', 'Income + debt'],
       selectedLabel: 'Selected',
@@ -183,7 +197,7 @@ function ModeSelector({ mode, onChange }: { mode: AnalysisMode; onChange: (mode:
     },
     {
       id: 'bank' as const,
-      title: 'Bank-level cash-flow analysis',
+      title: 'Bank-Level Analysis',
       description: 'Multi-period financials, debts, EBITDA, DSCR, and report.',
       badges: ['2 years + YTD', 'PDF-ready'],
       selectedLabel: 'Selected',
@@ -208,7 +222,6 @@ function ModeSelector({ mode, onChange }: { mode: AnalysisMode; onChange: (mode:
           >
             <Icon className={`h-4 w-4 shrink-0 ${selected ? 'text-amber-300' : 'text-cyan-800'}`} />
             <span className={`truncate text-sm font-black ${selected ? 'text-white' : 'text-slate-950'}`}>{option.title}</span>
-            <span className={`hidden rounded-full px-1.5 py-0.5 text-[10px] font-bold lg:inline ${selected ? 'bg-white/10 text-slate-200' : 'bg-slate-100 text-slate-600'}`}>{option.badges[0]}</span>
           </button>
         );
       })}
@@ -217,7 +230,82 @@ function ModeSelector({ mode, onChange }: { mode: AnalysisMode; onChange: (mode:
 
 }
 
-function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () => void }) {
+function AnalysisMethodChooser({ onChoose }: { onChoose: (mode: AnalysisMode) => void }) {
+  const options = [
+    {
+      id: 'quick' as const,
+      icon: LineChart,
+      title: 'Quick DSCR Check',
+      eyebrow: 'Fast directional answer',
+      description: 'Use high-level income, existing debt, and proposed payment inputs for a fast directional answer.',
+      bestFor: 'Best when you already trust the numbers and want a quick go or no-go signal.',
+      caution: 'Banks still verify tax returns, statements, debts, and addbacks. Rough inputs may not hold up.',
+      benefits: ['About 60 seconds', 'No document preparation', 'Directional DSCR and payment cushion'],
+    },
+    {
+      id: 'bank' as const,
+      icon: Landmark,
+      title: 'Bank-Level Cash-Flow Analysis',
+      eyebrow: 'Recommended before lender outreach',
+      description: 'Build the multi-period review lenders use: two years plus YTD financials, business debts, EBITDA, DSCR, and supportable addbacks.',
+      bestFor: 'Best when accuracy matters or you are not confident the quick numbers will hold up.',
+      caution: 'More input, but a clearer view of recurring cash flow the way a lender tests it, including supportable one-time expenses.',
+      benefits: ['Lender-style EBITDA + DSCR', 'Detailed debt schedule', 'Addback and one-time item review'],
+    },
+  ];
+
+  return (
+    <section className="rounded-[1.5rem] border border-cyan-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="cash-flow-method-title">
+      <div className="max-w-3xl">
+        <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate Cash Flow</p>
+        <h2 id="cash-flow-method-title" className="mt-1 text-xl font-black tracking-[-0.02em] text-slate-950 sm:text-2xl">Choose how you want to validate the payment.</h2>
+        <p className="mt-1 text-sm leading-5 text-slate-600">
+          Pick the quick directional check or the deeper bank-level analysis. Your choice is saved in this browser, and you can switch methods later.
+        </p>
+      </div>
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        {options.map((option) => {
+          const Icon = option.icon;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => onChoose(option.id)}
+              className="group rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-cyan-400 hover:bg-white hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-cyan-200"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-800 text-white shadow-sm"><Icon className="h-5 w-5" /></span>
+                <span className="rounded-full bg-cyan-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-cyan-900">{option.eyebrow}</span>
+              </div>
+              <h3 className="mt-3 text-lg font-black text-slate-950">{option.title}</h3>
+              <p className="mt-1.5 text-sm leading-5 text-slate-600">{option.description}</p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {option.benefits.map((benefit) => <span key={benefit} className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700">{benefit}</span>)}
+              </div>
+              <div className="mt-3 space-y-2 text-xs leading-5">
+                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950"><strong>Best use:</strong> {option.bestFor}</p>
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950"><strong>Important:</strong> {option.caution}</p>
+              </div>
+              <span className="mt-3 inline-flex items-center gap-2 text-sm font-black text-cyan-900 group-hover:text-cyan-700">
+                Start {option.id === 'quick' ? 'Quick Check' : 'Bank-Level Analysis'} <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function BankLevelAnalysis({
+  onContinueToPackage,
+  serverAnalysis = null,
+  readOnly = false,
+}: {
+  onContinueToPackage?: () => void;
+  serverAnalysis?: CashFlowWorkspacePrefill | null;
+  readOnly?: boolean;
+}) {
   const [activeTab, setActiveTab] = useState<BankTab>('financials');
   const [financials, setFinancials] = useState<Record<YearKey, FullFinancialData>>(blankFinancials);
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -244,6 +332,46 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
     let savedLoanInfoHasData = false;
     let savedDebtEntriesExist = false;
     let localDraftUpdatedAt = 0;
+
+    if (readOnly) {
+      if (serverAnalysis) {
+        const normalized = normalizeFinancialsPayload(serverAnalysis.financials);
+        const storedDebts = serverAnalysis.debts as { entries?: Debt[]; noDebtCategories?: Partial<Record<DebtCategory, boolean>>; reportGenerated?: boolean } | Debt[] | null;
+        const debtEntries = Array.isArray(storedDebts) ? storedDebts : storedDebts?.entries ?? [];
+        const storedNoDebtCategories = Array.isArray(storedDebts) ? {} : storedDebts?.noDebtCategories ?? {};
+        const purpose = serverAnalysis.loan_purpose ? loanPurposes[serverAnalysis.loan_purpose as keyof typeof loanPurposes] : null;
+        const stringValue = (value: unknown) => value == null || value === '' ? '' : String(value);
+
+        setFinancials({
+          '2024': normalized.year2024.input,
+          '2025': normalized.year2025.input,
+          '2026YTD': normalized.year2026YTD.input,
+        });
+        setYtdMonth(normalized.year2026YTD.ytdMonth || latestFullMonth());
+        setDebts(debtEntries);
+        setNoDebtCategories({ ...blankNoDebtCategories(), ...storedNoDebtCategories });
+        setLoanInfo({
+          loanPurpose: serverAnalysis.loan_purpose ?? '',
+          requestedAmount: stringValue(serverAnalysis.desired_amount),
+          termMonths: stringValue(serverAnalysis.term) || String(purpose?.defaultTerm ?? ''),
+          interestRate: stringValue(serverAnalysis.interest_rate) || String((purpose?.defaultRate ?? 0) * 100),
+          downPaymentPercent: stringValue(serverAnalysis.down_payment293) || String((purpose?.defaultDownPaymentPct ?? 0) * 100),
+        });
+        setReportReady(
+          serverAnalysis.status === 'submitted' ||
+          Boolean(!Array.isArray(storedDebts) && storedDebts?.reportGenerated),
+        );
+      }
+      setIsSignedIn(true);
+      setUserId(null);
+      setDraftId(null);
+      setAccountReady(true);
+      setHydrated(true);
+      return () => {
+        if (accountSaveTimerRef.current) window.clearTimeout(accountSaveTimerRef.current);
+      };
+    }
+
     let readinessInput: BorrowerReadinessInput | null = null;
     try {
       const rawReadiness = window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
@@ -392,10 +520,10 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
       data.subscription.unsubscribe();
       if (accountSaveTimerRef.current) window.clearTimeout(accountSaveTimerRef.current);
     };
-  }, []);
+  }, [readOnly, serverAnalysis]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || readOnly) return;
     const draftData = { financials, debts, noDebtCategories, ytdMonth, loanInfo };
     let existingUpdatedAt: string | null = null;
     let existingDataMatches = false;
@@ -428,7 +556,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
         updatedAt: existingDataMatches && existingUpdatedAt ? existingUpdatedAt : new Date().toISOString(),
       }),
     );
-  }, [debts, financials, hydrated, loanInfo, noDebtCategories, ytdMonth]);
+  }, [debts, financials, hydrated, loanInfo, noDebtCategories, readOnly, ytdMonth]);
 
   useEffect(() => {
     if (!emailPromptPending) return;
@@ -661,7 +789,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
   const canEmailResult = Number.isFinite(emailDscr) && Number.isFinite(monthlyCashFlow) && totalMonthlyDebt > 0 && requestedAmount > 0;
 
   useEffect(() => {
-    if (!reportReady || !canEmailResult || typeof window === 'undefined') return;
+    if (!reportReady || !canEmailResult || readOnly || typeof window === 'undefined') return;
 
     try {
       const raw = window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
@@ -700,6 +828,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
     interestRate,
     loanInfo.loanPurpose,
     monthlyCashFlow,
+    readOnly,
     reportReady,
     requestedAmount,
     termMonths,
@@ -715,8 +844,8 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
   return (
     <div className="space-y-3">
       <section className="flex flex-col gap-2 rounded-xl border border-cyan-200 bg-cyan-50/70 px-3 py-1.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-2"><Save className="h-4 w-4 shrink-0 text-cyan-800" /><p className="truncate text-xs leading-5 text-slate-700"><span className="font-black text-slate-950">Autosave:</span> {isSignedIn ? 'inputs save to your account.' : 'inputs save in this browser only.'}</p></div>
-        {!isSignedIn ? <Link href="/login?redirectTo=%2Floan-packaging%3Fphase%3Dvalidate" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-700 bg-white px-3 py-1.5 text-[11px] font-black text-cyan-900 hover:bg-cyan-100"><LockKeyhole className="h-3.5 w-3.5" />Sign In To Save</Link> : <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${accountSaveStatus === 'error' ? 'bg-rose-100 text-rose-900' : 'bg-emerald-100 text-emerald-900'}`}><CheckCircle2 className="h-3.5 w-3.5" />{accountSaveStatus === 'saving' ? 'Saving To Account' : accountSaveStatus === 'error' ? 'Account Save Failed' : accountSaveStatus === 'saved' ? 'Saved To Account' : 'Signed In'}</span>}
+        <div className="flex min-w-0 items-center gap-2"><Save className="h-4 w-4 shrink-0 text-cyan-800" /><p className="truncate text-xs leading-5 text-slate-700"><span className="font-black text-slate-950">Autosave:</span> {readOnly ? 'disabled in read-only client preview.' : isSignedIn ? 'inputs save to your account.' : 'inputs save in this browser only.'}</p></div>
+        {readOnly ? <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900"><LockKeyhole className="h-3.5 w-3.5" />Read Only</span> : !isSignedIn ? <Link href="/login?redirectTo=%2Floan-packaging%3Fphase%3Dvalidate" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-700 bg-white px-3 py-1.5 text-[11px] font-black text-cyan-900 hover:bg-cyan-100"><LockKeyhole className="h-3.5 w-3.5" />Sign In To Save</Link> : <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${accountSaveStatus === 'error' ? 'bg-rose-100 text-rose-900' : 'bg-emerald-100 text-emerald-900'}`}><CheckCircle2 className="h-3.5 w-3.5" />{accountSaveStatus === 'saving' ? 'Saving To Account' : accountSaveStatus === 'error' ? 'Account Save Failed' : accountSaveStatus === 'saved' ? 'Saved To Account' : 'Signed In'}</span>}
       </section>
 
       <div className="grid gap-2 sm:grid-cols-3" role="tablist" aria-label="Bank-level analysis steps">
@@ -734,9 +863,10 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
       </div>
 
       {activeTab === 'financials' ? (
+        <fieldset disabled={readOnly} className="contents">
         <div className="space-y-5">
-          <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="flex items-start gap-3"><BarChart3 className="mt-1 h-5 w-5 shrink-0 text-cyan-800" /><div><h3 className="text-xl font-black text-slate-950">Business financials</h3><p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">Use finalized 2024 and 2025 income statements or business tax returns, plus your 2026 year-to-date profit and loss statement. Enter the information you have. Any blank financial line will be treated as $0.</p></div></div>
+          <section className="rounded-[1.5rem] border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+            <div className="flex items-start gap-3"><BarChart3 className="mt-0.5 h-5 w-5 shrink-0 text-cyan-800" /><div className="min-w-0 flex-1"><h3 className="text-lg font-black text-slate-950">Business financials</h3><p className="mt-0.5 w-full text-sm leading-5 text-slate-600">Use finalized 2024 and 2025 income statements or business tax returns, plus your 2026 year-to-date profit and loss statement. Blank financial lines are treated as $0.</p></div></div>
           </section>
 
           <section className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm">
@@ -750,13 +880,15 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
             </div>
           </section>
         </div>
+        </fieldset>
       ) : null}
 
-      {activeTab === 'debts' ? <BusinessDebtsStep ref={debtRef} initialData={debts} initialNoDebtCategories={noDebtCategories} onNoDebtCategoriesChange={setNoDebtCategories} onFormDataChange={(value) => { setDebts(value); setReportReady(false); }} showCompletionProgress={false} onNext={() => undefined} onBack={() => undefined} /> : null}
+      {activeTab === 'debts' ? <fieldset disabled={readOnly} className="contents"><BusinessDebtsStep ref={debtRef} initialData={debts} initialNoDebtCategories={noDebtCategories} onNoDebtCategoriesChange={setNoDebtCategories} onFormDataChange={(value) => { setDebts(value); setReportReady(false); }} showCompletionProgress={false} onNext={() => undefined} onBack={() => undefined} /></fieldset> : null}
 
       {activeTab === 'adjustments' ? (
+        <fieldset disabled={readOnly} className="contents">
         <div className="space-y-5">
-          <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <section className="rounded-[1.5rem] border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
             <div className="flex items-start gap-3"><BadgeDollarSign className="mt-1 h-5 w-5 shrink-0 text-cyan-800" /><div><h3 className="text-xl font-black text-slate-950">Loan Request</h3><p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">Choose how the funds will be used and enter the requested amount. We will apply common assumptions for that loan type and estimate the payment automatically. You can adjust every assumption below.</p></div></div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><label className="text-xs font-bold text-slate-700" htmlFor="bank-loan-purpose">Loan Purpose</label><Select value={loanInfo.loanPurpose} onValueChange={handleBankPurposeChange}><SelectTrigger id="bank-loan-purpose" className={`mt-1.5 h-auto min-h-12 rounded-xl bg-white px-3 py-2 text-left ${showErrors && !loanInfo.loanPurpose ? 'border-rose-400' : 'border-slate-300'}`}><div className="min-w-0"><span className="block text-sm font-semibold text-slate-950">{selectedBankPurpose?.title ?? 'Choose A Loan Purpose'}</span><span className="mt-0.5 block text-xs leading-4 text-slate-500">{selectedBankPurpose?.description ?? 'Select The Option That Best Describes How The Funds Will Be Used.'}</span></div></SelectTrigger><SelectContent className="max-h-[420px] rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl">{Object.entries(loanPurposes).map(([purpose, config]) => <SelectItem key={purpose} value={purpose} className="rounded-xl py-3 pl-9 pr-3 focus:bg-slate-50"><div><span className="block text-sm font-semibold text-slate-950">{config.title}</span><span className="mt-0.5 block text-xs leading-5 text-slate-500">{config.menuSubtitle}</span></div></SelectItem>)}</SelectContent></Select></div>
@@ -774,7 +906,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
             ) : <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-center text-xs font-semibold text-slate-500">Choose A Loan Purpose And Enter A Requested Amount To See The Estimated Terms And Payment.</p>}
           </section>
 
-          <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <section className="rounded-[1.5rem] border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
             <div className="flex items-start gap-3"><Scale className="mt-1 h-5 w-5 shrink-0 text-cyan-800" /><div><h3 className="text-xl font-black text-slate-950">One-Time Income And Expenses</h3><p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">Business profit can include money received once or a cost paid once. Tell us about those items so the analysis does not treat unusual activity as something that happens every year. This helps show a more realistic picture of the cash flow the business may normally have available for loan payments.</p></div></div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-5 text-emerald-950"><strong>One-Time Expense:</strong> If a cost truly happened only once, removing it can show how the business normally performs.</div><div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950"><strong>One-Time Income:</strong> If income happened only once, it should not be counted on to repay a future loan.</div></div>
           </section>
@@ -783,47 +915,162 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
             <div className="overflow-x-auto"><table className="w-full min-w-[800px] table-fixed border-separate border-spacing-0"><colgroup><col /><col className="w-[150px]" /><col className="w-[150px]" /><col className="w-[170px]" /></colgroup><thead><tr className="bg-slate-50 text-left text-[11px] font-black uppercase tracking-[0.12em] text-slate-500"><th className="sticky left-0 z-10 border-b border-slate-200 bg-slate-50 px-5 py-4">Adjustment</th>{YEARS.map((year) => <th key={year} className="border-b border-slate-200 px-3 py-4">{yearLabels[year]}</th>)}</tr></thead><tbody>{adjustmentFields.map((field) => <tr key={field.key} className="align-top"><td className="sticky left-0 z-10 border-b border-slate-200 bg-white px-5 py-4"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-800" /><div><h4 className="text-sm font-black text-slate-950">{field.label}</h4><p className="mt-1 text-xs leading-5 text-slate-600">{field.description}</p><p className="mt-1 text-xs leading-5 text-slate-500">{field.examples}</p><p className="mt-2 text-xs font-semibold leading-5 text-slate-700">How it affects the analysis: {field.effect}</p></div></div></td>{YEARS.map((year) => <td key={year} className="border-b border-slate-200 px-3 py-4"><CurrencyInput id={`${year}-${field.key}-bank`} ariaLabel={`${yearLabels[year]} ${field.label}`} value={financials[year][field.key]} onChange={(value) => setFinancialValue(year, field.key, value)} invalid={showErrors && financials[year][field.key] === ''} />{showErrors && financials[year][field.key] === '' ? <p className="mt-1 text-[11px] font-bold text-rose-600">Enter $0 if none.</p> : null}</td>)}</tr>)}</tbody></table></div>
           </section>
         </div>
+        </fieldset>
       ) : null}
 
       <div className="sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 pr-20 shadow-[0_18px_45px_-24px_rgba(15,23,42,0.55)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:pr-[17.5rem]">
         <p className="text-xs leading-5 text-slate-500">Your information stays in this browser unless you choose to email a result or sign in.</p>
-        <div className="flex gap-2">{activeTab !== 'financials' ? <button type="button" onClick={() => { setActiveTab(activeTab === 'adjustments' ? 'debts' : 'financials'); setShowErrors(false); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-800 hover:bg-slate-50 sm:flex-none"><ArrowLeft className="h-4 w-4" />Back</button> : null}<button type="button" onClick={activeTab === 'adjustments' ? generateReport : goNext} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white hover:bg-slate-800 sm:flex-none">{activeTab === 'adjustments' ? 'Generate My Analysis' : 'Continue'}<ArrowRight className="h-4 w-4" /></button></div>
+        <div className="flex gap-2">{activeTab !== 'financials' ? <button type="button" onClick={() => { setActiveTab(activeTab === 'adjustments' ? 'debts' : 'financials'); setShowErrors(false); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-800 hover:bg-slate-50 sm:flex-none"><ArrowLeft className="h-4 w-4" />Back</button> : null}<button type="button" disabled={readOnly && activeTab === 'adjustments'} onClick={activeTab === 'adjustments' ? generateReport : goNext} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">{activeTab === 'adjustments' ? 'Generate My Analysis' : 'Continue'}<ArrowRight className="h-4 w-4" /></button></div>
       </div>
 
       {reportReady ? (
         <div ref={reportRef} className="scroll-mt-20 space-y-4">
-          <section className="rounded-[1.5rem] border border-emerald-200 bg-emerald-50 p-5 text-center"><CheckCircle2 className="mx-auto h-8 w-8 text-emerald-700" /><h3 className="mt-2 text-xl font-black text-emerald-950">Your bank-level cash-flow analysis is ready.</h3><p className="mx-auto mt-1 max-w-3xl text-sm leading-6 text-emerald-800">Review the lender-style cash flow, DSCR, and business debt summary below. This is an educational estimate; a lender will verify the inputs and apply its own underwriting standards.</p><div className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-black text-white"><FileText className="h-4 w-4" />Print or save as PDF</button>{onContinueToPackage ? <button type="button" onClick={onContinueToPackage} className="inline-flex items-center gap-2 rounded-xl border border-emerald-700 bg-white px-4 py-2.5 text-sm font-black text-emerald-900"><ArrowRight className="h-4 w-4" />Continue to package preview</button> : <Link href="/loan-packaging?phase=documents" className="inline-flex items-center gap-2 rounded-xl border border-emerald-700 bg-white px-4 py-2.5 text-sm font-black text-emerald-900"><ArrowRight className="h-4 w-4" />Continue to package preview</Link>}{canEmailResult ? <button type="button" onClick={() => setShowEmailModal(true)} className="inline-flex items-center gap-2 rounded-xl border border-emerald-700 bg-white px-4 py-2.5 text-sm font-black text-emerald-900"><Mail className="h-4 w-4" />Email results</button> : null}</div></section>
+          <section className="rounded-[1.5rem] border border-emerald-200 bg-emerald-50 p-5 text-center"><CheckCircle2 className="mx-auto h-8 w-8 text-emerald-700" /><h3 className="mt-2 text-xl font-black text-emerald-950">Your bank-level cash-flow analysis is ready.</h3><p className="mx-auto mt-1 max-w-3xl text-sm leading-6 text-emerald-800">Review the lender-style cash flow, DSCR, and business debt summary below. This is an educational estimate; a lender will verify the inputs and apply its own underwriting standards.</p><div className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-black text-white"><FileText className="h-4 w-4" />Print or save as PDF</button>{onContinueToPackage ? <button type="button" onClick={onContinueToPackage} className="inline-flex items-center gap-2 rounded-xl border border-emerald-700 bg-white px-4 py-2.5 text-sm font-black text-emerald-900"><ArrowRight className="h-4 w-4" />Continue to package preview</button> : <Link href="/loan-packaging?phase=documents" className="inline-flex items-center gap-2 rounded-xl border border-emerald-700 bg-white px-4 py-2.5 text-sm font-black text-emerald-900"><ArrowRight className="h-4 w-4" />Continue to package preview</Link>}{!readOnly && canEmailResult ? <button type="button" onClick={() => setShowEmailModal(true)} className="inline-flex items-center gap-2 rounded-xl border border-emerald-700 bg-white px-4 py-2.5 text-sm font-black text-emerald-900"><Mail className="h-4 w-4" />Email results</button> : null}</div></section>
           <div className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white p-2 shadow-sm sm:p-5"><CashFlowReport loanInfo={{ loanPurpose: loanInfo.loanPurpose, desiredAmount: requestedAmount, estimatedPayment: estimatedMonthlyPayment, annualizedLoan, proposedLoanAmount: financedAmount, loanTerm: termMonths, interestRate: interestRate / 100, downPaymentPercent, downPaymentAmount }} financials={reportFinancials} dscr={reportDscr} debts={{ entries: debts }} /></div>
         </div>
       ) : null}
 
-      {showEmailModal && canEmailResult ? (
+      {!readOnly && showEmailModal && canEmailResult ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Email analysis results"><div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[1.5rem] bg-white p-2 shadow-2xl"><button type="button" onClick={() => setShowEmailModal(false)} className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm" aria-label="Close email form"><X className="h-4 w-4" /></button><DscrEmailCapture result={{ dscr: emailDscr, dscrBand: getDscrBand(emailDscr).id, loanPurpose: loanInfo.loanPurpose, requestedAmount, monthlyNetIncome: monthlyCashFlow, currentMonthlyDebtService: debtMetrics.debtSummary.monthlyDebtService, proposedMonthlyPayment: estimatedMonthlyPayment, totalMonthlyDebtService: totalMonthlyDebt, interestRatePct: interestRate, termMonths, downPaymentPct: downPaymentPercent, recommendedAction: getDscrBand(emailDscr).nextStep.primaryCtaKind === 'analysis' ? 'analysis' : 'packaging' }} pageTemplate="home" placement="bank_level_report_modal" /></div></div>
       ) : null}
     </div>
   );
 }
 
-export default function CashFlowAnalysisWorkspace({ initialMode = 'quick', onContinueToPackage }: { initialMode?: AnalysisMode; onContinueToPackage?: () => void } = {}) {
-  const [mode, setMode] = useState<AnalysisMode>(initialMode);
+export default function CashFlowAnalysisWorkspace({
+  initialMode = 'quick',
+  preferredMode,
+  onContinueToPackage,
+  requireMethodChoice = false,
+  readOnly = false,
+  serverAnalysis = null,
+  onMethodChoiceResolved,
+}: {
+  initialMode?: AnalysisMode;
+  preferredMode?: AnalysisMode;
+  onContinueToPackage?: () => void;
+  requireMethodChoice?: boolean;
+  readOnly?: boolean;
+  serverAnalysis?: CashFlowWorkspacePrefill | null;
+  onMethodChoiceResolved?: (selected: boolean) => void;
+} = {}) {
+  const [mode, setMode] = useState<AnalysisMode | null>(requireMethodChoice ? null : initialMode);
+  const [methodChoiceReady, setMethodChoiceReady] = useState(!requireMethodChoice);
+
+  const chooseMode = useCallback((nextMode: AnalysisMode) => {
+    setMode(nextMode);
+    if (requireMethodChoice && !readOnly) {
+      window.localStorage.setItem(ANALYSIS_MODE_STORAGE_KEY, nextMode);
+    }
+  }, [readOnly, requireMethodChoice]);
 
   useEffect(() => {
+    if (!requireMethodChoice) return undefined;
+
+    if (readOnly) {
+      setMode(preferredMode ?? 'bank');
+      setMethodChoiceReady(true);
+      return undefined;
+    }
+
     const params = new URLSearchParams(window.location.search);
-    if (params.get('analysis') === 'bank') setMode('bank');
+    const queryMode = params.get('analysis');
+    const storedMode = window.localStorage.getItem(ANALYSIS_MODE_STORAGE_KEY);
+    let inferredMode: AnalysisMode | null = null;
+    try {
+      const bankDraftRaw = window.localStorage.getItem(STORAGE_KEY);
+      const bankDraft = bankDraftRaw ? JSON.parse(bankDraftRaw) as { financials?: Record<string, Record<string, string>>; debts?: unknown[]; loanInfo?: Record<string, unknown> } : null;
+      const bankDraftHasData = Boolean(
+        bankDraft?.loanInfo?.loanPurpose ||
+        bankDraft?.loanInfo?.requestedAmount ||
+        (Array.isArray(bankDraft?.debts) && bankDraft.debts.length > 0) ||
+        Object.values(bankDraft?.financials ?? {}).some((year) => Object.values(year ?? {}).some(Boolean)),
+      );
+      if (bankDraftHasData) {
+        inferredMode = 'bank';
+      } else {
+        const readinessRaw = window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
+        const readinessInput = readinessRaw ? ((JSON.parse(readinessRaw) as { input?: BorrowerReadinessInput }).input ?? null) : null;
+        if (readinessInput?.validatedDscr != null || readinessInput?.monthlyNetIncome != null || readinessInput?.currentMonthlyDebtService != null) {
+          inferredMode = 'quick';
+        }
+      }
+    } catch {
+      inferredMode = null;
+    }
+    const persistedMode = queryMode === 'bank' || queryMode === 'quick'
+      ? queryMode
+      : storedMode === 'bank' || storedMode === 'quick'
+        ? storedMode
+        : preferredMode ?? inferredMode ?? null;
+    if (persistedMode) {
+      setMode(persistedMode);
+    }
+    setMethodChoiceReady(true);
+
     const selectMode = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === 'bank') setMode('bank');
-      if ((event as CustomEvent<string>).detail === 'quick') setMode('quick');
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail === 'bank' || detail === 'quick') {
+        chooseMode(detail);
+      }
     };
     window.addEventListener('cashflow:set-mode', selectMode);
     return () => window.removeEventListener('cashflow:set-mode', selectMode);
-  }, []);
+  }, [chooseMode, preferredMode, readOnly, requireMethodChoice]);
+
+  useEffect(() => {
+    if (requireMethodChoice) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('analysis') === 'bank') setMode('bank');
+    const selectMode = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail === 'bank' || detail === 'quick') {
+        setMode(detail);
+      }
+    };
+    window.addEventListener('cashflow:set-mode', selectMode);
+    return () => window.removeEventListener('cashflow:set-mode', selectMode);
+  }, [requireMethodChoice]);
+
+  useEffect(() => {
+    if (!requireMethodChoice || !methodChoiceReady) return;
+    onMethodChoiceResolved?.(Boolean(mode));
+  }, [methodChoiceReady, mode, onMethodChoiceResolved, requireMethodChoice]);
+
+  if (requireMethodChoice && !methodChoiceReady) {
+    return <div className="min-h-52 rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm" aria-label="Loading cash-flow validation" />;
+  }
+
+  if (requireMethodChoice && !mode) {
+    return <AnalysisMethodChooser onChoose={chooseMode} />;
+  }
+
+  const activeMode = mode ?? initialMode;
 
   return (
     <div className="space-y-3">
-      <ModeSelector mode={mode} onChange={setMode} />
-      <div className="rounded-[1.5rem] border border-slate-200 bg-[#f8faf9] shadow-[0_24px_70px_-45px_rgba(15,23,42,0.35)] sm:rounded-[1.75rem]">
-        <div className="border-b border-slate-200 bg-[#0a2231] px-4 py-2 text-white sm:flex sm:items-center sm:justify-between sm:px-5"><div className="flex items-center gap-2">{mode === 'quick' ? <LineChart className="h-4 w-4 text-amber-300" /> : <Landmark className="h-4 w-4 text-amber-300" />}<p className="text-sm font-extrabold">{mode === 'quick' ? 'Test a real loan request now' : 'Build a lender-style repayment analysis'}</p></div><p className="mt-1 text-xs text-slate-300 sm:mt-0">Free • No credit pull • {mode === 'quick' ? 'No documents' : 'No account required'}</p></div>
-        <div className="p-1.5 sm:p-3">{mode === 'quick' ? <DscrQuickCalculator embedded compactMobileLayout analyticsPageTemplate="home" analyticsPlacement="home_embedded_calculator" /> : <BankLevelAnalysis onContinueToPackage={onContinueToPackage} />}</div>
+      <div className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-[#f8faf9] shadow-[0_24px_70px_-45px_rgba(15,23,42,0.35)] sm:rounded-[1.75rem]">
+        <div className="border-b border-slate-200 bg-[#0a2231] px-4 py-2.5 text-white sm:px-5">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                {activeMode === 'quick' ? <LineChart className="h-4 w-4 shrink-0 text-amber-300" /> : <Landmark className="h-4 w-4 shrink-0 text-amber-300" />}
+                <p className="text-sm font-extrabold">{activeMode === 'quick' ? 'Test a real loan request now' : 'Build a lender-style repayment analysis'}</p>
+              </div>
+              <p className="mt-1 text-xs leading-4 text-slate-300">
+                {activeMode === 'quick'
+                  ? 'Directional answer from high-level income, debt, and payment inputs. Free • No credit pull • No documents.'
+                  : 'Multi-period financials, detailed debts, EBITDA, DSCR, and addback review. Free • No credit pull • Saved as you go.'}
+              </p>
+            </div>
+            <div className="shrink-0 lg:w-[430px]">
+              <fieldset disabled={readOnly} className="contents" aria-disabled={readOnly}>
+                <ModeSelector mode={activeMode} onChange={chooseMode} />
+              </fieldset>
+            </div>
+          </div>
+        </div>
+        <div className="p-1.5 sm:p-3">{activeMode === 'quick' ? <DscrQuickCalculator embedded compactMobileLayout analyticsPageTemplate="home" analyticsPlacement="home_embedded_calculator" /> : <BankLevelAnalysis onContinueToPackage={onContinueToPackage} serverAnalysis={serverAnalysis} readOnly={readOnly} />}</div>
       </div>
     </div>
   );

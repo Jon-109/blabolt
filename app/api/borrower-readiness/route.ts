@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   calculateBorrowerReadiness,
+  calculateYearsInBusinessFromStartDate,
   type BorrowerReadinessInput,
 } from '@/lib/borrower-readiness';
 import { normalizeDscrSnapshot } from '@/lib/admin/client-dashboard';
-import { normalizeFinancialsPayload, selectValidatedEbitda } from '@/lib/financial/calculations';
+import { normalizeFinancialsPayload, selectPreferredCashFlowAnalysis, selectValidatedEbitda } from '@/lib/financial/calculations';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { upsertSharedProfileAndSync } from '@/lib/server/shared-profile';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
@@ -33,6 +34,7 @@ const readinessSchema = z.object({
   creditScore: z.number().int().min(300).max(850).nullable().optional(),
   creditScoreKnown: z.boolean().optional(),
   yearsInBusiness: z.number().finite().min(0).max(200).nullable().optional(),
+  businessStartDate: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullable().optional(),
   sbaInterest: z.enum(['yes', 'no', 'not_sure']).nullable().optional(),
   termMonths: z.number().int().min(1).max(600).nullable().optional(),
   interestRatePct: z.number().finite().min(0).max(100).nullable().optional(),
@@ -40,6 +42,19 @@ const readinessSchema = z.object({
   validatedDscr: nullableDscr,
   validatedEbitda: z.number().finite().min(-999_999_999).max(999_999_999).nullable().optional(),
   skipped: z.boolean().optional(),
+}).superRefine((input, context) => {
+  if (!input.businessStartDate) return;
+  const [year = 0, month = 0] = input.businessStartDate.split('-').map(Number);
+  const now = new Date();
+  const startMonthNumber = year * 12 + month - 1;
+  const currentMonthNumber = now.getFullYear() * 12 + now.getMonth();
+  if (year < 1800 || startMonthNumber > currentMonthNumber) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['businessStartDate'],
+      message: 'Business start date must be a valid past or current month.',
+    });
+  }
 });
 
 function dscrForStorage(value: number | null): number | null {
@@ -65,6 +80,9 @@ function inputFromRow(row: AnyRow | null): BorrowerReadinessInput {
     ? row.readiness_inputs as BorrowerReadinessInput
     : {};
   const creditScore = asNumber(row?.credit_score) ?? stored.creditScore ?? null;
+  const businessStartDate = typeof row?.business_start_date === 'string'
+    ? row.business_start_date.slice(0, 7)
+    : stored.businessStartDate ?? null;
 
   return {
     ...stored,
@@ -78,7 +96,8 @@ function inputFromRow(row: AnyRow | null): BorrowerReadinessInput {
     creditScoreKnown: typeof row?.credit_score_known === 'boolean'
       ? row.credit_score_known
       : stored.creditScoreKnown ?? creditScore != null,
-    yearsInBusiness: asNumber(row?.years_in_business) ?? stored.yearsInBusiness ?? null,
+    yearsInBusiness: calculateYearsInBusinessFromStartDate(businessStartDate) ?? asNumber(row?.years_in_business) ?? stored.yearsInBusiness ?? null,
+    businessStartDate,
     sbaInterest: (asString(row?.sba_interest) as BorrowerReadinessInput['sbaInterest']) ?? stored.sbaInterest ?? null,
     validatedDscr: asNumber(row?.validated_dscr) ?? stored.validatedDscr ?? null,
     skipped: Boolean(row?.skipped ?? stored.skipped),
@@ -122,6 +141,7 @@ async function upsertReadinessProfile(userId: string, input: BorrowerReadinessIn
   const normalizedInput: BorrowerReadinessInput = {
     ...input,
     creditScoreKnown,
+    yearsInBusiness: calculateYearsInBusinessFromStartDate(input.businessStartDate) ?? input.yearsInBusiness ?? null,
   };
   const result = calculateBorrowerReadiness(normalizedInput);
   const nowIso = new Date().toISOString();
@@ -136,6 +156,7 @@ async function upsertReadinessProfile(userId: string, input: BorrowerReadinessIn
     credit_score: normalizedInput.creditScoreKnown === false ? null : normalizedInput.creditScore ?? null,
     credit_score_known: normalizedInput.creditScoreKnown !== false,
     years_in_business: normalizedInput.yearsInBusiness ?? null,
+    business_start_date: normalizedInput.businessStartDate ? `${normalizedInput.businessStartDate}-01` : null,
     sba_interest: normalizedInput.sbaInterest ?? null,
     estimated_monthly_payment: result.estimatedMonthlyPayment,
     total_monthly_debt_service: result.totalMonthlyDebtService,
@@ -203,15 +224,14 @@ async function upsertReadinessProfile(userId: string, input: BorrowerReadinessIn
 
 async function syncLatestValidatedAnalysis(userId: string, row: AnyRow | null) {
   const admin = getSupabaseAdmin();
-  const { data: analysis } = await admin
+  const { data: analysisRows } = await admin
     .from('cash_flow_analyses')
     .select('id,business_name,loan_purpose,desired_amount,financials,dscr,status,debts,updated_at')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(8);
 
-  const latestAnalysis = (analysis as AnyRow | null) ?? null;
+  const latestAnalysis = selectPreferredCashFlowAnalysis((analysisRows as AnyRow[] | null) ?? []);
   if (!latestAnalysis?.id) return row;
 
   const storedDebts = latestAnalysis.debts;

@@ -38,14 +38,20 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await page.locator('#readiness-loan-amount').fill('150000.56');
   await page.getByLabel('I do not know my score').uncheck();
   await page.locator('#readiness-credit-score').fill('730');
-  await page.locator('#readiness-years-in-business').fill('5');
+  await page.locator('#readiness-business-start-date').fill('2020-01');
+  await expect(page.getByText(/Operating history:/)).toBeVisible();
   await page.getByRole('button', { name: 'No', exact: true }).click();
 
   await expect(page.getByRole('tab', { name: /Step 2 Validate Cash Flow/ })).toBeVisible();
   await expect(page.getByText('Estimated DSCR')).toBeVisible();
   await expect(page.getByText(/Recommended next step:/)).toBeVisible();
 
-  await page.locator('button').filter({ hasText: 'Validate' }).first().click();
+  await page.getByRole('tab', { name: /Step 2 Validate Cash Flow/ }).click();
+  await expect(page.getByRole('heading', { name: /Choose how you want to validate the payment/ })).toBeVisible();
+  await expect(page.getByText('Unlock the full package workflow only after the free steps make sense.')).toHaveCount(0);
+  await page.getByRole('button', { name: /Bank-Level Cash-Flow Analysis/ }).click();
+  await expect(page.getByRole('heading', { name: /Choose how you want to validate the payment/ })).toBeHidden();
+  await expect(page.getByText('Unlock the full package workflow only after the free steps make sense.')).toBeVisible();
   await page.locator("[id='2024-revenue-bank']").fill('1234567.89');
   await expect(page.locator("[id='2024-revenue-bank']")).toHaveValue('$1,234,567.89');
   await page.getByRole('tab', { name: /Debts/ }).click();
@@ -88,7 +94,7 @@ test('anonymous readiness save redirects to login and preserves the save intent'
 
   await page.locator('#readiness-loan-purpose').selectOption('Working Capital');
   await page.locator('#readiness-loan-amount').fill('75000');
-  await page.locator('#readiness-years-in-business').fill('4');
+  await page.locator('#readiness-business-start-date').fill('2021-01');
   await page.getByRole('button', { name: 'No', exact: true }).click();
 
   await expect(page.getByText('Credit is still a major lender factor.')).toBeVisible();
@@ -104,6 +110,8 @@ test('anonymous readiness save redirects to login and preserves the save intent'
   const readinessDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bla-borrower-readiness-draft-v1') ?? '{}'));
   expect(readinessDraft.input?.loanPurpose).toBe('Working Capital');
   expect(readinessDraft.input?.loanAmount).toBe(75000);
+  expect(readinessDraft.input?.businessStartDate).toBe('2021-01');
+  expect(readinessDraft.input?.yearsInBusiness).toBeGreaterThan(4);
 });
 
 test('login page exposes sign-in and self-service signup modes', async ({ page }) => {

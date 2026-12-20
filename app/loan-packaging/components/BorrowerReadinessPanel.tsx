@@ -24,6 +24,8 @@ import {
   BORROWER_READINESS_PENDING_SAVE_STORAGE_KEY,
   BORROWER_READINESS_STORAGE_KEY,
   calculateBorrowerReadiness,
+  calculateYearsInBusinessFromStartDate,
+  currentBusinessStartMonth,
   mergeBorrowerReadinessInputs,
   type BorrowerReadinessInput,
   type BorrowerReadinessResult,
@@ -57,6 +59,7 @@ type FormState = {
   creditScore: number;
   creditScoreKnown: boolean;
   yearsInBusiness: string;
+  businessStartDate: string;
   sbaInterest: SbaInterest | '';
   skipped: boolean;
 };
@@ -71,6 +74,7 @@ const EMPTY_FORM: FormState = {
   creditScore: 680,
   creditScoreKnown: false,
   yearsInBusiness: '',
+  businessStartDate: '',
   sbaInterest: '',
   skipped: false,
 };
@@ -87,10 +91,6 @@ function currencyValue(value: string, allowNegative = false): string {
   const formatted = formatSharedCurrencyInput(sanitized, { allowNegative });
   if (!formatted) return allowNegative && value.trim().startsWith('-') ? '-$' : '';
   return `${formatted.startsWith('-') ? '-' : ''}$${formatted.replace(/^-/, '')}`;
-}
-
-function plainNumberValue(value: string): string {
-  return sanitizeCurrencyInput(value, { max: 200 });
 }
 
 function formatCurrency(value: number | null | undefined): string {
@@ -120,6 +120,7 @@ function applyInputToForm(input: BorrowerReadinessInput | undefined): FormState 
     creditScore: input.creditScore ?? 680,
     creditScoreKnown: input.creditScoreKnown !== false && input.creditScore != null,
     yearsInBusiness: input.yearsInBusiness != null ? String(input.yearsInBusiness) : '',
+    businessStartDate: input.businessStartDate ?? '',
     sbaInterest: input.sbaInterest ?? '',
     skipped: input.skipped === true,
   };
@@ -135,6 +136,7 @@ function sameFormState(left: FormState, right: FormState): boolean {
     left.creditScore === right.creditScore &&
     left.creditScoreKnown === right.creditScoreKnown &&
     left.yearsInBusiness === right.yearsInBusiness &&
+    left.businessStartDate === right.businessStartDate &&
     left.sbaInterest === right.sbaInterest &&
     left.skipped === right.skipped;
 }
@@ -325,7 +327,12 @@ export default function BorrowerReadinessPanel({
     };
   }, [accessToken, isAuthenticated]);
 
+  const derivedYearsInBusiness = useMemo(
+    () => calculateYearsInBusinessFromStartDate(form.businessStartDate),
+    [form.businessStartDate],
+  );
   const input = useMemo<BorrowerReadinessInput>(() => {
+    const yearsInBusiness = derivedYearsInBusiness ?? parseNumber(form.yearsInBusiness);
     const baseInput: BorrowerReadinessInput = {
       firstName: form.firstName.trim() || null,
       businessName: form.businessName.trim() || null,
@@ -335,7 +342,8 @@ export default function BorrowerReadinessPanel({
       currentMonthlyDebtService: parseNumber(form.currentMonthlyDebtService),
       creditScore: form.creditScoreKnown ? form.creditScore : null,
       creditScoreKnown: form.creditScoreKnown,
-      yearsInBusiness: parseNumber(form.yearsInBusiness),
+      yearsInBusiness,
+      businessStartDate: form.businessStartDate || null,
       sbaInterest: form.sbaInterest || null,
       skipped: form.skipped,
     };
@@ -354,7 +362,7 @@ export default function BorrowerReadinessPanel({
       validatedDscr: continuitySnapshot.validatedDscr ?? null,
       validatedEbitda: continuitySnapshot.validatedEbitda ?? null,
     };
-  }, [form]);
+  }, [derivedYearsInBusiness, form]);
 
   const result = useMemo(() => calculateBorrowerReadiness(input), [input]);
   const hasCoreRequest = Boolean(input.loanPurpose) && Boolean(input.loanAmount && input.loanAmount > 0);
@@ -372,7 +380,7 @@ export default function BorrowerReadinessPanel({
     if (!input.loanPurpose) missing.push('loan purpose');
     if (!input.loanAmount || input.loanAmount <= 0) missing.push('loan amount');
     if (form.creditScoreKnown && !input.creditScore) missing.push('credit score estimate');
-    if (input.yearsInBusiness == null) missing.push('years in business');
+    if (input.yearsInBusiness == null) missing.push('business start date');
     if (!input.sbaInterest) missing.push('SBA interest');
     return missing;
   }, [form.creditScoreKnown, input]);
@@ -479,7 +487,7 @@ export default function BorrowerReadinessPanel({
   return (
     <TooltipProvider delayDuration={100}>
       <div className="grid items-start gap-4 xl:grid-cols-[1.05fr_0.95fr]">
-        <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 1 · Free Pre-Qualification</p>
@@ -504,25 +512,25 @@ export default function BorrowerReadinessPanel({
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="space-y-1.5">
               <span className="text-sm font-bold text-slate-800">Your first name</span>
-              <input maxLength={100} value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Alex" />
+              <input maxLength={100} value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Alex" />
             </label>
             <label className="space-y-1.5">
               <span className="text-sm font-bold text-slate-800">Business name</span>
-              <input maxLength={200} value={form.businessName} onChange={(event) => setForm((current) => ({ ...current, businessName: event.target.value }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Acme Services LLC" />
+              <input maxLength={200} value={form.businessName} onChange={(event) => setForm((current) => ({ ...current, businessName: event.target.value }))} className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Acme Services LLC" />
             </label>
           </div>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <FieldLabel htmlFor="readiness-loan-purpose" label="What is the loan for?" help="Choose the closest use of funds. This affects the estimated payment assumptions, document checklist, and whether the request is simple or complex." />
-              <select id="readiness-loan-purpose" value={form.loanPurpose} onChange={(event) => setForm((current) => ({ ...current, loanPurpose: event.target.value }))} className={`h-11 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && !form.loanPurpose ? 'border-rose-400' : 'border-slate-300'}`}>
+              <select id="readiness-loan-purpose" value={form.loanPurpose} onChange={(event) => setForm((current) => ({ ...current, loanPurpose: event.target.value }))} className={`h-10 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && !form.loanPurpose ? 'border-rose-400' : 'border-slate-300'}`}>
                 <option value="">Choose the closest option</option>
                 {LOAN_PURPOSE_OPTIONS.map((purpose) => <option key={purpose} value={purpose}>{purpose}</option>)}
               </select>
             </div>
             <div className="space-y-1.5">
               <FieldLabel htmlFor="readiness-loan-amount" label="How much do you need?" help="Enter the total project cost or funding need before any down payment. You can change this later as you test what payment the business can support." />
-              <input id="readiness-loan-amount" inputMode="decimal" value={form.loanAmount} onChange={(event) => setForm((current) => ({ ...current, loanAmount: currencyValue(event.target.value) }))} className={`h-11 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && !parseNumber(form.loanAmount) ? 'border-rose-400' : 'border-slate-300'}`} placeholder="$250,000" />
+              <input id="readiness-loan-amount" inputMode="decimal" value={form.loanAmount} onChange={(event) => setForm((current) => ({ ...current, loanAmount: currencyValue(event.target.value) }))} className={`h-10 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && !parseNumber(form.loanAmount) ? 'border-rose-400' : 'border-slate-300'}`} placeholder="$250,000" />
             </div>
           </div>
 
@@ -563,8 +571,27 @@ export default function BorrowerReadinessPanel({
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <FieldLabel htmlFor="readiness-years-in-business" label="Years in business" help="Many traditional lenders prefer at least two years of operating history, though the right structure and compensating factors can matter." />
-              <input id="readiness-years-in-business" inputMode="decimal" value={form.yearsInBusiness} onChange={(event) => setForm((current) => ({ ...current, yearsInBusiness: plainNumberValue(event.target.value) }))} className={`h-11 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && input.yearsInBusiness == null ? 'border-rose-400' : 'border-slate-300'}`} placeholder="3" />
+              <FieldLabel htmlFor="readiness-business-start-date" label="Business start date" help="Enter the month the business began operating. We calculate the operating history immediately; many traditional lenders prefer at least two years." />
+              <input
+                id="readiness-business-start-date"
+                type="month"
+                min="1800-01"
+                max={currentBusinessStartMonth()}
+                value={form.businessStartDate}
+                onChange={(event) => {
+                  const nextStartDate = event.target.value;
+                  const nextYears = calculateYearsInBusinessFromStartDate(nextStartDate);
+                  setForm((current) => ({
+                    ...current,
+                    businessStartDate: nextStartDate,
+                    yearsInBusiness: nextYears != null ? String(nextYears) : current.yearsInBusiness,
+                  }));
+                }}
+                className={`h-10 w-full rounded-xl border bg-white px-3 text-sm font-semibold outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && input.yearsInBusiness == null ? 'border-rose-400' : 'border-slate-300'}`}
+              />
+              <p className="text-[11px] font-semibold text-slate-500">
+                {derivedYearsInBusiness != null ? `Operating history: ${derivedYearsInBusiness} years` : form.yearsInBusiness ? `Saved operating history: ${form.yearsInBusiness} years` : 'Operating history appears here after you choose a start month.'}
+              </p>
             </div>
             <div className="space-y-1.5">
               <FieldLabel label="Interested in SBA 7(a)?" help="An SBA 7(a) loan is still made by a bank or participating lender. The SBA guarantees part of the lender's risk, which can allow longer terms or broader uses for qualified borrowers." />
@@ -574,11 +601,14 @@ export default function BorrowerReadinessPanel({
                   ['no', 'No'],
                   ['not_sure', 'Not sure'],
                 ] as Array<[SbaInterest, string]>).map(([value, label]) => (
-                  <button key={value} type="button" onClick={() => setForm((current) => ({ ...current, sbaInterest: value }))} className={`min-h-11 rounded-xl border px-2 text-sm font-black transition ${form.sbaInterest === value ? 'border-cyan-700 bg-cyan-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-cyan-300'}`}>
+                  <button key={value} type="button" onClick={() => setForm((current) => ({ ...current, sbaInterest: value }))} className={`min-h-10 rounded-xl border px-2 text-sm font-black transition ${form.sbaInterest === value ? 'border-cyan-700 bg-cyan-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-cyan-300'}`}>
                     {label}
                   </button>
                 ))}
               </div>
+              <p className="text-[11px] leading-4 text-slate-500">
+                SBA 7(a) can offer longer terms, lower monthly payments, and lower down payments for qualified borrowers, usually with more documentation.
+              </p>
             </div>
           </div>
 
@@ -599,11 +629,11 @@ export default function BorrowerReadinessPanel({
         </section>
 
         <section className="space-y-4">
-          <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Readiness estimate</p>
-                <div className="mt-2 flex items-end gap-2"><p className={`text-4xl font-black ${scoreTone}`}>{readinessScoreDisplay}</p><p className="pb-2 text-sm font-bold text-slate-500">{readinessScoreDisplay === 'N/A' ? 'until validation' : '/100'}</p></div>
+                <div className="mt-2 flex items-end gap-2"><p className={`text-3xl font-black ${scoreTone}`}>{readinessScoreDisplay}</p><p className="pb-2 text-sm font-bold text-slate-500">{readinessScoreDisplay === 'N/A' ? 'until validation' : '/100'}</p></div>
               </div>
               <ResultPill result={result} />
             </div>

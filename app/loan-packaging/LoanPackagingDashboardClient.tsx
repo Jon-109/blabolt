@@ -43,7 +43,7 @@ import {
   type CoverLetterVersion,
 } from '@/lib/loan-packaging/cover-letter-versions';
 import type { PackageConsistencyCheck } from '@/lib/partner/package-consistency';
-import CashFlowAnalysisWorkspace from '@/app/(components)/cash-flow/CashFlowAnalysisWorkspace';
+import CashFlowAnalysisWorkspace, { type CashFlowWorkspacePrefill } from '@/app/(components)/cash-flow/CashFlowAnalysisWorkspace';
 import { BORROWER_READINESS_STORAGE_KEY, mergeBorrowerReadinessInputs, type BorrowerReadinessInput, type BorrowerReadinessResult } from '@/lib/borrower-readiness';
 import { mergeAccountReadinessIntoLocalDraft } from '@/lib/client/borrower-readiness-local';
 import BorrowerReadinessPanel from './components/BorrowerReadinessPanel';
@@ -200,6 +200,7 @@ interface DashboardPayload {
   loanRequestTemplateContext: Record<string, unknown>;
   cashFlowTemplatePrefill: Record<string, unknown>;
   latestCashFlowAnalysisId: string | null;
+  cashFlowWorkspacePrefill: CashFlowWorkspacePrefill | null;
   cashFlowSummary: CashFlowSummary | null;
   adminPreview?: {
     clientId: string;
@@ -285,6 +286,9 @@ interface BulkUploadItem {
   id: string;
   file: File;
   requirementKey: string;
+  customDisplayName: string;
+  previewUrl: string | null;
+  previewKind: 'pdf' | 'image' | 'none';
   selected: boolean;
   status: 'queued' | 'uploading' | 'uploaded' | 'error';
   error: string | null;
@@ -915,6 +919,35 @@ function asCoverLetterStringArray(value: unknown): string[] {
   );
 }
 
+const CUSTOM_BULK_UPLOAD_VALUE = '__custom__';
+
+function getBulkUploadPreview(file: File): Pick<BulkUploadItem, 'previewUrl' | 'previewKind'> {
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const mimeType = file.type.toLowerCase() || (
+    extension === 'pdf'
+      ? 'application/pdf'
+      : ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(extension)
+        ? `image/${extension === 'jpg' ? 'jpeg' : extension}`
+        : ''
+  );
+  if (mimeType !== 'application/pdf' && !mimeType.startsWith('image/')) {
+    return { previewUrl: null, previewKind: 'none' };
+  }
+
+  return {
+    previewUrl: URL.createObjectURL(file),
+    previewKind: mimeType === 'application/pdf' ? 'pdf' : 'image',
+  };
+}
+
+function revokeBulkUploadPreviews(items: BulkUploadItem[]) {
+  items.forEach((item) => {
+    if (item.previewUrl) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  });
+}
+
 function guessBulkUploadRequirement(fileName: string, requirements: DocumentRequirement[]): string {
   const normalizedName = fileName.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
   let bestMatch = '';
@@ -1304,7 +1337,9 @@ export default function LoanPackagingDashboardClient({
   const [uploadingRequirementKey, setUploadingRequirementKey] = useState<string | null>(null);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const [bulkUploadItems, setBulkUploadItems] = useState<BulkUploadItem[]>([]);
+  const [activeBulkPreviewId, setActiveBulkPreviewId] = useState<string | null>(null);
   const [bulkUploading, setBulkUploading] = useState(false);
+  const bulkUploadItemsRef = useRef<BulkUploadItem[]>([]);
   const [activeRequirementMenuKey, setActiveRequirementMenuKey] = useState<string | null>(null);
   const [packageExclusionDialog, setPackageExclusionDialog] = useState<{
     requirementKey: string;
@@ -1349,6 +1384,10 @@ export default function LoanPackagingDashboardClient({
   const [activeJourneyPhase, setActiveJourneyPhase] = useState<LoanJourneyPhase>('documents');
   const [readinessProfile, setReadinessProfile] = useState<BorrowerReadinessProfile | null>(null);
   const [accountReadinessSynced, setAccountReadinessSynced] = useState(false);
+  const [validationMethodSelected, setValidationMethodSelected] = useState(false);
+  const handleValidationMethodChoiceResolved = useCallback((selected: boolean) => {
+    setValidationMethodSelected(selected);
+  }, []);
 
   const [lenderTitle, setLenderTitle] = useState('Lender Package Access');
   const [lenderPassword, setLenderPassword] = useState('');
@@ -1372,6 +1411,16 @@ export default function LoanPackagingDashboardClient({
     ),
     [dashboard?.requirements],
   );
+  const activeBulkPreviewItem = useMemo(
+    () => bulkUploadItems.find((item) => item.id === activeBulkPreviewId) ?? bulkUploadItems[0] ?? null,
+    [activeBulkPreviewId, bulkUploadItems],
+  );
+
+  useEffect(() => {
+    bulkUploadItemsRef.current = bulkUploadItems;
+  }, [bulkUploadItems]);
+
+  useEffect(() => () => revokeBulkUploadPreviews(bulkUploadItemsRef.current), []);
 
   const templateSubmissionByKey = useMemo(() => {
     const entries = (dashboard?.templateSubmissions ?? []).map((submission) => [
@@ -2565,19 +2614,34 @@ export default function LoanPackagingDashboardClient({
     [accessToken, ensureLoanRequest, isAdminPreview, loadDashboard],
   );
 
+  const clearBulkUploadItems = useCallback(() => {
+    setBulkUploadItems((current) => {
+      revokeBulkUploadPreviews(current);
+      return [];
+    });
+    setActiveBulkPreviewId(null);
+  }, []);
+
   const handleBulkFilesSelected = useCallback((files: File[]) => {
     const acceptedFiles = files.slice(0, 20);
     if (files.length > acceptedFiles.length) {
       setErrorMessage('Bulk upload supports up to 20 files at a time. The first 20 files were added.');
     }
-    setBulkUploadItems(acceptedFiles.map((file, index) => ({
+    const nextItems = acceptedFiles.map((file, index) => ({
       id: `${file.name}-${file.lastModified}-${index}`,
       file,
       requirementKey: guessBulkUploadRequirement(file.name, bulkUploadRequirements),
+      customDisplayName: file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 180),
+      ...getBulkUploadPreview(file),
       selected: true,
-      status: 'queued',
+      status: 'queued' as const,
       error: null,
-    })));
+    }));
+    setBulkUploadItems((current) => {
+      revokeBulkUploadPreviews(current);
+      return nextItems;
+    });
+    setActiveBulkPreviewId(nextItems[0]?.id ?? null);
     setBulkUploadOpen(true);
   }, [bulkUploadRequirements]);
 
@@ -2595,10 +2659,23 @@ export default function LoanPackagingDashboardClient({
       setErrorMessage('Match every selected file to a checklist item before uploading.');
       return;
     }
+    if (selectedItems.some((item) => item.requirementKey === CUSTOM_BULK_UPLOAD_VALUE && item.customDisplayName.trim().length < 2)) {
+      setErrorMessage('Enter a document name for every custom upload before uploading.');
+      return;
+    }
 
-    const requirementKeys = selectedItems.map((item) => item.requirementKey);
-    if (new Set(requirementKeys).size !== requirementKeys.length) {
-      setErrorMessage('Each selected file must be matched to a different checklist item.');
+    const canonicalRequirementKeys = selectedItems
+      .map((item) => item.requirementKey)
+      .filter((requirementKey) => requirementKey !== CUSTOM_BULK_UPLOAD_VALUE);
+    if (new Set(canonicalRequirementKeys).size !== canonicalRequirementKeys.length) {
+      setErrorMessage('Each selected file must be matched to a different checklist item. Custom document names can be unique additions.');
+      return;
+    }
+    const customNames = selectedItems
+      .filter((item) => item.requirementKey === CUSTOM_BULK_UPLOAD_VALUE)
+      .map((item) => item.customDisplayName.trim().toLowerCase());
+    if (new Set(customNames).size !== customNames.length) {
+      setErrorMessage('Custom document names must be unique within this batch.');
       return;
     }
 
@@ -2622,6 +2699,9 @@ export default function LoanPackagingDashboardClient({
           const formData = new FormData();
           formData.append('loanRequestId', loanRequestId);
           formData.append('requirementKey', item.requirementKey);
+          if (item.requirementKey === CUSTOM_BULK_UPLOAD_VALUE) {
+            formData.append('customDisplayName', item.customDisplayName.trim());
+          }
           formData.append('file', item.file);
           const response = await fetch('/api/loan-packaging/documents/upload', {
             method: 'POST',
@@ -3453,52 +3533,45 @@ export default function LoanPackagingDashboardClient({
           { label: 'EBITDA', value: formatCurrency(ebitdaDisplay) },
           { label: 'Credit', value: creditDisplay },
         ]}
-        trailing={(
-          <div className="flex items-center gap-2 whitespace-nowrap" title={`${dashboard?.progress.completedRequired ?? 0} of ${dashboard?.progress.totalRequired ?? 0} required documents complete`}>
-            <span className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">Package</span>
-            <span className="text-xs font-black text-slate-950">{weightedChecklistProgressPercentage}%</span>
-            <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
-              <span className="block h-full rounded-full bg-cyan-600 transition-all" style={{ width: `${weightedChecklistProgressPercentage}%` }} />
-            </span>
-          </div>
-        )}
       />
 
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-slate-100">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
-        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-3 xl:px-8">
+        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-2.5 xl:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-4xl">
+            <div className="min-w-0 max-w-4xl flex-1">
               <p className="hidden items-center gap-2 rounded-full border border-blue-300/30 bg-blue-300/10 px-3 py-1 text-[11px] font-semibold tracking-[0.08em] uppercase sm:inline-flex">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Unified borrower workspace
               </p>
-              <h1 className={`${headingClassName} mt-2 text-2xl leading-tight lg:text-3xl`}>
+              <h1 className={`${headingClassName} mt-1.5 text-2xl leading-tight lg:text-3xl`}>
                 Build A Lender-Ready Package
               </h1>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300 lg:text-base">
-                Pre-qualify, validate cash flow, prepare documents and the cover letter, then deliver to lenders in one guided workflow.
+              <p className="mt-1.5 max-w-3xl text-sm leading-5 text-slate-300 xl:max-w-none xl:whitespace-nowrap">
+                Pre-qualify, validate cash flow, prepare documents and the cover letter, then deliver to lenders.
               </p>
             </div>
 
-            <div className="hidden rounded-2xl border border-slate-700 bg-slate-900/60 px-4 py-3 shadow-xl lg:block lg:w-[430px]">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Package completion</p>
-                  <p className="mt-1 text-3xl font-black leading-none text-white">{weightedChecklistProgressPercentage}%</p>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-700">
-                    <div className="h-full rounded-full bg-cyan-400 transition-all" style={{ width: `${weightedChecklistProgressPercentage}%` }} />
+            <div className="hidden rounded-2xl border border-slate-700 bg-slate-900/60 px-4 py-2.5 shadow-xl lg:block lg:w-[590px] xl:w-[630px]">
+              <div className="grid gap-3 xl:grid-cols-[0.9fr_1.1fr] xl:items-center">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Package completion</p>
+                    <p className="mt-1 text-3xl font-black leading-none text-white">{weightedChecklistProgressPercentage}%</p>
                   </div>
-                  <p className="mt-2 text-xs font-semibold text-slate-300">
-                    {dashboard?.progress.completedRequired ?? 0} of {dashboard?.progress.totalRequired ?? 0} required documents complete
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-700">
+                      <div className="h-full rounded-full bg-cyan-400 transition-all" style={{ width: `${weightedChecklistProgressPercentage}%` }} />
+                    </div>
+                    <p className="mt-2 text-xs font-semibold leading-4 text-slate-300">
+                      {dashboard?.progress.completedRequired ?? 0} of {dashboard?.progress.totalRequired ?? 0} required documents complete
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-3 border-t border-white/10 pt-2">
-                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-cyan-200">Next best action</p>
-                <p className="mt-1 text-xs font-bold leading-5 text-white">{nextWorkflowAction}</p>
+                <div className="border-t border-white/10 pt-2 xl:border-l xl:border-t-0 xl:pl-3 xl:pt-0">
+                  <p className="text-[10px] font-black uppercase tracking-[0.12em] text-cyan-200">Next best action</p>
+                  <p className="mt-1 text-xs font-bold leading-4 text-white">{nextWorkflowAction}</p>
+                </div>
               </div>
             </div>
           </div>
@@ -3640,72 +3713,21 @@ export default function LoanPackagingDashboardClient({
           </div>
         ) : activeJourneyPhase === 'validate' ? (
           <div className="mt-1 space-y-3">
-            <section className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5">
-              <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate Cash Flow</p>
-                  <h2 className="mt-0.5 text-base font-black text-cyan-950">Validate the payment before lender outreach.</h2>
-                </div>
-                <p className="max-w-3xl text-xs leading-5 text-cyan-900 lg:text-right">
-                  Use the quick check for a directional answer or the bank-level review for multi-period financials, detailed debts, EBITDA, DSCR, and a lender-style report.
-                </p>
-              </div>
-            </section>
-            {isAdminPreview ? (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Validation result</p>
-                    <p className="mt-1 text-2xl font-black text-slate-950">
-                      {validationComplete ? `${readinessInput?.validatedDscr?.toFixed(2)}x validated DSCR` : 'Not validated yet'}
-                    </p>
-                    <p className="mt-1 text-sm font-semibold text-slate-600">
-                      EBITDA: {formatCurrency(ebitdaDisplay)} · Latest cash-flow analysis: {dashboard?.latestCashFlowAnalysisId ? 'Available' : 'Not available'}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm font-black text-cyan-900">
-                    Read-only admin view
-                  </div>
-                </div>
-                {dashboard?.cashFlowSummary?.years?.length ? (
-                  <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="min-w-full divide-y divide-slate-200 text-sm">
-                      <thead className="bg-slate-50 text-left text-[11px] font-black uppercase tracking-[0.08em] text-slate-500">
-                        <tr>
-                          <th className="px-3 py-2">Period</th>
-                          <th className="px-3 py-2">Revenue</th>
-                          <th className="px-3 py-2">Net income</th>
-                          <th className="px-3 py-2">EBITDA</th>
-                          <th className="px-3 py-2">Debt service</th>
-                          <th className="px-3 py-2">DSCR</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
-                        {dashboard.cashFlowSummary.years.map((year) => (
-                          <tr key={year.label}>
-                            <td className="px-3 py-2 font-bold text-slate-900">{year.label}</td>
-                            <td className="px-3 py-2">{formatCurrency(year.revenue)}</td>
-                            <td className="px-3 py-2">{formatCurrency(year.netIncome)}</td>
-                            <td className="px-3 py-2">{formatCurrency(year.ebitda)}</td>
-                            <td className="px-3 py-2">{formatCurrency(year.debtService)}</td>
-                            <td className="px-3 py-2 font-bold">{year.dscr != null ? `${year.dscr.toFixed(2)}x` : 'N/A'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="mt-4 text-sm font-semibold text-slate-600">No bank-level cash-flow analysis is available for this borrower yet.</p>
-                )}
-              </section>
-            ) : !accountReadinessSynced ? (
+            {!isAdminPreview && !accountReadinessSynced ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold text-slate-600 shadow-sm">
                 Syncing your saved readiness details before opening validation...
               </div>
             ) : (
-              <CashFlowAnalysisWorkspace initialMode="bank" onContinueToPackage={() => selectJourneyPhase('documents')} />
+              <CashFlowAnalysisWorkspace
+                requireMethodChoice
+                preferredMode={dashboard?.latestCashFlowAnalysisId ? 'bank' : undefined}
+                readOnly={isAdminPreview}
+                serverAnalysis={dashboard?.cashFlowWorkspacePrefill ?? null}
+                onContinueToPackage={() => selectJourneyPhase('documents')}
+                onMethodChoiceResolved={handleValidationMethodChoiceResolved}
+              />
             )}
-            {useOfFundsBreakdownEditor}
+            {validationMethodSelected ? useOfFundsBreakdownEditor : null}
           </div>
         ) : (
         <div>
@@ -3740,7 +3762,7 @@ export default function LoanPackagingDashboardClient({
                 <div>
                   <p className="text-sm font-bold text-slate-950">Have several documents ready?</p>
                   <p className="mt-1 text-xs leading-5 text-slate-600">
-                    Select them together, match each file to its checklist item, and upload the batch. Successful files are checked off automatically.
+                    Select one or many files, preview each one, match it to its checklist item, or add it as a custom supporting document. Successful files are checked off automatically.
                   </p>
                 </div>
                 <label
@@ -3765,7 +3787,7 @@ export default function LoanPackagingDashboardClient({
                   />
                 </label>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {(dashboard?.requirements ?? []).map((requirement) => {
                   if (requirement.requirement_key === 'cover_letter') {
                     return null;
@@ -3812,7 +3834,7 @@ export default function LoanPackagingDashboardClient({
                   return (
                     <article
                       key={requirement.requirement_key}
-                      className={`rounded-xl border p-4 space-y-3 shadow-sm transition ${
+                      className={`rounded-xl border p-3 space-y-2.5 shadow-sm transition ${
                         isExcludedFromPackage
                           ? 'border-amber-200 bg-amber-50/70'
                           : 'border-slate-200 bg-slate-50/80'
@@ -5466,54 +5488,134 @@ export default function LoanPackagingDashboardClient({
           if (!bulkUploading) {
             setBulkUploadOpen(open);
             if (!open) {
-              setBulkUploadItems([]);
+              clearBulkUploadItems();
             }
           }
         }}
       >
-        <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white text-slate-900">
+        <DialogContent className="max-h-[90vh] max-w-6xl overflow-y-auto rounded-2xl border border-slate-200 bg-white text-slate-900">
           <DialogHeader className="text-left">
             <DialogTitle className={`${headingClassName} text-xl`}>Bulk document upload</DialogTitle>
             <DialogDescription className="leading-6 text-slate-600">
-              Confirm which checklist item belongs to each file. Files marked successful are automatically checked off in the dashboard.
+              Preview each file, assign it to the correct checklist item, or add it as a custom supporting document. Successful files are checked off automatically.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3">
-            {bulkUploadItems.map((item) => (
-              <div key={item.id} className={`rounded-xl border p-3 ${item.status === 'uploaded' ? 'border-emerald-200 bg-emerald-50' : item.status === 'error' ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-slate-50'}`}>
-                <div className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(220px,0.8fr)] sm:items-center">
-                  <input
-                    type="checkbox"
-                    checked={item.selected}
-                    disabled={bulkUploading || item.status === 'uploaded'}
-                    onChange={(event) => setBulkUploadItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, selected: event.target.checked } : entry))}
-                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                    aria-label={`Select ${item.file.name}`}
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-slate-900">{item.file.name}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">{bytesToDisplay(item.file.size)}</p>
-                  </div>
-                  <select
-                    value={item.requirementKey}
-                    disabled={bulkUploading || item.status === 'uploaded' || !item.selected}
-                    onChange={(event) => setBulkUploadItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, requirementKey: event.target.value, status: 'queued', error: null } : entry))}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
-                  >
-                    <option value="">Choose checklist item</option>
-                    {bulkUploadRequirements.map((requirement) => (
-                      <option key={requirement.requirement_key} value={requirement.requirement_key}>
-                        {requirement.display_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {item.status === 'uploading' ? <p className="mt-2 text-xs font-medium text-blue-700">Uploading...</p> : null}
-                {item.status === 'uploaded' ? <p className="mt-2 text-xs font-medium text-emerald-700">Uploaded and checked off</p> : null}
-                {item.error ? <p className="mt-2 text-xs font-medium text-rose-700">{item.error}</p> : null}
+          <div className="grid gap-4 lg:grid-cols-[minmax(320px,0.9fr)_minmax(430px,1.1fr)]">
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 text-white shadow-sm lg:sticky lg:top-0 lg:self-start" aria-label="Selected file preview">
+              <div className="border-b border-white/10 px-4 py-3">
+                <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-200">File preview</p>
+                <p className="mt-1 truncate text-sm font-black">{activeBulkPreviewItem?.file.name ?? 'No file selected'}</p>
+                <p className="mt-0.5 text-xs text-slate-300">{activeBulkPreviewItem ? bytesToDisplay(activeBulkPreviewItem.file.size) : 'Choose a file from the assignment list.'}</p>
               </div>
-            ))}
+              <div className="flex h-[360px] items-center justify-center bg-slate-900 sm:h-[480px] lg:h-[560px]">
+                {activeBulkPreviewItem?.previewUrl && activeBulkPreviewItem.previewKind === 'pdf' ? (
+                  <iframe
+                    src={`${activeBulkPreviewItem.previewUrl}#toolbar=0&navpanes=0&scrollbar=1`}
+                    title={`Preview ${activeBulkPreviewItem.file.name}`}
+                    className="h-full w-full bg-white"
+                  />
+                ) : activeBulkPreviewItem?.previewUrl && activeBulkPreviewItem.previewKind === 'image' ? (
+                  <img
+                    src={activeBulkPreviewItem.previewUrl}
+                    alt={`Preview ${activeBulkPreviewItem.file.name}`}
+                    className="max-h-full max-w-full object-contain"
+                  />
+                ) : (
+                  <div className="px-6 text-center">
+                    <FileCheck2 className="mx-auto h-10 w-10 text-cyan-300" />
+                    <p className="mt-3 text-sm font-black">Preview not available for this file type</p>
+                    <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-slate-300">
+                      PDF and image files preview here. Word and spreadsheet files can still be assigned and uploaded securely.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <div className="min-w-0">
+              <div className="mb-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-950">
+                Select a file to preview it, then match it to one checklist item. If it does not belong to the checklist, choose <strong>Add as a new supporting document</strong> and give it a clear lender-friendly name.
+              </div>
+              <div className="max-h-[62vh] space-y-3 overflow-y-auto pr-1">
+                {bulkUploadItems.map((item) => {
+                  const isActivePreview = activeBulkPreviewItem?.id === item.id;
+                  const isCustom = item.requirementKey === CUSTOM_BULK_UPLOAD_VALUE;
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => setActiveBulkPreviewId(item.id)}
+                      className={`cursor-pointer rounded-xl border p-3 transition ${isActivePreview ? 'border-cyan-500 ring-2 ring-cyan-100' : ''} ${item.status === 'uploaded' ? 'border-emerald-200 bg-emerald-50' : item.status === 'error' ? 'border-rose-200 bg-rose-50' : isActivePreview ? 'bg-cyan-50/60' : 'border-slate-200 bg-slate-50 hover:border-slate-300'}`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={item.selected}
+                          disabled={bulkUploading || item.status === 'uploaded'}
+                          onChange={(event) => setBulkUploadItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, selected: event.target.checked } : entry))}
+                          className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          aria-label={`Select ${item.file.name}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-slate-900">{item.file.name}</p>
+                              <p className="mt-0.5 text-xs text-slate-500">{bytesToDisplay(item.file.size)}</p>
+                            </div>
+                            <span className={`rounded-full px-2 py-1 text-[10px] font-black uppercase tracking-[0.08em] ${item.status === 'uploaded' ? 'bg-emerald-100 text-emerald-800' : item.status === 'error' ? 'bg-rose-100 text-rose-800' : item.status === 'uploading' ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-700'}`}>
+                              {item.status === 'uploaded' ? 'Uploaded' : item.status === 'error' ? 'Needs attention' : item.status === 'uploading' ? 'Uploading' : 'Ready'}
+                            </span>
+                          </div>
+
+                          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-black uppercase tracking-[0.1em] text-slate-500">Checklist assignment</span>
+                              <select
+                                value={item.requirementKey}
+                                disabled={bulkUploading || item.status === 'uploaded' || !item.selected}
+                                onChange={(event) => setBulkUploadItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, requirementKey: event.target.value, status: 'queued', error: null } : entry))}
+                                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+                              >
+                                <option value="">Choose checklist item</option>
+                                {bulkUploadRequirements.map((requirement) => (
+                                  <option key={requirement.requirement_key} value={requirement.requirement_key}>
+                                    {requirement.display_name}
+                                  </option>
+                                ))}
+                                <option value={CUSTOM_BULK_UPLOAD_VALUE}>Add as a new supporting document</option>
+                              </select>
+                            </label>
+                            {isCustom ? (
+                              <label className="block">
+                                <span className="mb-1 block text-[10px] font-black uppercase tracking-[0.1em] text-slate-500">Custom document name</span>
+                                <input
+                                  value={item.customDisplayName}
+                                  maxLength={180}
+                                  disabled={bulkUploading || item.status === 'uploaded' || !item.selected}
+                                  onChange={(event) => setBulkUploadItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, customDisplayName: event.target.value, status: 'queued', error: null } : entry))}
+                                  placeholder="Example: Lease agreement for second location"
+                                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+                                />
+                              </label>
+                            ) : (
+                              <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-5 text-slate-500">
+                                {item.requirementKey
+                                  ? 'This file will check off the selected checklist item after upload.'
+                                  : 'Use the preview to identify the file if its filename is unclear.'}
+                              </div>
+                            )}
+                          </div>
+
+                          {item.status === 'uploading' ? <p className="mt-2 text-xs font-medium text-blue-700">Uploading...</p> : null}
+                          {item.status === 'uploaded' ? <p className="mt-2 text-xs font-medium text-emerald-700">Uploaded and checked off</p> : null}
+                          {item.error ? <p className="mt-2 text-xs font-medium text-rose-700">{item.error}</p> : null}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <DialogFooter className="gap-2 sm:space-x-0">
@@ -5521,7 +5623,7 @@ export default function LoanPackagingDashboardClient({
               type="button"
               onClick={() => {
                 setBulkUploadOpen(false);
-                setBulkUploadItems([]);
+                clearBulkUploadItems();
               }}
               disabled={bulkUploading}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
