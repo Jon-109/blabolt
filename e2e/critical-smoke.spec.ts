@@ -36,14 +36,12 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await page.getByPlaceholder('Acme Services LLC').fill('Summit Services LLC');
   await page.locator('#readiness-loan-purpose').selectOption('Equipment Purchase');
   await page.locator('#readiness-loan-amount').fill('150000.56');
-  await page.locator('#readiness-monthly-cash-flow').fill('18000');
-  await page.locator('#readiness-current-debt').fill('3000');
   await page.getByLabel('I do not know my score').uncheck();
   await page.locator('#readiness-credit-score').fill('730');
   await page.locator('#readiness-years-in-business').fill('5');
   await page.getByRole('button', { name: 'No', exact: true }).click();
 
-  await expect(page.getByRole('tab', { name: /Step 2 Validate cash flow/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Step 2 Validate Cash Flow/ })).toBeVisible();
   await expect(page.getByText('Estimated DSCR')).toBeVisible();
   await expect(page.getByText(/Recommended next step:/)).toBeVisible();
 
@@ -51,11 +49,11 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await page.locator("[id='2024-revenue-bank']").fill('1234567.89');
   await expect(page.locator("[id='2024-revenue-bank']")).toHaveValue('$1,234,567.89');
   await page.getByRole('tab', { name: /Debts/ }).click();
-  await expect(page.locator('input[placeholder="E.g., SBA EIDL Loan"]')).toHaveValue('Existing business debt payments');
   await page.getByLabel('No real estate debt').check();
   await page.getByLabel('No vehicle/equipment debt').check();
   await page.getByLabel('No credit card debt').check();
   await page.getByLabel('No line of credit debt').check();
+  await page.getByLabel('No other debt').check();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.locator('#bank-requested-amount')).toHaveValue('$150,000.56');
   await expect(page).toHaveURL(/phase=validate/);
@@ -66,7 +64,7 @@ test('unified borrower workspace carries pre-qualification into validation and p
   const bankDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bank-level-cash-flow-draft-v1') ?? '{}'));
   expect(bankDraft.loanInfo?.requestedAmount).toBe('150000.56');
   expect(bankDraft.loanInfo?.loanPurpose).toBe('Equipment Purchase');
-  expect(bankDraft.debts?.length).toBeGreaterThan(0);
+  expect(Object.values(bankDraft.noDebtCategories ?? {}).every(Boolean)).toBe(true);
 
   await page.locator('button').filter({ hasText: 'Documents' }).first().click();
   await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible();
@@ -76,7 +74,7 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await expect(page.getByText('Choose how you want lender outreach to work.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Guided Loan Packaging' })).toBeVisible();
 
-  await page.getByRole('tab', { name: /Pre-qualify/ }).first().click();
+  await page.getByRole('tab', { name: /Pre-Qualify/ }).first().click();
   await page.getByRole('button', { name: /I already know I qualify/ }).click();
   await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible();
   const readinessDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bla-borrower-readiness-draft-v1') ?? '{}'));
@@ -90,8 +88,6 @@ test('anonymous readiness save redirects to login and preserves the save intent'
 
   await page.locator('#readiness-loan-purpose').selectOption('Working Capital');
   await page.locator('#readiness-loan-amount').fill('75000');
-  await page.locator('#readiness-monthly-cash-flow').fill('12000');
-  await page.locator('#readiness-current-debt').fill('1000');
   await page.locator('#readiness-years-in-business').fill('4');
   await page.getByRole('button', { name: 'No', exact: true }).click();
 

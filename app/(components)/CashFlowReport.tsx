@@ -592,7 +592,7 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
 
           {/* --- Understanding Your Pro Forma Debt Service Coverage Ratio (DSCR) --- */}
           <section className="mb-2 print:mb-1">
-            <h3 className="text-lg font-semibold border-b pb-1 mb-1">Understanding Your Pro Forma DSCR — {primaryYearLabel}</h3>
+            <h3 className="text-lg font-semibold border-b pb-1 mb-1">Understanding Your Pro Forma DSCR: {primaryYearLabel}</h3>
             <div className="bg-white rounded-xl p-3 md:p-4 flex flex-col md:flex-row print:flex-row gap-4 items-stretch">
               {/* Gauge and Score */}
               <div className="md:w-1/3 print:w-1/3 flex flex-col items-center justify-start self-start mb-6 md:mb-0">

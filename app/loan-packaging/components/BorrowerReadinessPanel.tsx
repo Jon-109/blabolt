@@ -94,7 +94,7 @@ function plainNumberValue(value: string): string {
 }
 
 function formatCurrency(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return '—';
+  if (value == null || !Number.isFinite(value)) return 'N/A';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -104,7 +104,7 @@ function formatCurrency(value: number | null | undefined): string {
 }
 
 function formatDscr(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return '—';
+  if (value == null || !Number.isFinite(value)) return 'N/A';
   return `${value.toFixed(2)}x`;
 }
 
@@ -357,6 +357,9 @@ export default function BorrowerReadinessPanel({
   }, [form]);
 
   const result = useMemo(() => calculateBorrowerReadiness(input), [input]);
+  const hasCoreRequest = Boolean(input.loanPurpose) && Boolean(input.loanAmount && input.loanAmount > 0);
+  const hasCashFlowInput = input.validatedDscr != null || input.monthlyNetIncome != null;
+  const readinessScoreDisplay = form.skipped || !hasCoreRequest || !hasCashFlowInput ? 'N/A' : String(result.score);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -368,8 +371,6 @@ export default function BorrowerReadinessPanel({
     const missing: string[] = [];
     if (!input.loanPurpose) missing.push('loan purpose');
     if (!input.loanAmount || input.loanAmount <= 0) missing.push('loan amount');
-    if (input.monthlyNetIncome == null) missing.push('monthly cash flow');
-    if (input.currentMonthlyDebtService == null) missing.push('current monthly debt payments');
     if (form.creditScoreKnown && !input.creditScore) missing.push('credit score estimate');
     if (input.yearsInBusiness == null) missing.push('years in business');
     if (!input.sbaInterest) missing.push('SBA interest');
@@ -477,14 +478,14 @@ export default function BorrowerReadinessPanel({
 
   return (
     <TooltipProvider delayDuration={100}>
-      <div className="grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">
+      <div className="grid items-start gap-4 xl:grid-cols-[1.05fr_0.95fr]">
         <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 1 · Free pre-qualification</p>
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 1 · Free Pre-Qualification</p>
               <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-950 sm:text-2xl">Tell us what you are trying to finance.</h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                This is a plain-English starting point, not a loan application. There is no credit pull. We use cash flow, self-reported credit, and operating history to point you toward the safest next step.
+                This is a plain-English starting point, not a loan application. There is no credit pull. We use the request, self-reported credit, and operating history to route you into cash-flow validation before packaging.
               </p>
             </div>
             <span className="hidden rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800 sm:inline-flex">Free</span>
@@ -525,17 +526,6 @@ export default function BorrowerReadinessPanel({
             </div>
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="readiness-monthly-cash-flow" label="Monthly cash flow before loan payments" help="A simple starting estimate: average monthly business income after normal operating expenses, but before loan or debt payments. Enter a negative number if expenses currently exceed income. The full analysis can refine this later." />
-              <input id="readiness-monthly-cash-flow" inputMode="decimal" value={form.monthlyNetIncome} onChange={(event) => setForm((current) => ({ ...current, monthlyNetIncome: currencyValue(event.target.value, true) }))} className={`h-11 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && input.monthlyNetIncome == null ? 'border-rose-400' : 'border-slate-300'}`} placeholder="$18,000" />
-            </div>
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="readiness-current-debt" label="Current monthly business debt payments" help="Add the monthly payments for existing business loans, credit lines, equipment debt, vehicles, credit cards used for business, and other recurring debt. Enter $0 if none." />
-              <input id="readiness-current-debt" inputMode="decimal" value={form.currentMonthlyDebtService} onChange={(event) => setForm((current) => ({ ...current, currentMonthlyDebtService: currencyValue(event.target.value) }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="$3,000" />
-            </div>
-          </div>
-
           <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <FieldLabel htmlFor="readiness-credit-score" label="Estimated personal credit score" help="This is self-reported only. BLA does not pull your credit here. Lenders use credit history as part of the broader 'character' test, while cash-flow coverage relates to 'capacity.'" />
@@ -558,7 +548,7 @@ export default function BorrowerReadinessPanel({
                 aria-label="Estimated personal credit score"
               />
               <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center">
-                <p className="text-xl font-black text-slate-950">{form.creditScoreKnown ? form.creditScore : '—'}</p>
+                <p className="text-xl font-black text-slate-950">{form.creditScoreKnown ? form.creditScore : 'N/A'}</p>
                 <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{form.creditScoreKnown ? result.creditLabel : 'Unknown'}</p>
               </div>
             </div>
@@ -592,29 +582,20 @@ export default function BorrowerReadinessPanel({
             </div>
           </div>
 
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+              <p className="flex items-center gap-2 text-sm font-black text-emerald-950"><ShieldCheck className="h-4 w-4" />Potential strengths</p>
+              <ul className="mt-2 space-y-1 text-xs leading-5 text-emerald-900">{result.strengths.length ? result.strengths.map((item) => <li key={item}>• {item}</li>) : <li>• Complete the inputs to identify strengths.</li>}</ul>
+            </div>
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+              <p className="flex items-center gap-2 text-sm font-black text-amber-950"><AlertTriangle className="h-4 w-4" />Things to watch</p>
+              <ul className="mt-2 space-y-1 text-xs leading-5 text-amber-900">{result.concerns.length ? result.concerns.map((item) => <li key={item}>• {item}</li>) : <li>• No major concerns identified from these inputs.</li>}</ul>
+            </div>
+          </div>
+
           {saveError ? <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{saveError}</div> : null}
           {saveMessage ? <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />{saveMessage}</div> : null}
 
-          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-            <button type="button" onClick={() => void saveReadiness()} disabled={saving || !hydrated} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              {isAuthenticated ? 'Save My Readiness' : 'Create Free Workspace + Save'}
-            </button>
-            <button type="button" onClick={() => { trackRecommendationContinue(); onPhaseRequest?.(recommendedPhase); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-700 bg-cyan-50 px-5 text-sm font-black text-cyan-900 transition hover:bg-cyan-100">
-              {result.recommendedAction === 'validate_cash_flow' || result.recommendedAction === 'repair_structure' ? 'Validate My Cash Flow' : 'Preview My Loan Package'}
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <button type="button" onClick={skipPrequalification} className="text-xs font-bold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-slate-800">
-              I already know I qualify — skip to the package preview
-            </button>
-            {form.skipped ? (
-              <button type="button" onClick={() => setForm((current) => ({ ...current, skipped: false }))} className="text-xs font-bold text-cyan-800 underline decoration-cyan-300 underline-offset-4 hover:text-cyan-950">
-                Resume the readiness check
-              </button>
-            ) : null}
-          </div>
         </section>
 
         <section className="space-y-4">
@@ -622,17 +603,12 @@ export default function BorrowerReadinessPanel({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Readiness estimate</p>
-                <div className="mt-2 flex items-end gap-2"><p className={`text-4xl font-black ${scoreTone}`}>{form.skipped ? '—' : result.score}</p><p className="pb-2 text-sm font-bold text-slate-500">/100</p></div>
+                <div className="mt-2 flex items-end gap-2"><p className={`text-4xl font-black ${scoreTone}`}>{readinessScoreDisplay}</p><p className="pb-2 text-sm font-bold text-slate-500">{readinessScoreDisplay === 'N/A' ? 'until validation' : '/100'}</p></div>
               </div>
               <ResultPill result={result} />
             </div>
             <p className="mt-3 text-sm leading-6 text-slate-600">{form.skipped ? 'You chose to skip the guided pre-qualification. The package preview is available, but the readiness score and recommendation stay directional until cash flow and credit are validated.' : result.summary}</p>
-            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-2xl bg-slate-50 p-3"><p className="text-xs font-bold text-slate-500">Cash flow</p><p className="mt-1 text-xl font-black text-slate-950">{result.scoreBreakdown.cashFlow}<span className="text-xs text-slate-400">/55</span></p></div>
-              <div className="rounded-2xl bg-slate-50 p-3"><p className="text-xs font-bold text-slate-500">Credit</p><p className="mt-1 text-xl font-black text-slate-950">{result.scoreBreakdown.credit}<span className="text-xs text-slate-400">/35</span></p></div>
-              <div className="rounded-2xl bg-slate-50 p-3"><p className="text-xs font-bold text-slate-500">History</p><p className="mt-1 text-xl font-black text-slate-950">{result.scoreBreakdown.timeInBusiness}<span className="text-xs text-slate-400">/10</span></p></div>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-slate-500">Transparent educational score: cash-flow coverage is worth up to 55 points, credit up to 35, and operating history up to 10. Missing information receives no points. It is not a credit decision or approval prediction.</p>
+            <p className="mt-3 text-xs leading-5 text-slate-500">This is a directional educational estimate, not a credit decision or approval prediction. Cash-flow validation is required before relying on the recommendation.</p>
             {!form.creditScoreKnown && !form.skipped ? (
               <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
                 <div className="flex items-start gap-3">
@@ -640,7 +616,7 @@ export default function BorrowerReadinessPanel({
                   <div>
                     <p className="text-sm font-black text-amber-950">Credit is still a major lender factor.</p>
                     <p className="mt-1 text-xs leading-5 text-amber-900">
-                      Your score currently receives 0 of the 35 credit points because the credit input is unknown. That does <span className="font-bold">not</span> mean lenders will ignore credit — they will still evaluate it later. It only means this readiness estimate is incomplete until you add a self-reported score. Checking your own credit through consumer or soft-pull channels does not hurt your credit.
+                      Because credit is unknown, this estimate cannot reflect one of the most important lender factors. Lenders will still evaluate credit later, even though it is missing here. Add a self-reported score when you can so the recommendation is less conservative. Checking your own credit through consumer or soft-pull channels does not hurt your credit.
                     </p>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5">
                       <a href="https://www.consumerfinance.gov/ask-cfpb/do-i-have-to-pay-for-my-credit-score-en-1265/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-black text-amber-950 underline decoration-amber-300 underline-offset-4 hover:text-amber-800">
@@ -658,7 +634,7 @@ export default function BorrowerReadinessPanel({
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><BarChart3 className="h-5 w-5 text-cyan-800" /><p className="mt-2 text-xs font-bold text-slate-500">Estimated DSCR</p><p className="mt-1 text-2xl font-black text-slate-950">{formatDscr(result.dscr)}</p><p className="mt-1 text-[11px] leading-4 text-slate-500">Cash flow compared with total modeled debt payments.</p></div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><BadgeDollarSign className="h-5 w-5 text-cyan-800" /><p className="mt-2 text-xs font-bold text-slate-500">Estimated new payment</p><p className="mt-1 text-2xl font-black text-slate-950">{formatCurrency(result.estimatedMonthlyPayment)}</p><p className="mt-1 text-[11px] leading-4 text-slate-500">Directional payment using typical purpose-based assumptions.</p></div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><BadgeDollarSign className="h-5 w-5 text-cyan-800" /><p className="mt-2 text-xs font-bold text-slate-500">Estimated new payment</p><p className="mt-1 text-2xl font-black text-slate-950">{result.estimatedMonthlyPayment > 0 ? formatCurrency(result.estimatedMonthlyPayment) : 'N/A'}</p><p className="mt-1 text-[11px] leading-4 text-slate-500">Directional payment using typical purpose-based assumptions.</p></div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><CreditCard className="h-5 w-5 text-cyan-800" /><p className="mt-2 text-xs font-bold text-slate-500">Credit input</p><p className="mt-1 text-lg font-black text-slate-950">{form.creditScoreKnown ? form.creditScore : 'Unknown'}</p><p className="mt-1 text-[11px] leading-4 text-slate-500">{result.creditLabel} · self-reported</p></div>
           </div>
 
@@ -689,17 +665,35 @@ export default function BorrowerReadinessPanel({
             </div>
           ) : null}
 
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-              <p className="flex items-center gap-2 text-sm font-black text-emerald-950"><ShieldCheck className="h-4 w-4" />Potential strengths</p>
-              <ul className="mt-2 space-y-1 text-xs leading-5 text-emerald-900">{result.strengths.length ? result.strengths.map((item) => <li key={item}>• {item}</li>) : <li>• Complete the inputs to identify strengths.</li>}</ul>
-            </div>
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-              <p className="flex items-center gap-2 text-sm font-black text-amber-950"><AlertTriangle className="h-4 w-4" />Things to watch</p>
-              <ul className="mt-2 space-y-1 text-xs leading-5 text-amber-900">{result.concerns.length ? result.concerns.map((item) => <li key={item}>• {item}</li>) : <li>• No major concerns identified from these inputs.</li>}</ul>
+        </section>
+      </div>
+
+      <div className="sticky bottom-3 z-20 mt-4 rounded-2xl border border-slate-200 bg-white/95 p-3 pr-20 shadow-[0_18px_45px_-24px_rgba(15,23,42,0.55)] backdrop-blur sm:pr-[17.5rem]">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <p className="text-xs leading-5 text-slate-500">No credit pull. Save the request, then validate cash flow before paying for packaging.</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <button type="button" onClick={skipPrequalification} className="text-xs font-bold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-slate-800">
+                I already know I qualify. Skip to the package preview
+              </button>
+              {form.skipped ? (
+                <button type="button" onClick={() => setForm((current) => ({ ...current, skipped: false }))} className="text-xs font-bold text-cyan-800 underline decoration-cyan-300 underline-offset-4 hover:text-cyan-950">
+                  Resume the readiness check
+                </button>
+              ) : null}
             </div>
           </div>
-        </section>
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => void saveReadiness()} disabled={saving || !hydrated} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {isAuthenticated ? 'Save My Readiness' : 'Create Free Workspace + Save'}
+            </button>
+            <button type="button" onClick={() => { trackRecommendationContinue(); onPhaseRequest?.(recommendedPhase); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-700 bg-cyan-50 px-5 text-sm font-black text-cyan-900 transition hover:bg-cyan-100">
+              {result.recommendedAction === 'validate_cash_flow' || result.recommendedAction === 'repair_structure' ? 'Validate My Cash Flow' : 'Preview My Loan Package'}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
       </div>
     </TooltipProvider>
   );

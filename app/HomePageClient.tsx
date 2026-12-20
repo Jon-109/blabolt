@@ -301,7 +301,7 @@ export default function Home() {
                 Get lender-ready faster.
               </h1>
               <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7 lg:mx-0">
-                Start with a free readiness check, validate cash flow, then build the lender-ready package in one guided workspace—without re-entering the same information at every step.
+                Start with a free readiness check, validate cash flow, then build the lender-ready package in one guided workspace without re-entering the same information at every step.
               </p>
               <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2 lg:mx-0">
                 <Link href="/loan-packaging" onClick={() => trackHomeCta('hero', 'home_hero_readiness', 'Start Loan Readiness', '/loan-packaging')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#f5c86a] px-4 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88]"><span className="xl:hidden">Start Loan Readiness</span><span className="hidden xl:inline">Start Free Loan Readiness</span> <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>

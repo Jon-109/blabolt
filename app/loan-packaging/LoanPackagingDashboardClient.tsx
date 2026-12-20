@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
-  Clock3,
   Download,
   FileCheck2,
   Handshake,
@@ -17,14 +16,12 @@ import {
   Loader2,
   MoreHorizontal,
   Package,
-  Percent,
   PencilLine,
   Phone,
   Search,
   Send,
   Sparkles,
   ShieldCheck,
-  Wallet,
   Upload,
 } from 'lucide-react';
 import {
@@ -35,25 +32,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/app/(components)/ui/dialog';
-import { LOAN_PURPOSE_OPTIONS, normalizeLoanPurpose, type TemplateKey } from '@/lib/loan-packaging/constants';
-import { loanPurposes as calculatorLoanPurposes } from '@/lib/loanPurposes';
+import { normalizeLoanPurpose, type TemplateKey } from '@/lib/loan-packaging/constants';
 import { isDocumentExcludedFromPackage } from '@/lib/loan-packaging/document-state';
 import { getIncomeStatementProgress } from '@/lib/templates/income-statement-progress';
 import { supabase } from '@/supabase/helpers/client';
-import { getTemplateSharedProfile, upsertTemplateSharedProfile } from '@/lib/templates/profile';
+import { getTemplateSharedProfile } from '@/lib/templates/profile';
 import {
   coverLetterReviewStatusLabel,
   deriveCoverLetterReviewSummary,
   type CoverLetterVersion,
 } from '@/lib/loan-packaging/cover-letter-versions';
 import type { PackageConsistencyCheck } from '@/lib/partner/package-consistency';
-import ContextAssistant from '@/app/(components)/ai/ContextAssistant';
 import CashFlowAnalysisWorkspace from '@/app/(components)/cash-flow/CashFlowAnalysisWorkspace';
 import { BORROWER_READINESS_STORAGE_KEY, mergeBorrowerReadinessInputs, type BorrowerReadinessInput, type BorrowerReadinessResult } from '@/lib/borrower-readiness';
 import { mergeAccountReadinessIntoLocalDraft } from '@/lib/client/borrower-readiness-local';
 import BorrowerReadinessPanel from './components/BorrowerReadinessPanel';
 import BorrowerRequestSnapshot from './components/BorrowerRequestSnapshot';
 import LoanJourneyPhaseNav, { type LoanJourneyPhase } from './components/LoanJourneyPhaseNav';
+import LoanJourneyStepFooter from './components/LoanJourneyStepFooter';
 import {
   formatCurrencyInput as formatSharedCurrencyInput,
   sanitizeCurrencyInput as sanitizeSharedCurrencyInput,
@@ -331,22 +327,6 @@ interface PackageBuildResult {
   packageSizeBytes: number;
 }
 
-interface FinancingEstimateState {
-  purposeKey: string;
-  interestRate: string;
-  downPaymentPct: string;
-  downPaymentAmount: string;
-  termYears: string;
-}
-
-interface FinancingDefaults {
-  termMonths: number;
-  annualRatePct: number;
-  downPaymentPct: number;
-  paymentMode: 'amortized' | 'interest_only';
-  summary: string;
-}
-
 type DocumentCardStatus = LoanRequestDocument['status'] | 'skipped';
 type CoverLetterFieldErrors = Partial<Record<keyof CoverLetterFormState, string>>;
 
@@ -366,7 +346,7 @@ type CoverLetterTabId =
   | 'repayment'
   | 'review';
 
-type WorkflowSectionId = 'loan-profile' | 'documents' | 'cover-letter' | 'package';
+type WorkflowSectionId = 'documents' | 'cover-letter' | 'package';
 
 type BorrowerReadinessProfile = {
   input?: BorrowerReadinessInput;
@@ -434,20 +414,6 @@ function sanitizeCurrencyInput(value: string, options?: Parameters<typeof saniti
 
 function formatCurrencyInput(value: string): string {
   return formatSharedCurrencyInput(value);
-}
-
-function formatPercentInput(value: number): string {
-  if (!Number.isFinite(value)) {
-    return '';
-  }
-
-  return new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
-function clampNumber(value: number, minimum: number, maximum: number): number {
-  return Math.min(Math.max(value, minimum), maximum);
 }
 
 function getDocumentDisplayStatus(document: LoanRequestDocument | null | undefined): DocumentCardStatus {
@@ -519,14 +485,6 @@ async function downloadFileFromUrl(url: string, fileName: string): Promise<void>
     link.remove();
   }
 }
-
-const DEFAULT_FINANCING_ESTIMATE: FinancingEstimateState = {
-  purposeKey: '',
-  interestRate: '',
-  downPaymentPct: '',
-  downPaymentAmount: '',
-  termYears: '',
-};
 
 const COVER_LETTER_OTHER_VALUE = 'Other';
 const CURRENT_YEAR = new Date().getFullYear();
@@ -822,157 +780,6 @@ const COVER_LETTER_TABS: Array<{
     description: 'Final notes and draft',
   },
 ];
-
-function fromCalculatorPurpose(
-  key: keyof typeof calculatorLoanPurposes,
-  summary: string,
-  paymentMode: FinancingDefaults['paymentMode'] = 'amortized',
-): FinancingDefaults {
-  const config = calculatorLoanPurposes[key];
-  if (!config) {
-    return {
-      ...FALLBACK_FINANCING_DEFAULTS,
-      paymentMode,
-      summary,
-    };
-  }
-
-  return {
-    termMonths: config.defaultTerm,
-    annualRatePct: config.defaultRate * 100,
-    downPaymentPct: (config.defaultDownPaymentPct ?? 0) * 100,
-    paymentMode,
-    summary,
-  };
-}
-
-const FALLBACK_FINANCING_DEFAULTS: FinancingDefaults = {
-  termMonths: 60,
-  annualRatePct: 8.5,
-  downPaymentPct: 10,
-  paymentMode: 'amortized',
-  summary: 'Estimated with a general business-purpose loan structure until the request is more defined.',
-};
-
-const FINANCING_DEFAULTS_BY_PURPOSE: Record<string, FinancingDefaults> = {
-  'Working Capital': fromCalculatorPurpose(
-    'Working Capital',
-    'Estimated as a short-term working capital loan using the home-page quick calculator defaults.',
-  ),
-  'Equipment Purchase': fromCalculatorPurpose(
-    'Equipment Purchase',
-    'Estimated as an equipment term loan using the home-page quick calculator defaults.',
-  ),
-  'Inventory Purchase': fromCalculatorPurpose(
-    'Inventory Purchase',
-    'Estimated as a short inventory cycle loan using the home-page quick calculator defaults.',
-  ),
-  'Business Acquisition': fromCalculatorPurpose(
-    'Business Acquisition',
-    'Estimated as an acquisition loan using the home-page quick calculator defaults.',
-  ),
-  'Commercial Real Estate Purchase': {
-    termMonths: 120,
-    annualRatePct: 6,
-    downPaymentPct: 20,
-    paymentMode: 'amortized',
-    summary: 'Estimated with a conservative commercial real estate purchase structure.',
-  },
-  'Commercial Real Estate Refinance': {
-    termMonths: 120,
-    annualRatePct: 6,
-    downPaymentPct: 0,
-    paymentMode: 'amortized',
-    summary: 'Estimated with a long-term owner-occupied commercial refinance structure.',
-  },
-  'Debt Refinance / Consolidation': fromCalculatorPurpose(
-    'Debt Refinance / Consolidation',
-    'Estimated as a consolidation refinance using the home-page quick calculator defaults.',
-  ),
-  'Business Expansion / New Location': {
-    termMonths: 84,
-    annualRatePct: 8,
-    downPaymentPct: 10,
-    paymentMode: 'amortized',
-    summary: 'Estimated as a growth / expansion term loan with a realistic lender-style structure.',
-  },
-  'Tenant Improvements / Renovation': {
-    termMonths: 84,
-    annualRatePct: 8,
-    downPaymentPct: 10,
-    paymentMode: 'amortized',
-    summary: 'Estimated as a tenant improvement or renovation term loan with realistic market assumptions.',
-  },
-  'Partner Buyout': {
-    termMonths: 84,
-    annualRatePct: 8,
-    downPaymentPct: 10,
-    paymentMode: 'amortized',
-    summary: 'Estimated as a partner buyout term loan with realistic market assumptions.',
-  },
-  'Franchise Purchase': {
-    termMonths: 84,
-    annualRatePct: 8,
-    downPaymentPct: 20,
-    paymentMode: 'amortized',
-    summary: 'Estimated as a franchise acquisition loan with realistic lender-style assumptions.',
-  },
-  'Bridge Financing': {
-    termMonths: 12,
-    annualRatePct: 10.5,
-    downPaymentPct: 0,
-    paymentMode: 'interest_only',
-    summary: 'Estimated as a short-term bridge structure using interest-only payments.',
-  },
-  'Revolving Line of Credit': fromCalculatorPurpose(
-    'Line of Credit',
-    'Estimated as an interest-only revolving line using the home-page quick calculator defaults.',
-    'interest_only',
-  ),
-  Other: FALLBACK_FINANCING_DEFAULTS,
-};
-
-function getFinancingDefaults(loanPurpose: string): FinancingDefaults {
-  return FINANCING_DEFAULTS_BY_PURPOSE[loanPurpose] ?? FALLBACK_FINANCING_DEFAULTS;
-}
-
-function buildFinancingEstimateState(loanPurpose: string, loanAmount: string): FinancingEstimateState {
-  const defaults = getFinancingDefaults(loanPurpose);
-  const loanAmountValue = parseNullableNumber(loanAmount) ?? 0;
-  const downPaymentAmount = loanAmountValue * (defaults.downPaymentPct / 100);
-
-  return {
-    purposeKey: loanPurpose,
-    interestRate: formatPercentInput(defaults.annualRatePct),
-    downPaymentPct: formatPercentInput(defaults.downPaymentPct),
-    downPaymentAmount: formatCurrencyInput(String(downPaymentAmount)),
-    termYears: String(Math.max(defaults.termMonths / 12, 1)),
-  };
-}
-
-function calculateEstimatedMonthlyPayment(
-  principal: number,
-  annualRatePct: number,
-  termMonths: number,
-  paymentMode: FinancingDefaults['paymentMode'],
-): number | null {
-  if (!(principal > 0) || !(annualRatePct >= 0) || !(termMonths > 0)) {
-    return null;
-  }
-
-  const monthlyRate = annualRatePct / 100 / 12;
-
-  if (paymentMode === 'interest_only') {
-    return principal * monthlyRate;
-  }
-
-  if (monthlyRate === 0) {
-    return principal / termMonths;
-  }
-
-  return (principal * monthlyRate * Math.pow(1 + monthlyRate, termMonths)) /
-    (Math.pow(1 + monthlyRate, termMonths) - 1);
-}
 
 function createUseOfFundsLineItem(
   overrides: Partial<Omit<UseOfFundsLineItem, 'id'>> = {},
@@ -1479,12 +1286,10 @@ export default function LoanPackagingDashboardClient({
   const router = useRouter();
 
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [userId, setUserId] = useState<string | null>(null);
   const [sharedProfile, setSharedProfile] = useState<SharedProfile>({});
   const [bootstrapping, setBootstrapping] = useState(true);
 
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
-  const [dashboardLoading, setDashboardLoading] = useState(false);
 
   const [loanForm, setLoanForm] = useState<LoanFormState>({
     businessName: '',
@@ -1495,7 +1300,6 @@ export default function LoanPackagingDashboardClient({
     loanPurposeDescription: '',
   });
   const [coverLetterForm, setCoverLetterForm] = useState<CoverLetterFormState>(EMPTY_COVER_LETTER_FORM);
-  const [financingEstimate, setFinancingEstimate] = useState<FinancingEstimateState>(DEFAULT_FINANCING_ESTIMATE);
 
   const [uploadingRequirementKey, setUploadingRequirementKey] = useState<string | null>(null);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
@@ -1534,7 +1338,6 @@ export default function LoanPackagingDashboardClient({
   const [researchSources, setResearchSources] = useState<BusinessResearchResponse['sources']>([]);
   const [activeCoverLetterTab, setActiveCoverLetterTab] = useState<CoverLetterTabId>('business-overview');
   const [expandedWorkflowSections, setExpandedWorkflowSections] = useState<Record<WorkflowSectionId, boolean>>({
-    'loan-profile': false,
     documents: false,
     'cover-letter': false,
     package: false,
@@ -1601,20 +1404,7 @@ export default function LoanPackagingDashboardClient({
       loanForm.loanAmount.trim().length > 0
     );
   }, [loanForm.businessName, loanForm.loanPurpose, loanForm.loanAmount]);
-  const loanProfileSummary = useMemo(() => {
-    const businessName = loanForm.businessName.trim();
-    const loanPurpose = loanForm.loanPurpose.trim();
-    const loanAmount = parseNullableNumber(loanForm.loanAmount);
-    const summaryParts = [
-      businessName,
-      loanAmount !== null ? `${formatCurrency(loanAmount)} request` : '',
-      loanPurpose,
-    ].filter(Boolean);
 
-    return summaryParts.length > 0
-      ? summaryParts.join(' • ')
-      : 'Business, request amount, use of funds, and estimated loan structure';
-  }, [loanForm.businessName, loanForm.loanPurpose, loanForm.loanAmount]);
 
   const documentsComplete = useMemo(() => {
     const progress = dashboard?.progress;
@@ -1646,25 +1436,6 @@ export default function LoanPackagingDashboardClient({
     packageResult?.archiveFileName ??
     buildPackageDownloadFileName(dashboard?.loanRequest?.business_name);
   const loanAmountValue = parseNullableNumber(loanForm.loanAmount) ?? 0;
-  const selectedLoanPurposeLabel = loanForm.loanPurpose.trim() || 'this request';
-  const currentFinancingDefaults = getFinancingDefaults(loanForm.loanPurpose);
-  const isInterestOnlyFinancing = currentFinancingDefaults.paymentMode === 'interest_only';
-  const financingInterestRateValue = clampNumber(parseNullableNumber(financingEstimate.interestRate) ?? currentFinancingDefaults.annualRatePct, 5, 15);
-  const financingDownPaymentAmountValue = parseNullableNumber(financingEstimate.downPaymentAmount) ?? 0;
-  const financingTermYearsValue = Math.max(
-    Math.round(parseNullableNumber(financingEstimate.termYears) ?? currentFinancingDefaults.termMonths / 12),
-    1,
-  );
-  const financingTermMonthsValue = financingTermYearsValue * 12;
-  const financedAmount = isInterestOnlyFinancing
-    ? loanAmountValue
-    : Math.max(loanAmountValue - financingDownPaymentAmountValue, 0);
-  const estimatedMonthlyPayment = calculateEstimatedMonthlyPayment(
-    financedAmount,
-    financingInterestRateValue,
-    financingTermMonthsValue,
-    currentFinancingDefaults.paymentMode,
-  );
   const useOfFundsBreakdownTotal = useMemo(
     () =>
       coverLetterForm.useOfFundsBreakdown.reduce((sum, row) => {
@@ -2011,7 +1782,7 @@ export default function LoanPackagingDashboardClient({
     ? (COVER_LETTER_TABS[activeCoverLetterTabIndex + 1] ?? null)
     : null;
   const nextWorkflowAction = !loanProfileComplete
-    ? 'Complete the loan profile so the rest of the package can reuse your core request details.'
+    ? 'Complete Step 1: Pre-Qualify so the rest of the package can reuse your core request details.'
     : !documentsComplete
       ? dashboard?.progress.nextRequirement
         ? `Complete ${dashboard.progress.nextRequirement.displayName} to finish the required checklist.`
@@ -2026,13 +1797,11 @@ export default function LoanPackagingDashboardClient({
             ? 'Build the package ZIP and create lender access once the package is fully ready.'
             : 'Your lender package is ready to download and share.';
 
-  const nextOpenWorkflowSectionId: WorkflowSectionId = !loanProfileComplete
-    ? 'loan-profile'
-    : !documentsComplete
-      ? 'documents'
-      : !coverLetterComplete
-        ? 'cover-letter'
-        : 'package';
+  const nextOpenWorkflowSectionId: WorkflowSectionId = !documentsComplete
+    ? 'documents'
+    : !coverLetterComplete
+      ? 'cover-letter'
+      : 'package';
 
   const phaseWorkflowSectionId: WorkflowSectionId | null = activeJourneyPhase === 'documents'
     ? 'documents'
@@ -2065,20 +1834,14 @@ export default function LoanPackagingDashboardClient({
   useEffect(() => {
     setExpandedWorkflowSections((previous) => {
       const next = {
-        'loan-profile': loanProfileComplete ? false : previous['loan-profile'],
         documents: documentsComplete ? false : previous.documents,
         'cover-letter': coverLetterComplete ? false : previous['cover-letter'],
         package: packageComplete ? false : previous.package,
       };
 
-      if (activeJourneyPhase === 'documents') {
-        next[loanProfileComplete ? 'documents' : 'loan-profile'] = true;
-      } else {
-        next[phaseWorkflowSectionId ?? nextOpenWorkflowSectionId] = true;
-      }
+      next[phaseWorkflowSectionId ?? nextOpenWorkflowSectionId] = true;
 
       if (
-        next['loan-profile'] === previous['loan-profile'] &&
         next.documents === previous.documents &&
         next['cover-letter'] === previous['cover-letter'] &&
         next.package === previous.package
@@ -2088,7 +1851,7 @@ export default function LoanPackagingDashboardClient({
 
       return next;
     });
-  }, [activeJourneyPhase, coverLetterComplete, documentsComplete, loanProfileComplete, nextOpenWorkflowSectionId, packageComplete, phaseWorkflowSectionId]);
+  }, [coverLetterComplete, documentsComplete, nextOpenWorkflowSectionId, packageComplete, phaseWorkflowSectionId]);
 
   const toggleWorkflowSection = useCallback((sectionId: WorkflowSectionId) => {
     setExpandedWorkflowSections((previous) => ({
@@ -2292,62 +2055,7 @@ export default function LoanPackagingDashboardClient({
     });
   }, []);
 
-  useEffect(() => {
-    if (!loanForm.loanPurpose) {
-      if (financingEstimate.purposeKey) {
-        setFinancingEstimate(DEFAULT_FINANCING_ESTIMATE);
-      }
-      return;
-    }
-
-    if (financingEstimate.purposeKey !== loanForm.loanPurpose) {
-      setFinancingEstimate(buildFinancingEstimateState(loanForm.loanPurpose, loanForm.loanAmount));
-    }
-  }, [financingEstimate.purposeKey, loanForm.loanAmount, loanForm.loanPurpose]);
-
-  useEffect(() => {
-    if (!loanForm.loanPurpose || !financingEstimate.purposeKey) {
-      return;
-    }
-
-    setFinancingEstimate((previous) => {
-      if (currentFinancingDefaults.paymentMode === 'interest_only') {
-        if (previous.downPaymentPct === '0' && previous.downPaymentAmount === '') {
-          return previous;
-        }
-
-        return {
-          ...previous,
-          downPaymentPct: '0',
-          downPaymentAmount: '',
-        };
-      }
-
-      const currentPct =
-        parseNullableNumber(previous.downPaymentPct) ?? currentFinancingDefaults.downPaymentPct;
-      const nextAmount = Math.max(loanAmountValue * (currentPct / 100), 0);
-      const nextFormattedAmount =
-        loanAmountValue > 0 ? formatCurrencyInput(String(nextAmount)) : '';
-
-      if (previous.downPaymentAmount === nextFormattedAmount) {
-        return previous;
-      }
-
-      return {
-        ...previous,
-        downPaymentAmount: nextFormattedAmount,
-      };
-    });
-  }, [
-    currentFinancingDefaults.downPaymentPct,
-    currentFinancingDefaults.paymentMode,
-    financingEstimate.purposeKey,
-    loanAmountValue,
-    loanForm.loanPurpose,
-  ]);
-
   const loadDashboard = useCallback(async () => {
-    setDashboardLoading(true);
     setErrorMessage(null);
 
     try {
@@ -2355,8 +2063,6 @@ export default function LoanPackagingDashboardClient({
       hydrateDashboardState(payload);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to load dashboard');
-    } finally {
-      setDashboardLoading(false);
     }
   }, [apiFetch, hydrateDashboardState]);
 
@@ -2466,7 +2172,6 @@ export default function LoanPackagingDashboardClient({
       }
 
       setAccessToken(data.session.access_token);
-      setUserId(data.session.user.id);
       if (!isAdminPreview) {
         const profile = await getTemplateSharedProfile(data.session.user.id);
         const sharedName = profile.businessName || profile.businessLegalName || '';
@@ -2687,10 +2392,19 @@ export default function LoanPackagingDashboardClient({
     hydrateDashboardState,
   ]);
 
-  const refreshChecklistFromLoanProfile = useCallback(async (statusMessageText: string) => {
+  const refreshChecklistFromLoanProfile = useCallback(async (
+    statusMessageText: string,
+    overrides: {
+      loanAmount?: string;
+      useOfFundsBreakdown?: UseOfFundsLineItem[];
+    } = {},
+  ) => {
     if (!accessToken) {
       return;
     }
+
+    const syncedUseOfFundsBreakdown = overrides.useOfFundsBreakdown ?? coverLetterForm.useOfFundsBreakdown;
+    const syncedLoanAmount = overrides.loanAmount ?? loanForm.loanAmount;
 
     try {
       setErrorMessage(null);
@@ -2703,12 +2417,12 @@ export default function LoanPackagingDashboardClient({
           status: dashboard?.loanRequest?.status || 'in_progress',
           businessName: loanForm.businessName,
           loanPurpose: loanForm.loanPurpose,
-          loanAmount: parseNullableNumber(loanForm.loanAmount),
+          loanAmount: parseNullableNumber(syncedLoanAmount),
           annualRevenue: parseNullableNumber(loanForm.annualRevenue),
           yearsInBusiness: parseNullableNumber(loanForm.yearsInBusiness),
           businessDescription: loanForm.loanPurposeDescription,
           coverLetterInputs: {
-            useOfFundsBreakdown: coverLetterForm.useOfFundsBreakdown.map((row) => ({
+            useOfFundsBreakdown: syncedUseOfFundsBreakdown.map((row) => ({
               description: row.description,
               amount: parseNullableNumber(row.amount),
             })),
@@ -2717,7 +2431,9 @@ export default function LoanPackagingDashboardClient({
       });
 
       hydrateDashboardState(payload);
-      setStatusMessage(statusMessageText);
+      if (statusMessageText) {
+        setStatusMessage(statusMessageText);
+      }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to refresh document checklist');
     }
@@ -2737,159 +2453,33 @@ export default function LoanPackagingDashboardClient({
     loanForm.yearsInBusiness,
   ]);
 
-  const handleLoanPurposeChange = useCallback(async (nextLoanPurpose: string) => {
-    setLoanForm((previous) => ({ ...previous, loanPurpose: nextLoanPurpose }));
-
-    if (userId && !isAdminPreview) {
-      void upsertTemplateSharedProfile(userId, { loanPurpose: nextLoanPurpose });
-      setSharedProfile((previous) => ({
-        ...previous,
-        loanPurpose: nextLoanPurpose,
-      }));
-    }
-
-    if (!accessToken) {
-      return;
-    }
-
-    try {
-      setErrorMessage(null);
-
-      const payload = await apiFetch<DashboardPayload>('/api/loan-packaging/dashboard', {
-        method: 'POST',
-        body: JSON.stringify({
-          loanRequestId: dashboard?.loanRequest?.id,
-          serviceType: dashboard?.loanRequest?.service_type ?? 'loan_packaging',
-          status: dashboard?.loanRequest?.status || 'in_progress',
-          businessName: loanForm.businessName,
-          loanPurpose: nextLoanPurpose,
-          loanAmount: parseNullableNumber(loanForm.loanAmount),
-          annualRevenue: parseNullableNumber(loanForm.annualRevenue),
-          yearsInBusiness: parseNullableNumber(loanForm.yearsInBusiness),
-          businessDescription: loanForm.loanPurposeDescription,
-        }),
-      });
-
-      hydrateDashboardState(payload);
-      setStatusMessage(`Loan purpose updated to ${nextLoanPurpose}. Checklist refreshed.`);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to update loan purpose');
-    }
-  }, [
-    accessToken,
-    apiFetch,
-    dashboard?.loanRequest?.id,
-    dashboard?.loanRequest?.service_type,
-    dashboard?.loanRequest?.status,
-    hydrateDashboardState,
-    loanForm.annualRevenue,
-    loanForm.businessName,
-    loanForm.loanAmount,
-    loanForm.loanPurposeDescription,
-    loanForm.yearsInBusiness,
-    userId,
-    isAdminPreview,
-  ]);
-
-  const handleInterestRateChange = useCallback((value: string) => {
-    setFinancingEstimate((previous) => ({
-      ...previous,
-      interestRate: sanitizeCurrencyInput(value, { max: 15, maxDecimalPlaces: 3 }),
-    }));
-  }, []);
-
-  const handleInterestRateBlur = useCallback(() => {
-    setFinancingEstimate((previous) => {
-      const nextRate = clampNumber(
-        parseNullableNumber(previous.interestRate) ?? currentFinancingDefaults.annualRatePct,
-        5,
-        15,
-      );
-      return {
-        ...previous,
-        interestRate: formatPercentInput(nextRate),
-      };
-    });
-  }, [currentFinancingDefaults.annualRatePct]);
-
-  const handleDownPaymentPctChange = useCallback((value: string) => {
-    if (currentFinancingDefaults.paymentMode === 'interest_only') {
-      setFinancingEstimate((previous) => ({
-        ...previous,
-        downPaymentPct: '0',
-        downPaymentAmount: '',
-      }));
-      return;
-    }
-
-    const sanitized = sanitizeSharedCurrencyInput(value, { max: 70 });
-    const nextPct = clampNumber(parseNullableNumber(sanitized) ?? 0, 0, 70);
-    const nextAmount = loanAmountValue * (nextPct / 100);
-
-    setFinancingEstimate((previous) => ({
-      ...previous,
-      downPaymentPct: sanitized,
-      downPaymentAmount: formatCurrencyInput(String(nextAmount)),
-    }));
-  }, [currentFinancingDefaults.paymentMode, loanAmountValue]);
-
-  const handleDownPaymentAmountChange = useCallback((value: string) => {
-    if (currentFinancingDefaults.paymentMode === 'interest_only') {
-      setFinancingEstimate((previous) => ({
-        ...previous,
-        downPaymentPct: '0',
-        downPaymentAmount: '',
-      }));
-      return;
-    }
-
-    const sanitized = sanitizeCurrencyInput(value);
-    const nextAmount = parseNullableNumber(sanitized) ?? 0;
-    const cappedAmount = Math.min(nextAmount, loanAmountValue);
-    const nextPct = loanAmountValue > 0 ? (cappedAmount / loanAmountValue) * 100 : 0;
-
-    setFinancingEstimate((previous) => ({
-      ...previous,
-      downPaymentAmount: nextAmount > loanAmountValue
-        ? formatCurrencyInput(String(cappedAmount))
-        : formatCurrencyInput(sanitized),
-      downPaymentPct: formatPercentInput(Number(nextPct.toFixed(6))),
-    }));
-  }, [currentFinancingDefaults.paymentMode, loanAmountValue]);
-
-  const handleTermYearsChange = useCallback((value: string) => {
-    const numeric = parseNullableNumber(sanitizeCurrencyInput(value));
-    const nextTermYears = numeric == null ? '' : String(clampNumber(Math.round(numeric), 1, 30));
-
-    setFinancingEstimate((previous) => ({
-      ...previous,
-      termYears: nextTermYears,
-    }));
-  }, []);
-
   const handleUseOfFundsAmountBlur = useCallback(() => {
-    setCoverLetterForm((previous) => {
-      const nextRows = previous.useOfFundsBreakdown.map((row) => ({
-        ...row,
-        amount: formatCurrencyInput(row.amount),
+    const nextRows = coverLetterForm.useOfFundsBreakdown.map((row) => ({
+      ...row,
+      amount: formatCurrencyInput(row.amount),
+    }));
+    const total = nextRows.reduce((sum, row) => sum + (parseNullableNumber(row.amount) ?? 0), 0);
+    const nextLoanAmount = total > 0 && total > loanAmountValue
+      ? formatCurrencyInput(String(total))
+      : loanForm.loanAmount;
+
+    if (total > 0 && total > loanAmountValue) {
+      setLoanForm((loanPrevious) => ({
+        ...loanPrevious,
+        loanAmount: formatCurrencyInput(String(total)),
       }));
-      const total = nextRows.reduce((sum, row) => sum + (parseNullableNumber(row.amount) ?? 0), 0);
+    }
 
-      if (total > 0 && total > loanAmountValue) {
-        setLoanForm((loanPrevious) => ({
-          ...loanPrevious,
-          loanAmount: formatCurrencyInput(String(total)),
-        }));
-      }
+    setCoverLetterForm((previous) => ({
+      ...previous,
+      useOfFundsBreakdown: nextRows,
+    }));
 
-      return {
-        ...previous,
-        useOfFundsBreakdown: nextRows,
-      };
+    void refreshChecklistFromLoanProfile('Checklist updated based on your loan purpose and use of funds.', {
+      loanAmount: nextLoanAmount,
+      useOfFundsBreakdown: nextRows,
     });
-
-    void refreshChecklistFromLoanProfile('Checklist updated based on your loan purpose and use of funds.');
-  }, [loanAmountValue, refreshChecklistFromLoanProfile]);
+  }, [coverLetterForm.useOfFundsBreakdown, loanAmountValue, loanForm.loanAmount, refreshChecklistFromLoanProfile]);
 
   const formatStatusLabel = useCallback((status: string) => {
     if (status === 'skipped') {
@@ -3148,6 +2738,9 @@ export default function LoanPackagingDashboardClient({
 
   const handleResearchBusiness = useCallback(async () => {
     const trimmedBusinessName = researchBusinessName.trim() || loanForm.businessName.trim();
+    if (!loanForm.businessName.trim() && trimmedBusinessName) {
+      setLoanForm((previous) => ({ ...previous, businessName: trimmedBusinessName }));
+    }
     if (trimmedBusinessName.length < 2) {
       setErrorMessage('Add the business name before running research.');
       return;
@@ -3255,8 +2848,8 @@ export default function LoanPackagingDashboardClient({
       setActiveCoverLetterTab('use-of-funds');
       setErrorMessage(
         loanProfileMissingFields.length > 0
-          ? `Add the ${loanProfileMissingFields.join(' and ')} in Loan Profile before generating the cover letter.`
-          : 'Complete the loan profile before generating the cover letter.',
+          ? `Add the ${loanProfileMissingFields.join(' and ')} in Step 1: Pre-Qualify before generating the cover letter.`
+          : 'Complete Step 1: Pre-Qualify before generating the cover letter.',
       );
       return;
     }
@@ -3638,6 +3231,40 @@ export default function LoanPackagingDashboardClient({
 
   const readinessInput = readinessProfile?.input ?? null;
   const readinessResult = readinessProfile?.result ?? null;
+
+  const readinessBusinessName = readinessInput?.businessName ?? null;
+  const readinessLoanPurpose = readinessInput?.loanPurpose ?? null;
+  const readinessLoanAmount = readinessInput?.loanAmount ?? null;
+  const readinessYearsInBusiness = readinessInput?.yearsInBusiness ?? null;
+
+  useEffect(() => {
+    if (!readinessInput) return;
+
+    setLoanForm((previous) => {
+      const normalizedPurpose = readinessLoanPurpose
+        ? normalizeLoanPurpose(readinessLoanPurpose) ?? readinessLoanPurpose
+        : '';
+      const next = {
+        ...previous,
+        businessName: readinessBusinessName?.trim() ?? '',
+        loanPurpose: normalizedPurpose,
+        loanAmount: readinessLoanAmount != null ? formatCurrencyInput(String(readinessLoanAmount)) : '',
+        yearsInBusiness: readinessYearsInBusiness != null ? String(readinessYearsInBusiness) : '',
+      };
+      return next.businessName === previous.businessName &&
+        next.loanPurpose === previous.loanPurpose &&
+        next.loanAmount === previous.loanAmount &&
+        next.yearsInBusiness === previous.yearsInBusiness
+        ? previous
+        : next;
+    });
+  }, [
+    readinessInput,
+    readinessBusinessName,
+    readinessLoanAmount,
+    readinessLoanPurpose,
+    readinessYearsInBusiness,
+  ]);
   const readinessComplete = Boolean(readinessInput?.skipped) || readinessResult?.completenessPct === 100;
   const validationComplete = readinessInput?.validatedDscr != null;
   const borrowerDisplayName = readinessInput?.firstName || sharedProfile.personalName || 'Not set';
@@ -3658,6 +3285,150 @@ export default function LoanPackagingDashboardClient({
     const query = params.toString();
     return query ? `/loan-packaging?${query}` : '/loan-packaging';
   }, [searchParams]);
+
+  const useOfFundsBreakdownEditor = (
+    <fieldset disabled={isAdminPreview} className="min-w-0 rounded-xl border border-slate-200 bg-white px-4 py-4 disabled:opacity-80">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <p className="text-sm font-semibold text-slate-900">Use-of-funds breakdown</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            Enter plain-English line items once. Step 3 uses them to shape the document checklist, and Step 4 reuses them in the lender story.
+          </p>
+        </div>
+        <div className="grid gap-2 text-sm sm:grid-cols-3 lg:min-w-[520px]">
+          <div className="rounded-lg bg-slate-50 px-3 py-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Purpose</p>
+            <p className="mt-1 truncate font-semibold text-slate-900">{loanForm.loanPurpose || 'Not set'}</p>
+          </div>
+          <div className="rounded-lg bg-slate-50 px-3 py-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Loan Amount</p>
+            <p className="mt-1 font-semibold text-slate-900">{formatCurrency(loanAmountValue)}</p>
+          </div>
+          <div className="rounded-lg bg-slate-50 px-3 py-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Funds Total</p>
+            <p className="mt-1 font-semibold text-slate-900">{formatCurrency(useOfFundsBreakdownTotal)}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+        <p className="text-xs font-semibold text-slate-800">Suggested line items for {loanForm.loanPurpose || 'this loan purpose'}</p>
+        <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+          {useOfFundsStarterRows.map((label) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                const nextRows = [
+                  ...coverLetterForm.useOfFundsBreakdown.filter((row) => row.description.trim() || row.amount.trim()),
+                  createUseOfFundsLineItem({ description: buildUseOfFundsLineItemLabel(label) }),
+                ];
+                setCoverLetterForm((previous) => ({
+                  ...previous,
+                  useOfFundsBreakdown: nextRows,
+                }));
+                void refreshChecklistFromLoanProfile('', { useOfFundsBreakdown: nextRows });
+              }}
+              className="min-h-9 shrink-0 whitespace-nowrap rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold text-blue-800 transition hover:border-blue-300 hover:bg-blue-100"
+            >
+              + {label}
+            </button>
+          ))}
+        </div>
+        {isLoanBrokeringRequest && brokerFeeAmount > 0 ? (
+          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
+            Broker fee is being included automatically for this brokering request as a 1% use-of-funds line item.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="grid grid-cols-[minmax(0,1fr)_132px_42px] border-b border-slate-200 bg-slate-50 px-2.5 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+          <span>What the funds will pay for</span>
+          <span>Amount</span>
+          <span className="sr-only">Remove</span>
+        </div>
+        <div className="divide-y divide-slate-200">
+          {coverLetterForm.useOfFundsBreakdown.map((row, index) => (
+            <div key={row.id} className="grid grid-cols-[minmax(0,1fr)_132px_42px] items-center gap-2 px-2.5 py-2.5">
+              <input
+                type="text"
+                value={row.description}
+                onChange={(event) =>
+                  setCoverLetterForm((previous) => ({
+                    ...previous,
+                    useOfFundsBreakdown: previous.useOfFundsBreakdown.map((item) =>
+                      item.id === row.id ? { ...item, description: event.target.value } : item,
+                    ),
+                  }))
+                }
+                onBlur={() => void refreshChecklistFromLoanProfile('Checklist updated based on your loan purpose and use of funds.')}
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder={index === 0 ? 'Property purchase, equipment, inventory, working capital...' : 'Describe this use of funds'}
+              />
+              <div className="relative">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={row.amount}
+                  onChange={(event) =>
+                    setCoverLetterForm((previous) => ({
+                      ...previous,
+                      useOfFundsBreakdown: previous.useOfFundsBreakdown.map((item) =>
+                        item.id === row.id
+                          ? { ...item, amount: formatCurrencyInput(sanitizeCurrencyInput(event.target.value)) }
+                          : item,
+                      ),
+                    }))
+                  }
+                  onBlur={handleUseOfFundsAmountBlur}
+                  className="w-full rounded-lg border border-slate-300 py-2 pl-6 pr-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="25,000"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const remainingRows = coverLetterForm.useOfFundsBreakdown.filter((item) => item.id !== row.id);
+                  const nextRows = remainingRows.length > 0 ? remainingRows : [createUseOfFundsLineItem()];
+                  setCoverLetterForm((previous) => ({
+                    ...previous,
+                    useOfFundsBreakdown: nextRows,
+                  }));
+                  void refreshChecklistFromLoanProfile('', { useOfFundsBreakdown: nextRows });
+                }}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 text-slate-500 transition hover:border-slate-400 hover:text-slate-900"
+                aria-label={`Remove use of funds row ${index + 1}`}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() =>
+            setCoverLetterForm((previous) => ({
+              ...previous,
+              useOfFundsBreakdown: [...previous.useOfFundsBreakdown, createUseOfFundsLineItem()],
+            }))
+          }
+          className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
+        >
+          Add line
+        </button>
+        <p className="text-xs leading-5 text-slate-500">Recognized uses can add supporting documents to the checklist.</p>
+      </div>
+
+      {showCoverLetterValidation && coverLetterFieldErrors.useOfFundsBreakdown ? (
+        <p className="mt-3 text-xs font-medium text-rose-600">{coverLetterFieldErrors.useOfFundsBreakdown}</p>
+      ) : null}
+    </fieldset>
+  );
 
   if (bootstrapping) {
     return (
@@ -3695,7 +3466,7 @@ export default function LoanPackagingDashboardClient({
 
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-slate-100">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
-        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-4 xl:px-8">
+        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-3 xl:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-4xl">
               <p className="hidden items-center gap-2 rounded-full border border-blue-300/30 bg-blue-300/10 px-3 py-1 text-[11px] font-semibold tracking-[0.08em] uppercase sm:inline-flex">
@@ -3706,7 +3477,7 @@ export default function LoanPackagingDashboardClient({
                 Build A Lender-Ready Package
               </h1>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300 lg:text-base">
-                Readiness, validation, documents, cover letter, and lender delivery in one guided workflow.
+                Pre-qualify, validate cash flow, prepare documents and the cover letter, then deliver to lenders in one guided workflow.
               </p>
             </div>
 
@@ -3734,7 +3505,7 @@ export default function LoanPackagingDashboardClient({
         </div>
       </section>
 
-      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-2 backdrop-blur">
+      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-1.5 backdrop-blur">
         <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
           <LoanJourneyPhaseNav
             activePhase={activeJourneyPhase}
@@ -3773,7 +3544,7 @@ export default function LoanPackagingDashboardClient({
         </div>
       </div>
 
-      <section className="mx-auto w-full max-w-[1600px] px-6 pb-20 pt-4 xl:px-8">
+      <section className="mx-auto w-full max-w-[1600px] px-6 pb-20 pt-2 xl:px-8">
         {isAdminPreview ? (
           <div className="mb-3 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-950 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2">
@@ -3826,7 +3597,7 @@ export default function LoanPackagingDashboardClient({
           <div className="mt-1">
             {isAdminPreview ? (
               <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Step 1 · Pre-qualify</p>
+                <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Step 1 · Pre-Qualify</p>
                 <h2 className="mt-2 text-2xl font-black text-slate-950">Borrower readiness snapshot</h2>
                 {readinessResult ? (
                   <div className="mt-4 grid gap-3 md:grid-cols-4">
@@ -3837,7 +3608,7 @@ export default function LoanPackagingDashboardClient({
                     </div>
                     <div className="rounded-xl bg-slate-50 p-4">
                       <p className="text-[11px] font-black uppercase tracking-[0.1em] text-slate-500">Estimated DSCR</p>
-                      <p className="mt-1 text-xl font-black text-slate-950">{readinessResult.dscr != null ? `${readinessResult.dscr.toFixed(2)}x` : '—'}</p>
+                      <p className="mt-1 text-xl font-black text-slate-950">{readinessResult.dscr != null ? `${readinessResult.dscr.toFixed(2)}x` : 'N/A'}</p>
                       <p className="text-xs font-semibold text-slate-600">{readinessResult.completenessPct}% complete</p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-4">
@@ -3872,7 +3643,7 @@ export default function LoanPackagingDashboardClient({
             <section className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5">
               <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate cash flow</p>
+                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate Cash Flow</p>
                   <h2 className="mt-0.5 text-base font-black text-cyan-950">Validate the payment before lender outreach.</h2>
                 </div>
                 <p className="max-w-3xl text-xs leading-5 text-cyan-900 lg:text-right">
@@ -3917,7 +3688,7 @@ export default function LoanPackagingDashboardClient({
                             <td className="px-3 py-2">{formatCurrency(year.netIncome)}</td>
                             <td className="px-3 py-2">{formatCurrency(year.ebitda)}</td>
                             <td className="px-3 py-2">{formatCurrency(year.debtService)}</td>
-                            <td className="px-3 py-2 font-bold">{year.dscr != null ? `${year.dscr.toFixed(2)}x` : '—'}</td>
+                            <td className="px-3 py-2 font-bold">{year.dscr != null ? `${year.dscr.toFixed(2)}x` : 'N/A'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -3934,19 +3705,20 @@ export default function LoanPackagingDashboardClient({
             ) : (
               <CashFlowAnalysisWorkspace initialMode="bank" onContinueToPackage={() => selectJourneyPhase('documents')} />
             )}
+            {useOfFundsBreakdownEditor}
           </div>
         ) : (
-        <div className="mt-1">
+        <div>
           <div className="space-y-4">
             {activeJourneyPhase === 'documents' ? (
               <section className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
                 <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-800">Step 3 · Documents + templates</p>
+                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-800">Step 3 · Documents + Templates</p>
                     <h2 className="mt-0.5 text-lg font-black text-blue-950">Build the exact evidence checklist lenders expect.</h2>
                   </div>
                   <p className="max-w-3xl text-xs leading-5 text-blue-900 lg:text-right">
-                    Complete the loan profile once, then upload evidence or use guided templates. The checklist adapts to the loan purpose and use of funds.
+                    Upload evidence or use guided templates. The checklist adapts to the loan purpose and use-of-funds breakdown from the earlier steps.
                   </p>
                 </div>
               </section>
@@ -3954,358 +3726,8 @@ export default function LoanPackagingDashboardClient({
 
             <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'documents' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
-                'loan-profile',
-                1,
-                'Loan Profile',
-                'Add the core loan details once. We reuse these details across your package so you do not need to retype them.',
-                loanProfileComplete,
-                loanProfileSummary,
-              )}
-
-              {expandedWorkflowSections['loan-profile'] ? (
-                <div className="border-t border-slate-100 p-6">
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[0.7fr_1.3fr]">
-                <label className="space-y-1 text-sm">
-                  <span className="font-semibold text-slate-700">Business Name</span>
-                  <input
-                    value={loanForm.businessName}
-                    onChange={(event) => setLoanForm((previous) => ({ ...previous, businessName: event.target.value }))}
-                    onBlur={() => {
-                      if (!userId || isAdminPreview) return;
-                      const nextName = loanForm.businessName.trim();
-                      void upsertTemplateSharedProfile(userId, { businessName: nextName, businessLegalName: nextName });
-                      setSharedProfile((previous) => ({
-                        ...previous,
-                        businessName: nextName,
-                        businessLegalName: nextName,
-                      }));
-                    }}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="Acme Manufacturing LLC"
-                  />
-                </label>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <label className="space-y-1 text-sm">
-                    <span className="font-semibold text-slate-700">Loan Purpose</span>
-                    <select
-                      value={loanForm.loanPurpose}
-                      onChange={(event) => {
-                        void handleLoanPurposeChange(event.target.value);
-                      }}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="">Select loan purpose</option>
-                      {LOAN_PURPOSE_OPTIONS.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="space-y-1 text-sm">
-                    <span className="font-semibold text-slate-700">Loan Amount (USD)</span>
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={loanForm.loanAmount}
-                        onChange={(event) =>
-                          setLoanForm((previous) => ({
-                            ...previous,
-                            loanAmount: formatCurrencyInput(sanitizeCurrencyInput(event.target.value)),
-                          }))
-                        }
-                        onBlur={(event) =>
-                          setLoanForm((previous) => ({
-                            ...previous,
-                            loanAmount: formatCurrencyInput(event.target.value),
-                          }))
-                        }
-                        className="w-full rounded-lg border border-slate-300 py-2 pl-7 pr-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="500,000"
-                      />
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              <div className="mt-4 rounded-[26px] border border-blue-100 bg-[linear-gradient(135deg,_rgba(239,246,255,0.98)_0%,_rgba(255,255,255,0.99)_52%,_rgba(240,253,250,0.95)_100%)] p-4 shadow-sm">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="max-w-3xl">
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-blue-700">Use of Funds</p>
-                    <h3 className={`${headingClassName} mt-0.5 text-[1.35rem] leading-tight`}>Tell lenders exactly where the money is going</h3>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
-                      Break the request into plain-English line items. This does more than explain the loan: it also helps the checklist catch secondary needs like equipment, inventory, refinance, renovation, acquisition, expansion, franchise, bridge, or line-of-credit documents. If the total goes above the loan amount, the loan amount updates so the request stays consistent.
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-right shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Breakdown Total</p>
-                    <p className="mt-1 text-2xl font-bold text-slate-950">{formatCurrency(useOfFundsBreakdownTotal)}</p>
-                    <p className="mt-1 text-xs text-slate-500">Loan amount: {formatCurrency(loanAmountValue)}</p>
-                  </div>
-                </div>
-
-                <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3">
-                  <p className="text-sm font-semibold text-slate-800">Suggested line items for {loanForm.loanPurpose || 'this loan purpose'}</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">
-                    The first options are tailored to the selected purpose. Add every meaningful use of funds, even if it feels like a secondary purpose, so the document checklist can add the right supporting items.
-                  </p>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                    {useOfFundsStarterRows.map((label) => (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() =>
-                          setCoverLetterForm((previous) => ({
-                            ...previous,
-                            useOfFundsBreakdown: [
-                              ...previous.useOfFundsBreakdown.filter((row) => row.description.trim() || row.amount.trim()),
-                              createUseOfFundsLineItem({ description: buildUseOfFundsLineItemLabel(label) }),
-                            ],
-                          }))
-                        }
-                        className="min-h-10 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-left text-xs font-semibold text-blue-800 transition hover:border-blue-300 hover:bg-blue-100"
-                      >
-                        + {label}
-                      </button>
-                    ))}
-                  </div>
-                  {isLoanBrokeringRequest && brokerFeeAmount > 0 ? (
-                    <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
-                      Broker fee is being included automatically for this brokering request as a 1% use-of-funds line item.
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                  <div className="grid grid-cols-[minmax(0,1fr)_160px_48px] border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                    <span>What the funds will pay for</span>
-                    <span>Amount</span>
-                    <span className="sr-only">Remove</span>
-                  </div>
-                  <div className="divide-y divide-slate-200">
-                    {coverLetterForm.useOfFundsBreakdown.map((row, index) => (
-                      <div key={row.id} className="grid grid-cols-[minmax(0,1fr)_160px_48px] items-center gap-3 px-3 py-3">
-                        <input
-                          type="text"
-                          value={row.description}
-                          onChange={(event) =>
-                            setCoverLetterForm((previous) => ({
-                              ...previous,
-                              useOfFundsBreakdown: previous.useOfFundsBreakdown.map((item) =>
-                                item.id === row.id ? { ...item, description: event.target.value } : item,
-                              ),
-                            }))
-                          }
-                          onBlur={() => void refreshChecklistFromLoanProfile('Checklist updated based on your loan purpose and use of funds.')}
-                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          placeholder={index === 0 ? 'Property purchase price, equipment, inventory, working capital...' : 'Describe this use of funds'}
-                        />
-                        <div className="relative">
-                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={row.amount}
-                            onChange={(event) =>
-                              setCoverLetterForm((previous) => ({
-                                ...previous,
-                                useOfFundsBreakdown: previous.useOfFundsBreakdown.map((item) =>
-                                  item.id === row.id
-                                    ? { ...item, amount: formatCurrencyInput(sanitizeCurrencyInput(event.target.value)) }
-                                    : item,
-                                ),
-                              }))
-                            }
-                            onBlur={handleUseOfFundsAmountBlur}
-                            className="w-full rounded-lg border border-slate-300 py-2 pl-7 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            placeholder="25,000"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCoverLetterForm((previous) => {
-                              const nextRows = previous.useOfFundsBreakdown.filter((item) => item.id !== row.id);
-                              return {
-                                ...previous,
-                                useOfFundsBreakdown: nextRows.length > 0 ? nextRows : [createUseOfFundsLineItem()],
-                              };
-                            })
-                          }
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 text-slate-500 transition hover:border-slate-400 hover:text-slate-900"
-                          aria-label={`Remove use of funds row ${index + 1}`}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCoverLetterForm((previous) => ({
-                        ...previous,
-                        useOfFundsBreakdown: [...previous.useOfFundsBreakdown, createUseOfFundsLineItem()],
-                      }))
-                    }
-                    className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
-                  >
-                    Add line
-                  </button>
-                </div>
-
-                <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-                  <p className="font-semibold">Document review note</p>
-                  <p className="mt-1">
-                    The checklist updates when we recognize common uses of funds. If you have anything else a lender should see, upload it under Additional Supporting Documents.
-                  </p>
-                </div>
-              </div>
-
-              {loanAmountValue > 0 ? (
-                <div className="mt-4 rounded-[26px] border border-slate-200 bg-[linear-gradient(135deg,_rgba(239,246,255,0.95)_0%,_rgba(255,255,255,0.98)_45%,_rgba(241,245,249,0.95)_100%)] p-4 shadow-sm">
-                  <div className="flex flex-col gap-1.5">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-blue-700">Estimated Loan Structure</p>
-                      <h3 className={`${headingClassName} mt-0.5 text-[1.35rem] leading-tight`}>See the financing picture right away</h3>
-                      <p className="mt-1 max-w-none text-[13px] leading-5 text-slate-600 2xl:max-w-[96%]">
-                        {isInterestOnlyFinancing
-                          ? `These starting numbers reflect how lenders often size a ${selectedLoanPurposeLabel.toLowerCase()}: assuming the full line is drawn and estimating the payment as amount x rate / 12.`
-                          : `These starting numbers reflect what is typically seen for ${selectedLoanPurposeLabel}. If your lender has different terms, requires a different equity injection, or you want to put more down to lower the payment, adjust them here. Otherwise, we recommend leaving them as-is.`}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-                    <label className="group rounded-2xl border border-slate-200 bg-white/90 p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-                        <Percent className="h-4 w-4 text-blue-600" />
-                        Interest Rate
-                      </span>
-                      <div className="mt-2.5 flex justify-center">
-                        <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={financingEstimate.interestRate}
-                            onChange={(event) => handleInterestRateChange(event.target.value)}
-                            onBlur={handleInterestRateBlur}
-                            className="w-[6ch] bg-transparent text-center text-lg font-semibold text-slate-900 outline-none"
-                            placeholder="8.00"
-                          />
-                          <span className="text-sm font-semibold text-slate-500">%</span>
-                        </div>
-                      </div>
-                    </label>
-
-                    <label className="group rounded-2xl border border-slate-200 bg-white/90 p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-                        <Percent className="h-4 w-4 text-amber-600" />
-                        Down Payment
-                      </span>
-                      <div className="mt-2.5 flex justify-center">
-                        <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5">
-                          {isInterestOnlyFinancing ? (
-                            <span className="text-center text-lg font-semibold text-slate-900">0%</span>
-                          ) : (
-                            <>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={financingEstimate.downPaymentPct}
-                                onChange={(event) => handleDownPaymentPctChange(event.target.value)}
-                                className="w-[5ch] bg-transparent text-center text-lg font-semibold text-slate-900 outline-none"
-                                placeholder="10.00"
-                              />
-                              <span className="text-sm font-semibold text-slate-500">%</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </label>
-
-                    <label className="group rounded-2xl border border-slate-200 bg-white/90 p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-                        <Clock3 className="h-4 w-4 text-violet-600" />
-                        {isInterestOnlyFinancing ? 'Payment Basis' : 'Term'}
-                      </span>
-                      <div className="mt-2.5 flex justify-center">
-                        <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5">
-                          {isInterestOnlyFinancing ? (
-                            <span className="text-center text-lg font-semibold text-slate-900">Amount x rate / 12</span>
-                          ) : (
-                            <>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                value={financingEstimate.termYears}
-                                onChange={(event) => handleTermYearsChange(event.target.value)}
-                                className="w-[3ch] bg-transparent text-center text-lg font-semibold text-slate-900 outline-none"
-                                placeholder={String(Math.max(currentFinancingDefaults.termMonths / 12, 1))}
-                              />
-                              <span className="text-sm font-semibold text-slate-500">yr</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </label>
-
-                    <label className="group rounded-2xl border border-slate-200 bg-white/90 p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-                        <Wallet className="h-4 w-4 text-emerald-600" />
-                        Down Payment $
-                      </span>
-                      <div className="mt-2.5 flex justify-center">
-                        <div className="inline-flex min-w-[9.75rem] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
-                          {isInterestOnlyFinancing ? (
-                            <span className="text-center text-lg font-semibold tabular-nums text-slate-900">$0</span>
-                          ) : (
-                            <>
-                              <span className="text-base font-semibold text-slate-500">$</span>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={financingEstimate.downPaymentAmount}
-                                onChange={(event) => handleDownPaymentAmountChange(event.target.value)}
-                                className="w-[7ch] bg-transparent text-center text-lg font-semibold tabular-nums text-slate-900 outline-none"
-                                placeholder="5,000"
-                              />
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </label>
-
-                    <div className="rounded-2xl border border-slate-900 bg-slate-950 p-3.5 text-white shadow-sm">
-                      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-300">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                        Monthly Payment
-                      </span>
-                      <div className="mt-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
-                        <p className="text-center text-[1.75rem] font-semibold leading-none">
-                          {formatCurrency(estimatedMonthlyPayment ?? 0)}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-
-                </div>
-              ) : null}
-            </section>
-
-            <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'documents' ? 'hidden' : ''}`}>
-              {renderWorkflowSectionHeader(
                 'documents',
-                2,
+                1,
                 'Document Checklist',
                 'Upload what you already have, use guided templates where available, and complete generated items directly inside the platform. This checklist updates from your primary purpose and use-of-funds breakdown.',
                 documentsComplete,
@@ -4538,11 +3960,11 @@ export default function LoanPackagingDashboardClient({
               <section className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
                 <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-indigo-800">Step 4 · Cover letter</p>
+                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-indigo-800">Step 4 · Cover Letter</p>
                     <h2 className="mt-0.5 text-lg font-black text-indigo-950">Turn the file into a clear lender-facing story.</h2>
                   </div>
                   <p className="max-w-3xl text-xs leading-5 text-indigo-900 lg:text-right">
-                    Guided questions reuse the loan profile, use of funds, validation, and research so the final narrative explains repayment without confusing lending jargon.
+                    Guided questions reuse the pre-qualification request, cash-flow validation, use of funds, and business research so the final narrative explains repayment without confusing lending jargon.
                   </p>
                 </div>
               </section>
@@ -4551,7 +3973,7 @@ export default function LoanPackagingDashboardClient({
             <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'cover-letter' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'cover-letter',
-                3,
+                2,
                 'Lender Cover Letter',
                 'Create the lender-facing summary that explains your loan request, use of funds, repayment story, and strengths.',
                 coverLetterComplete,
@@ -4561,8 +3983,15 @@ export default function LoanPackagingDashboardClient({
               {expandedWorkflowSections['cover-letter'] ? (
                 <div className="space-y-5 border-t border-slate-100 p-6">
               {!loanProfileComplete ? (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                  Add the {loanProfileMissingFields.join(', ')} in Loan Profile first so the cover letter can reuse those details automatically.
+                <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                  <span>Add the {loanProfileMissingFields.join(', ')} in Step 1: Pre-Qualify so the cover letter can reuse those details automatically.</span>
+                  <button
+                    type="button"
+                    onClick={() => selectJourneyPhase('prequalify')}
+                    className="inline-flex shrink-0 items-center justify-center rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-black text-amber-950 transition hover:bg-amber-100"
+                  >
+                    Complete Step 1
+                  </button>
                 </div>
               ) : null}
 
@@ -4581,9 +4010,9 @@ export default function LoanPackagingDashboardClient({
                           <Search className="h-4 w-4" />
                         </span>
                         <div>
-                          <p className="text-sm font-bold text-slate-950">Save time with business research</p>
+                          <p className="text-sm font-bold text-slate-950">Let us research the business for you</p>
                           <p className="text-xs leading-5 text-slate-600">
-                            Enter your business name, location, and website. We will pull public business details into the cover letter questions for you to review.
+                            Confirm these details and we can research the business for you. We use public web information plus your notes to pre-fill the business overview, industry, customers, location, strengths, and repayment context. You review and edit everything before the letter is generated.
                           </p>
                         </div>
                       </div>
@@ -4611,31 +4040,52 @@ export default function LoanPackagingDashboardClient({
                     <div className="border-t border-blue-100 px-4 pb-4">
                       <div className="grid gap-3 pt-4 lg:grid-cols-[1fr_1fr_1fr_auto]">
                         <label className="space-y-1 text-xs font-semibold text-slate-700">
-                          Business name
+                          Business name for research *
                           <input
                             type="text"
                             value={researchBusinessName}
                             onChange={(event) => setResearchBusinessName(event.target.value)}
+                            onBlur={() => {
+                              const nextBusinessName = researchBusinessName.trim();
+                              if (!nextBusinessName) return;
+                              setLoanForm((previous) => previous.businessName.trim() ? previous : { ...previous, businessName: nextBusinessName });
+                            }}
                             className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                             placeholder="Business name"
                           />
                         </label>
                         <label className="space-y-1 text-xs font-semibold text-slate-700">
-                          Location
+                          Location or market served
                           <input
                             type="text"
                             value={researchLocation}
                             onChange={(event) => setResearchLocation(event.target.value)}
+                            onBlur={() => {
+                              const nextLocation = researchLocation.trim();
+                              if (!nextLocation) return;
+                              setCoverLetterForm((previous) => previous.businessLocationDetails.trim()
+                                ? previous
+                                : {
+                                    ...previous,
+                                    businessLocation: previous.businessLocation || nextLocation,
+                                    businessLocationDetails: nextLocation,
+                                  });
+                            }}
                             className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                             placeholder="City, state or market served"
                           />
                         </label>
                         <label className="space-y-1 text-xs font-semibold text-slate-700">
-                          Website
+                          Website <span className="font-normal text-slate-400">(optional, improves the match)</span>
                           <input
                             type="url"
                             value={researchWebsiteUrl}
                             onChange={(event) => setResearchWebsiteUrl(event.target.value)}
+                            onBlur={() => {
+                              const nextWebsiteUrl = researchWebsiteUrl.trim();
+                              if (!nextWebsiteUrl) return;
+                              setCoverLetterForm((previous) => previous.websiteUrl.trim() ? previous : { ...previous, websiteUrl: nextWebsiteUrl });
+                            }}
                             className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                             placeholder="https://yourbusiness.com"
                           />
@@ -4647,7 +4097,7 @@ export default function LoanPackagingDashboardClient({
                           className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 lg:mt-5"
                         >
                           {researchingBusiness ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                          {researchingBusiness ? 'Researching...' : 'Research'}
+                          {researchingBusiness ? 'Researching...' : 'Research + Pre-Fill Answers'}
                         </button>
                         <label className="space-y-1 text-xs font-semibold text-slate-700 lg:col-span-4">
                           Extra context for AI <span className="font-normal text-slate-400">(optional)</span>
@@ -4660,7 +4110,7 @@ export default function LoanPackagingDashboardClient({
                         </label>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        <span>Fills matching fields automatically. Please review anything added before generating the final letter.</span>
+                        <span>Research is a drafting aid, not a final answer. Review every suggested field, and do not paste sensitive financial or personal information into the research notes.</span>
                         {researchSources.length > 0 ? (
                           <span className="rounded-full bg-emerald-50 px-2 py-1 font-semibold text-emerald-700">
                             {researchSources.length} source{researchSources.length === 1 ? '' : 's'} used
@@ -5078,43 +4528,8 @@ export default function LoanPackagingDashboardClient({
 
                 {activeCoverLetterTab === 'use-of-funds' ? (
                   <div className="space-y-4">
-                    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                        <div>
-                          <p className="text-sm font-semibold text-slate-900">Use-of-funds pulled from Loan Profile</p>
-                          <p className="mt-1 text-xs leading-5 text-slate-500">
-                            No need to re-enter the breakdown here. Update Loan Profile if these numbers need to change.
-                          </p>
-                        </div>
-                        <div className="grid gap-2 text-sm sm:grid-cols-3 lg:min-w-[520px]">
-                          <div className="rounded-lg bg-slate-50 px-3 py-2">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Purpose</p>
-                            <p className="mt-1 truncate font-semibold text-slate-900">{loanForm.loanPurpose || 'Not set'}</p>
-                          </div>
-                          <div className="rounded-lg bg-slate-50 px-3 py-2">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Loan Amount</p>
-                            <p className="mt-1 font-semibold text-slate-900">{formatCurrency(loanAmountValue)}</p>
-                          </div>
-                          <div className="rounded-lg bg-slate-50 px-3 py-2">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Funds Total</p>
-                            <p className="mt-1 font-semibold text-slate-900">{formatCurrency(useOfFundsBreakdownTotal)}</p>
-                          </div>
-                        </div>
-                      </div>
+                    {useOfFundsBreakdownEditor}
 
-                      <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                        {coverLetterForm.useOfFundsBreakdown.filter((row) => row.description.trim() || row.amount.trim()).map((row) => (
-                          <div key={row.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-                            <span className="min-w-0 truncate font-medium text-slate-700">{row.description || 'Use of funds'}</span>
-                            <span className="shrink-0 font-semibold text-slate-950">{formatCurrency(parseNullableNumber(row.amount) ?? 0)}</span>
-                          </div>
-                        ))}
-                      </div>
-
-                      {showCoverLetterValidation && coverLetterFieldErrors.useOfFundsBreakdown ? (
-                        <p className="mt-3 text-xs font-medium text-rose-600">{coverLetterFieldErrors.useOfFundsBreakdown}</p>
-                      ) : null}
-                    </div>
 
                     <label className="block space-y-1.5 text-sm">
                       <span className="font-semibold text-slate-700">{useOfFundsPrompt.narrativeLabel}</span>
@@ -5391,7 +4806,7 @@ export default function LoanPackagingDashboardClient({
                     <div className="rounded-xl border border-slate-200 bg-white px-4 py-4">
                       <p className="text-sm font-semibold text-slate-900">Generate from everything you entered above</p>
                       <p className="mt-1 text-sm leading-6 text-slate-600">
-                        The draft uses your Loan Profile details together with every answer from Business Overview, Use of Funds, and Repayment.
+                        The draft uses your pre-qualification and validation details together with every answer from Business Overview, Use of Funds, and Repayment.
                       </p>
                     </div>
 
@@ -5670,7 +5085,7 @@ export default function LoanPackagingDashboardClient({
               <section className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
                 <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">Step 5 · Deliver + find a deal</p>
+                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">Step 5 · Deliver + Find a Deal</p>
                     <h2 className="mt-0.5 text-lg font-black text-emerald-950">Package the file and choose the right delivery path.</h2>
                   </div>
                   <p className="max-w-3xl text-xs leading-5 text-emerald-900 lg:text-right">
@@ -5683,7 +5098,7 @@ export default function LoanPackagingDashboardClient({
             <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'deliver' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'package',
-                4,
+                3,
                 isLoanBrokeringRequest ? 'Broker Review & Lender Outreach' : 'Download & Share Loan Package',
                 isLoanBrokeringRequest
                   ? 'Once your profile, documents, and cover letter are complete, we review the package, send lender feelers, and connect you with interested lending partners.'
@@ -6017,6 +5432,30 @@ export default function LoanPackagingDashboardClient({
           </div>
         </div>
         )}
+
+        {activeJourneyPhase === 'documents' || activeJourneyPhase === 'cover-letter' || activeJourneyPhase === 'deliver' ? (
+          <LoanJourneyStepFooter
+            note={
+              activeJourneyPhase === 'documents'
+                ? 'Upload evidence or finish guided templates. Continue when the checklist is ready for the lender narrative.'
+                : activeJourneyPhase === 'cover-letter'
+                  ? 'Complete the research and questionnaire, generate the draft, then approve the final letter for the package.'
+                  : 'Generate the final package, then share it yourself or use guided lender outreach.'
+            }
+            onBack={() => selectJourneyPhase(
+              activeJourneyPhase === 'documents'
+                ? 'validate'
+                : activeJourneyPhase === 'cover-letter'
+                  ? 'documents'
+                  : 'cover-letter',
+            )}
+            onNext={activeJourneyPhase === 'deliver'
+              ? undefined
+              : () => selectJourneyPhase(activeJourneyPhase === 'documents' ? 'cover-letter' : 'deliver')}
+            backLabel="Back"
+            nextLabel={activeJourneyPhase === 'documents' ? 'Continue To Cover Letter' : 'Continue To Delivery'}
+          />
+        ) : null}
           </div>
         </div>
       </section>
@@ -6156,21 +5595,6 @@ export default function LoanPackagingDashboardClient({
         </DialogContent>
       </Dialog>
 
-      {!isAdminPreview ? (
-        <ContextAssistant
-          scope="loan_packaging_dashboard"
-          loanRequestId={dashboard?.loanRequest?.id ?? null}
-          title="Loan Packaging Assistant"
-          description="Ask what to do next, how lender requirements work, or how to strengthen this package before submission."
-        />
-      ) : null}
-
-      {dashboardLoading ? (
-        <div className="fixed bottom-24 right-6 rounded-full bg-slate-900 text-white px-4 py-2 shadow-lg flex items-center gap-2 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Syncing dashboard...
-        </div>
-      ) : null}
     </div>
   );
 }

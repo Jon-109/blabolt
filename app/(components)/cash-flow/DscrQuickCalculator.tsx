@@ -1119,7 +1119,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                     name="monthlyNetIncome"
                     placeholder="10,000"
                     tooltip="Use a conservative recurring monthly amount available after ordinary operating expenses and needed owner compensation, but before any existing or proposed loan payments. Do not enter revenue. If the business is seasonal, use a cautious 6-12 month average."
-                    description="After expenses, before loan payments — not revenue."
+                    description="After expenses and before loan payments, not revenue."
                     errorMessage={validationError?.field === 'monthlyNetIncome' ? validationError.message : undefined}
                     value={values.monthlyNetIncome}
                     onChange={handleInputChange}

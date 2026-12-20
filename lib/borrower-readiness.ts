@@ -205,7 +205,6 @@ function formatDscr(dscr: number | null): string {
 export function calculateBorrowerReadiness(input: BorrowerReadinessInput): BorrowerReadinessResult {
   const loanAmount = Math.max(0, finite(input.loanAmount) ?? 0);
   const monthlyNetIncome = finite(input.monthlyNetIncome);
-  const hasCurrentDebtServiceInput = input.currentMonthlyDebtService != null;
   const currentMonthlyDebtService = Math.max(0, finite(input.currentMonthlyDebtService) ?? 0);
   const creditScore = input.creditScoreKnown === false ? null : finite(input.creditScore);
   const yearsInBusiness = finite(input.yearsInBusiness);
@@ -233,14 +232,13 @@ export function calculateBorrowerReadiness(input: BorrowerReadinessInput): Borro
   const coreChecks = [
     Boolean(input.loanPurpose),
     loanAmount > 0,
-    monthlyNetIncome != null,
-    hasCurrentDebtServiceInput,
     input.creditScoreKnown === false || creditScore != null,
     yearsInBusiness != null,
     Boolean(input.sbaInterest),
   ];
   const completenessPct = Math.round((coreChecks.filter(Boolean).length / coreChecks.length) * 100);
-  const hasCoreCashFlow = Boolean(input.loanPurpose) && loanAmount > 0 && monthlyNetIncome != null;
+  const hasCoreRequest = Boolean(input.loanPurpose) && loanAmount > 0;
+  const hasCoreCashFlow = hasCoreRequest && (validatedDscr != null || monthlyNetIncome != null);
   const baseConfidence = completenessPct >= 85 && validatedDscr != null
     ? 'high'
     : completenessPct >= 70
@@ -261,7 +259,7 @@ export function calculateBorrowerReadiness(input: BorrowerReadinessInput): Borro
   } else if (dscr != null) {
     concerns.push(`The modeled payment is not covered by current cash flow at ${dscr.toFixed(2)}x.`);
   } else {
-    concerns.push('Cash-flow coverage cannot be estimated until the core loan and income inputs are complete.');
+    concerns.push('Cash-flow coverage has not been validated yet, so the free cash-flow review is the next required checkpoint.');
   }
 
   if (creditScore != null && creditScore >= 720) {
@@ -285,8 +283,10 @@ export function calculateBorrowerReadiness(input: BorrowerReadinessInput): Borro
   let band: ReadinessBand = 'incomplete';
   if (input.skipped) {
     band = 'ready';
-  } else if (!hasCoreCashFlow) {
+  } else if (!hasCoreRequest) {
     band = 'incomplete';
+  } else if (!hasCoreCashFlow) {
+    band = 'borderline';
   } else if ((dscr != null && dscr < 1) || (creditScore != null && creditScore < 580) || score < 25) {
     band = 'not_ready';
   } else if (score < 45) {
@@ -341,13 +341,20 @@ export function calculateBorrowerReadiness(input: BorrowerReadinessInput): Borro
     strong_ready: ['Strong starting position', 'Strong position', 'Cash flow and credit both look favorable on a self-reported basis. The next advantage is a clean, consistent lender file.'],
   };
 
+  const missingCashFlowValidation = hasCoreRequest && !hasCoreCashFlow;
   const [label, shortLabel, summary] = input.skipped
     ? [
       'Pre-qualification skipped',
       'Skipped check',
       'You chose to skip guided pre-qualification. Validate cash flow and credit before relying on any packaging or brokering recommendation.',
     ]
-    : labelByBand[band];
+    : missingCashFlowValidation
+      ? [
+        'Ready for cash-flow validation',
+        'Validate cash flow',
+        'The request details are enough to continue, but repayment cash flow has not been validated yet. Cash-flow verification is required before packaging or lender outreach.',
+      ]
+      : labelByBand[band];
   const sbaAmountPlausible = financedAmount > 0 && financedAmount <= 5_000_000;
   const sbaFitNote = !sbaAmountPlausible
     ? null

@@ -89,7 +89,7 @@ const RECOMMENDATIONS: Record<DscrEmailBand, Recommendation> = {
   },
   'excellent-cushion': {
     label: 'Excellent Cushion',
-    headline: 'Excellent coverage — verify it before relying on it.',
+    headline: 'Excellent coverage. Verify it before relying on it.',
     explanation: 'A very high DSCR can be a real strength, but it can also signal omitted debts, understated expenses, one-time income, or missing owner-compensation needs.',
     nextStep: 'Recheck the inputs, document the cash flow, then use the strong position to compare lender fit, pricing, structure, and covenants.',
     ctaLabel: 'Use My Strong Position',

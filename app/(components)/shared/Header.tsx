@@ -14,16 +14,6 @@ const KNOWN_ADMIN_EMAILS = new Set([
   'jonathanfaranda@gmail.com',
 ]);
 
-const TEMPLATES_BUNDLE_PATH = '/services/templates-bundle';
-
-type TemplateNavItem = {
-  href: string;
-  label: string;
-  id: string;
-  mobileId: string;
-  matches: (pathname: string) => boolean;
-};
-
 function isKnownAdminEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   return KNOWN_ADMIN_EMAILS.has(email.toLowerCase());
@@ -54,64 +44,6 @@ function getDisplayName(user: User | null): string | null {
   const firstName = fullName.split(' ')[0]?.trim();
   return firstName || fullName;
 }
-
-function matchesPath(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function isTemplatesArea(pathname: string): boolean {
-  return (
-    pathname === '/templates' ||
-    pathname.startsWith('/templates/') ||
-    matchesPath(pathname, TEMPLATES_BUNDLE_PATH) ||
-    pathname.startsWith('/services/templates/')
-  );
-}
-
-const TEMPLATE_NAV_ITEMS: TemplateNavItem[] = [
-  {
-    href: TEMPLATES_BUNDLE_PATH,
-    label: 'Templates Bundle',
-    id: 'header-link-templates-bundle',
-    mobileId: 'header-mobile-link-templates-bundle',
-    matches: (pathname) => matchesPath(pathname, TEMPLATES_BUNDLE_PATH),
-  },
-  {
-    href: '/services/templates/balance-sheet',
-    label: 'Balance Sheet',
-    id: 'header-link-template-balance-sheet',
-    mobileId: 'header-mobile-link-template-balance-sheet',
-    matches: (pathname) => matchesPath(pathname, '/services/templates/balance-sheet'),
-  },
-  {
-    href: '/services/templates/income-statement',
-    label: 'Income Statement',
-    id: 'header-link-template-income-statement',
-    mobileId: 'header-mobile-link-template-income-statement',
-    matches: (pathname) => matchesPath(pathname, '/services/templates/income-statement'),
-  },
-  {
-    href: '/services/templates/business-debt-summary',
-    label: 'Business Debt Summary',
-    id: 'header-link-template-business-debt-summary',
-    mobileId: 'header-mobile-link-template-business-debt-summary',
-    matches: (pathname) => matchesPath(pathname, '/services/templates/business-debt-summary'),
-  },
-  {
-    href: '/services/templates/personal-financial-statement',
-    label: 'SBA Form 413 / Personal Financial Statement',
-    id: 'header-link-template-personal-financial-statement',
-    mobileId: 'header-mobile-link-template-personal-financial-statement',
-    matches: (pathname) => matchesPath(pathname, '/services/templates/personal-financial-statement'),
-  },
-  {
-    href: '/services/templates/personal-debt-summary',
-    label: 'Personal Debt Summary',
-    id: 'header-link-template-personal-debt-summary',
-    mobileId: 'header-mobile-link-template-personal-debt-summary',
-    matches: (pathname) => matchesPath(pathname, '/services/templates/personal-debt-summary'),
-  },
-];
 
 async function syncServerSession(session: Session | null) {
   if (!session?.access_token || !session.refresh_token) {
@@ -148,16 +80,11 @@ const Header = () => {
 
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [canAccessComprehensive, setCanAccessComprehensive] = useState(false);
-  const [hasPaidComprehensiveAccess, setHasPaidComprehensiveAccess] = useState(false);
   const [hasTemplatesAccess, setHasTemplatesAccess] = useState(false);
   const [hasLoanPackagingAccess, setHasLoanPackagingAccess] = useState(false);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isMobileTemplatesMenuOpen, setIsMobileTemplatesMenuOpen] = useState(false);
-  const [isTemplatesMenuOpen, setIsTemplatesMenuOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const templatesMenuRef = useRef<HTMLDivElement | null>(null);
 
   const checkAccessStatus = useCallback(async (fallbackAdmin = false, fallbackLoggedIn = false) => {
     try {
@@ -165,8 +92,6 @@ const Header = () => {
       if (!res.ok) {
         setIsLoggedIn(fallbackLoggedIn);
         setIsAdmin(fallbackAdmin);
-        setCanAccessComprehensive(false);
-        setHasPaidComprehensiveAccess(false);
         setHasTemplatesAccess(false);
         setHasLoanPackagingAccess(false);
         return;
@@ -175,15 +100,11 @@ const Header = () => {
       const json = await res.json();
       setIsLoggedIn(Boolean(json?.isAuthenticated) || fallbackLoggedIn);
       setIsAdmin(Boolean(json?.isAdmin) || fallbackAdmin);
-      setCanAccessComprehensive(Boolean(json?.canAccessComprehensive));
-      setHasPaidComprehensiveAccess(Boolean(json?.hasPaidComprehensiveAccess));
       setHasTemplatesAccess(Boolean(json?.canAccessTemplates));
       setHasLoanPackagingAccess(Boolean(json?.canAccessLoanPackaging));
     } catch {
       setIsLoggedIn(fallbackLoggedIn);
       setIsAdmin(fallbackAdmin);
-      setCanAccessComprehensive(false);
-      setHasPaidComprehensiveAccess(false);
       setHasTemplatesAccess(false);
       setHasLoanPackagingAccess(false);
     }
@@ -193,8 +114,6 @@ const Header = () => {
     if (!user) {
       setIsLoggedIn(false);
       setIsAdmin(false);
-      setCanAccessComprehensive(false);
-      setHasPaidComprehensiveAccess(false);
       setHasTemplatesAccess(false);
       setHasLoanPackagingAccess(false);
       setDisplayName(null);
@@ -248,35 +167,12 @@ const Header = () => {
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
-    setIsMobileTemplatesMenuOpen(false);
-    setIsTemplatesMenuOpen(false);
   }, [pathname]);
-
-  useEffect(() => {
-    if (!isTemplatesMenuOpen) return;
-
-    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (!templatesMenuRef.current?.contains(target)) {
-        setIsTemplatesMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('touchstart', handlePointerDown);
-
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('touchstart', handlePointerDown);
-    };
-  }, [isTemplatesMenuOpen]);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     await clearServerSession();
     setIsMobileMenuOpen(false);
-    setIsMobileTemplatesMenuOpen(false);
     router.push('/login');
   };
 
@@ -285,10 +181,6 @@ const Header = () => {
     return `Hi, ${displayName}`;
   }, [displayName]);
 
-  const comprehensiveNavHref = isLoggedIn && canAccessComprehensive
-    ? '/loan-packaging?phase=validate'
-    : '/cash-flow-analysis';
-  const comprehensiveNavLabel = isLoggedIn && canAccessComprehensive ? 'My Analysis' : 'Cash Flow Analysis';
   const templatesNavHref = '/templates';
   const templatesNavLabel = 'My Templates';
   const loanPackagingNavHref = '/loan-packaging';
@@ -337,19 +229,6 @@ const Header = () => {
                   Admin
                 </Link>
               ) : null}
-              {isLoggedIn && canAccessComprehensive ? (
-                <Link
-                  href={comprehensiveNavHref}
-                  className={
-                    hasPaidComprehensiveAccess
-                      ? 'rounded-full bg-gradient-to-r from-slate-900 to-sky-900 px-5 py-2 text-sm font-semibold text-white shadow-md transition hover:from-slate-800 hover:to-sky-800'
-                      : 'rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-800'
-                  }
-                  id="header-link-dscr-check"
-                >
-                  {hasPaidComprehensiveAccess ? 'My Cash Flow' : 'DSCR Check'}
-                </Link>
-              ) : null}
               {hasTemplatesAccess ? (
                 <Link
                   href={templatesNavHref}
@@ -358,17 +237,7 @@ const Header = () => {
                 >
                   {templatesNavLabel}
                 </Link>
-              ) : (
-                <DesktopTemplatesMenu
-                  menuRef={templatesMenuRef}
-                  pathname={pathname}
-                  isOpen={isTemplatesMenuOpen}
-                  onOpen={() => setIsTemplatesMenuOpen(true)}
-                  onClose={() => setIsTemplatesMenuOpen(false)}
-                  onToggle={() => setIsTemplatesMenuOpen((open) => !open)}
-                  variant="pill"
-                />
-              )}
+              ) : null}
               <Link
                 href={loanPackagingNavHref}
                 className={
@@ -383,17 +252,6 @@ const Header = () => {
             </>
           ) : (
             <>
-              <Link
-                href={comprehensiveNavHref}
-                className={
-                  hasPaidComprehensiveAccess
-                    ? 'rounded-full bg-gradient-to-r from-slate-900 to-sky-900 px-5 py-2 text-sm font-semibold text-white shadow-md transition hover:from-slate-800 hover:to-sky-800'
-                    : 'rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900'
-                }
-                id="header-link-cash-flow-analysis"
-              >
-                {comprehensiveNavLabel}
-              </Link>
               {hasTemplatesAccess ? (
                 <Link
                   href={templatesNavHref}
@@ -402,17 +260,7 @@ const Header = () => {
                 >
                   {templatesNavLabel}
                 </Link>
-              ) : (
-                <DesktopTemplatesMenu
-                  menuRef={templatesMenuRef}
-                  pathname={pathname}
-                  isOpen={isTemplatesMenuOpen}
-                  onOpen={() => setIsTemplatesMenuOpen(true)}
-                  onClose={() => setIsTemplatesMenuOpen(false)}
-                  onToggle={() => setIsTemplatesMenuOpen((open) => !open)}
-                  variant="text"
-                />
-              )}
+              ) : null}
               <Link
                 href="/sba-7a-loans"
                 className="rounded-full px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
@@ -441,7 +289,7 @@ const Header = () => {
                   className="rounded-full bg-gradient-to-r from-slate-900 to-sky-900 px-5 py-2 text-sm font-semibold text-white shadow-md transition hover:from-slate-800 hover:to-sky-800"
                   id="header-link-loan-services"
                 >
-                  Loan Readiness
+                  Loan Workspace
                 </Link>
               )}
               {isLoggedIn && isAdmin ? (
@@ -465,13 +313,6 @@ const Header = () => {
             <div className="ml-2 h-10 w-28 animate-pulse rounded-full bg-slate-100" />
           ) : isLoggedIn ? (
             <div className="ml-2 flex items-center gap-2 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-sm">
-              <Link
-                href="/loan-packaging"
-                className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800 transition hover:bg-blue-100"
-                id="header-link-customer-dashboard"
-              >
-                Workspace
-              </Link>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">{greeting}</span>
               <button
                 onClick={handleSignOut}
@@ -525,14 +366,6 @@ const Header = () => {
                     {isLoggedIn && isAdmin ? (
                       <MenuItem href="/admin" label="Admin" onClick={() => setIsMobileMenuOpen(false)} id="header-mobile-link-admin-dashboard" />
                     ) : null}
-                    {isLoggedIn && canAccessComprehensive ? (
-                      <MenuItem
-                        href={comprehensiveNavHref}
-                        label={hasPaidComprehensiveAccess ? 'My Cash Flow' : 'DSCR Check'}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        id="header-mobile-link-dscr-check"
-                      />
-                    ) : null}
                     {hasTemplatesAccess ? (
                       <MenuItem
                         href={templatesNavHref}
@@ -540,14 +373,7 @@ const Header = () => {
                         onClick={() => setIsMobileMenuOpen(false)}
                         id="header-mobile-link-my-templates"
                       />
-                    ) : (
-                      <MobileTemplatesMenu
-                        pathname={pathname}
-                        isOpen={isMobileTemplatesMenuOpen}
-                        onNavigate={() => setIsMobileMenuOpen(false)}
-                        onToggle={() => setIsMobileTemplatesMenuOpen((open) => !open)}
-                      />
-                    )}
+                    ) : null}
                     <MenuItem
                       href={loanPackagingNavHref}
                       label={loanPackagingNavLabel}
@@ -557,12 +383,6 @@ const Header = () => {
                   </>
                 ) : (
                   <>
-                    <MenuItem
-                      href={comprehensiveNavHref}
-                      label={comprehensiveNavLabel}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      id="header-mobile-link-cash-flow-analysis"
-                    />
                     {hasTemplatesAccess ? (
                       <MenuItem
                         href={templatesNavHref}
@@ -570,14 +390,7 @@ const Header = () => {
                         onClick={() => setIsMobileMenuOpen(false)}
                         id="header-mobile-link-my-templates"
                       />
-                    ) : (
-                      <MobileTemplatesMenu
-                        pathname={pathname}
-                        isOpen={isMobileTemplatesMenuOpen}
-                        onNavigate={() => setIsMobileMenuOpen(false)}
-                        onToggle={() => setIsMobileTemplatesMenuOpen((open) => !open)}
-                      />
-                    )}
+                    ) : null}
                     <MenuItem
                       href="/sba-7a-loans"
                       label="SBA 7(a) Loans"
@@ -598,7 +411,7 @@ const Header = () => {
                         id="header-mobile-link-loan-packaging"
                       />
                     ) : (
-                      <MenuItem href="/loan-packaging" label="Loan Readiness" onClick={() => setIsMobileMenuOpen(false)} id="header-mobile-link-loan-services" />
+                      <MenuItem href="/loan-packaging" label="Loan Workspace" onClick={() => setIsMobileMenuOpen(false)} id="header-mobile-link-loan-services" />
                     )}
                   </>
                 )}
@@ -613,14 +426,6 @@ const Header = () => {
                 {isLoggedIn ? (
                   <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <p className="text-sm font-semibold text-slate-700">{greeting}</p>
-                    <Link
-                      href="/loan-packaging"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-800"
-                      id="header-mobile-link-customer-dashboard"
-                    >
-                      My Loan Workspace
-                    </Link>
                     <button
                       onClick={handleSignOut}
                       className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
@@ -650,190 +455,38 @@ type MenuItemProps = {
   id?: string;
 };
 
-type DesktopTemplatesMenuProps = {
-  menuRef: React.RefObject<HTMLDivElement | null>;
-  pathname: string;
-  isOpen: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-  onToggle: () => void;
-  variant: 'pill' | 'text';
-};
-
-const DesktopTemplatesMenu = ({
-  menuRef,
-  pathname,
-  isOpen,
-  onOpen,
-  onClose,
-  onToggle,
-  variant,
-}: DesktopTemplatesMenuProps) => {
-  const isActive = isTemplatesArea(pathname);
-  const wrapperClasses =
-    variant === 'pill'
-      ? `flex items-center overflow-hidden rounded-full border transition ${
-          isActive || isOpen
-            ? 'border-sky-200 bg-sky-50 text-sky-800'
-            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-200 hover:bg-sky-50 hover:text-sky-800'
-        }`
-      : `flex items-center rounded-full transition ${
-          isActive || isOpen ? 'bg-slate-100 text-slate-900' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-        }`;
-
-  return (
-    <div
-      ref={menuRef}
-      className="relative"
-      onMouseEnter={onOpen}
-      onMouseLeave={onClose}
-      onFocusCapture={onOpen}
-      onBlurCapture={(event) => {
-        const nextTarget = event.relatedTarget;
-        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-          onClose();
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          onClose();
-        }
-      }}
-    >
-      <div className={wrapperClasses}>
-        <Link href={TEMPLATES_BUNDLE_PATH} className="px-4 py-2 pr-1 text-sm font-semibold" id="header-link-templates">
-          Templates
-        </Link>
-        <button
-          type="button"
-          className={`flex items-center transition ${
-            variant === 'pill' ? 'px-1.5 py-2 pr-3' : 'px-1 py-2 pr-3'
-          }`}
-          aria-haspopup="menu"
-          aria-expanded={isOpen}
-          aria-label="Toggle templates menu"
-          id="header-button-templates-dropdown"
-          onClick={onToggle}
-        >
-          <ChevronDown className={`h-4 w-4 transition ${isOpen ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
-
-      <div
-        className={`absolute right-0 top-full z-50 w-72 pt-2 transition ${
-          isOpen ? 'visible translate-y-0 opacity-100' : 'invisible -translate-y-2 opacity-0'
-        }`}
-      >
-        <div className="rounded-2xl border border-slate-200 bg-white p-2 shadow-xl" role="menu" aria-label="Templates menu">
-          {TEMPLATE_NAV_ITEMS.map((item) => {
-            const itemActive = item.matches(pathname);
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                id={item.id}
-                className={`block rounded-xl px-4 py-3 text-sm font-semibold transition ${
-                  itemActive
-                    ? 'bg-sky-50 text-sky-800'
-                    : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-                role="menuitem"
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-type MobileTemplatesMenuProps = {
-  pathname: string;
-  isOpen: boolean;
-  onNavigate: () => void;
-  onToggle: () => void;
-};
-
-const MobileTemplatesMenu = ({ pathname, isOpen, onNavigate, onToggle }: MobileTemplatesMenuProps) => {
-  const isActive = isTemplatesArea(pathname);
-
-  return (
-    <div
-      className={`overflow-hidden rounded-lg border transition ${
-        isActive || isOpen ? 'border-sky-200 bg-sky-50' : 'border-slate-200 bg-white'
-      }`}
-    >
-      <div className="flex items-stretch">
-        <Link
-          href={TEMPLATES_BUNDLE_PATH}
-          className={`flex-1 px-3 py-3 text-lg font-semibold transition ${
-            isActive || isOpen ? 'text-sky-800' : 'text-slate-700 hover:text-sky-800'
-          }`}
-          onClick={onNavigate}
-          id="header-mobile-link-templates"
-        >
-          Templates
-        </Link>
-        <button
-          type="button"
-          className={`flex items-center justify-center px-4 transition ${
-            isActive || isOpen ? 'border-l border-sky-200 text-sky-800' : 'border-l border-slate-200 text-slate-700'
-          }`}
-          aria-haspopup="menu"
-          aria-expanded={isOpen}
-          aria-label="Toggle templates menu"
-          id="header-mobile-button-templates-dropdown"
-          onClick={onToggle}
-        >
-          <ChevronDown className={`h-5 w-5 transition ${isOpen ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
-
-      {isOpen ? (
-        <div className="border-t border-sky-200/80 px-2 py-2">
-          {TEMPLATE_NAV_ITEMS.map((item) => {
-            const itemActive = item.matches(pathname);
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                id={item.mobileId}
-                className={`block rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                  itemActive
-                    ? 'bg-white text-sky-800 shadow-sm'
-                    : 'text-slate-700 hover:bg-white hover:text-slate-900'
-                }`}
-                onClick={onNavigate}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-};
-
 type AdminClientOption = {
   id: string;
   label: string;
   email: string | null;
+  fullName?: string | null;
+  businessName?: string | null;
+  loanPurpose?: string | null;
+  loanAmount?: number | null;
 };
+
+function formatPreviewLoanAmount(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value) || value <= 0) return 'No amount yet';
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  }).format(value);
+}
 
 const AdminClientPreviewSelect = ({ compact = false, mobile = false }: { compact?: boolean; mobile?: boolean }) => {
   const router = useRouter();
+  const pathname = usePathname() ?? '';
   const searchParams = useSearchParams();
   const selectedClientId = searchParams.get('adminClientId') ?? '';
   const [clients, setClients] = useState<AdminClientOption[]>([]);
   const [loadingClients, setLoadingClients] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const mountedRef = useRef(false);
   const requestStartedRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -841,6 +494,33 @@ const AdminClientPreviewSelect = ({ compact = false, mobile = false }: { compact
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !rootRef.current?.contains(target)) {
+        setIsOpen(false);
+      }
+    };
+    const handleEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setIsOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    setIsOpen(false);
+  }, [selectedClientId, pathname]);
 
   const loadClients = useCallback(() => {
     if (requestStartedRef.current) return;
@@ -878,32 +558,94 @@ const AdminClientPreviewSelect = ({ compact = false, mobile = false }: { compact
   }, []);
 
   const handleClientChange = (clientId: string) => {
+    setIsOpen(false);
     router.push(clientId ? `/loan-packaging?adminClientId=${encodeURIComponent(clientId)}` : '/loan-packaging');
   };
-  const selectedClientLoaded = clients.some((client) => client.id === selectedClientId);
+
+  const selectedClient = clients.find((client) => client.id === selectedClientId) ?? null;
+  const normalizedSearch = search.trim().toLowerCase();
+  const visibleClients = normalizedSearch
+    ? clients.filter((client) => [
+      client.fullName,
+      client.businessName,
+      client.email,
+      client.loanPurpose,
+    ].some((value) => typeof value === 'string' && value.toLowerCase().includes(normalizedSearch)))
+    : clients;
+  const buttonLabel = selectedClient
+    ? (selectedClient.fullName || selectedClient.businessName || selectedClient.email || 'Client preview')
+    : selectedClientId
+      ? 'Current client preview'
+      : 'Preview client workspace';
 
   return (
-    <label className={`${compact ? 'ml-1 hidden w-52 xl:block' : ''} ${mobile ? 'block w-full' : ''}`}>
-      <span className="sr-only">Preview a client workspace</span>
-      <select
-        value={selectedClientId}
-        onChange={(event) => handleClientChange(event.target.value)}
-        onFocus={() => loadClients()}
-        onPointerDown={() => loadClients()}
-        className={`h-9 w-full rounded-full border border-emerald-200 bg-white px-3 text-xs font-bold text-emerald-900 shadow-sm outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 ${mobile ? 'h-11 rounded-lg text-sm' : ''}`}
+    <div ref={rootRef} className={`${compact ? 'relative ml-1 hidden w-60 xl:block' : ''} ${mobile ? 'relative block w-full' : ''}`}>
+      <button
+        type="button"
+        onClick={() => {
+          loadClients();
+          setIsOpen((open) => !open);
+        }}
+        className={`flex h-9 w-full items-center justify-between gap-2 rounded-full border border-emerald-200 bg-white px-3 text-left text-xs font-bold text-emerald-900 shadow-sm outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 ${mobile ? 'h-11 rounded-lg text-sm' : ''}`}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
         aria-label="Preview a client workspace"
         id={mobile ? 'header-mobile-select-admin-client-preview' : 'header-select-admin-client-preview'}
       >
-        <option value="">{loadingClients ? 'Loading clients…' : 'Preview client workspace'}</option>
-        {selectedClientId && !selectedClientLoaded ? <option value={selectedClientId}>Current client preview</option> : null}
-        {clients.map((client) => (
-          <option key={client.id} value={client.id}>
-            {client.label}{client.email ? ` (${client.email})` : ''}
-          </option>
-        ))}
-      </select>
-      {loadError ? <span className="mt-1 block text-[11px] font-semibold text-rose-700">Client list unavailable</span> : null}
-    </label>
+        <span className="min-w-0 flex-1 truncate">{loadingClients && !clients.length ? 'Loading clients…' : buttonLabel}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 transition ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {isOpen ? (
+        <div className={mobile
+          ? 'mt-2 overflow-hidden rounded-xl border border-emerald-200 bg-white shadow-xl'
+          : 'absolute right-0 top-full z-[80] mt-2 w-[24rem] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl'
+        }>
+          <div className="border-b border-slate-200 bg-slate-50 p-2">
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search borrower, business, purpose, or email"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+              aria-label="Search client previews"
+            />
+          </div>
+          <div className="max-h-80 overflow-y-auto p-1.5">
+            <button
+              type="button"
+              onClick={() => handleClientChange('')}
+              className={`w-full rounded-lg px-3 py-2.5 text-left text-sm font-bold transition ${!selectedClientId ? 'bg-emerald-50 text-emerald-900' : 'text-slate-700 hover:bg-slate-50'}`}
+            >
+              Exit client preview
+            </button>
+            {loadingClients ? <p className="px-3 py-4 text-sm font-semibold text-slate-500">Loading client workspaces…</p> : null}
+            {!loadingClients && visibleClients.length === 0 ? <p className="px-3 py-4 text-sm font-semibold text-slate-500">No client matches that search.</p> : null}
+            {!loadingClients ? visibleClients.map((client) => {
+              const borrowerName = client.fullName || client.email || 'Unnamed borrower';
+              const businessName = client.businessName || 'No business name yet';
+              const loanPurpose = client.loanPurpose || 'No loan purpose yet';
+              const selected = client.id === selectedClientId;
+
+              return (
+                <button
+                  key={client.id}
+                  type="button"
+                  onClick={() => handleClientChange(client.id)}
+                  className={`mt-1 w-full rounded-xl border px-3 py-2.5 text-left transition ${selected ? 'border-emerald-300 bg-emerald-50' : 'border-transparent hover:border-slate-200 hover:bg-slate-50'}`}
+                >
+                  <span className="block truncate text-sm font-black text-slate-950">{borrowerName}</span>
+                  <span className="mt-0.5 block truncate text-xs font-bold text-slate-700">{businessName}</span>
+                  <span className="mt-1 block truncate text-[11px] font-semibold text-slate-500">
+                    {loanPurpose} · {formatPreviewLoanAmount(client.loanAmount)}
+                  </span>
+                </button>
+              );
+            }) : null}
+          </div>
+          {loadError ? <p className="border-t border-rose-100 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">Client list unavailable. Close and try again.</p> : null}
+        </div>
+      ) : null}
+    </div>
   );
 };
 

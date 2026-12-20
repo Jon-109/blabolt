@@ -169,6 +169,35 @@ async function upsertReadinessProfile(userId: string, input: BorrowerReadinessIn
     yearsInBusiness: normalizedInput.yearsInBusiness ?? undefined,
   });
 
+  const loanRequestUpdate: Record<string, unknown> = {};
+  if (normalizedInput.businessName?.trim()) loanRequestUpdate.business_name = normalizedInput.businessName.trim();
+  if (normalizedInput.loanPurpose?.trim()) loanRequestUpdate.loan_purpose = normalizedInput.loanPurpose.trim();
+  if (normalizedInput.loanAmount != null) loanRequestUpdate.loan_amount = normalizedInput.loanAmount;
+  if (normalizedInput.yearsInBusiness != null) loanRequestUpdate.years_in_business = normalizedInput.yearsInBusiness;
+
+  if (Object.keys(loanRequestUpdate).length > 0) {
+    const { data: latestLoanRequest } = await admin
+      .from('loan_requests')
+      .select('id')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (latestLoanRequest?.id) {
+      loanRequestUpdate.updated_at = nowIso;
+      const { error: loanRequestSyncError } = await admin
+        .from('loan_requests')
+        .update(loanRequestUpdate)
+        .eq('id', latestLoanRequest.id)
+        .eq('user_id', userId);
+
+      if (loanRequestSyncError) {
+        throw new Error(loanRequestSyncError.message);
+      }
+    }
+  }
+
   return data as AnyRow;
 }
 

@@ -41,7 +41,7 @@ const Footer = () => {
           <div>
             <h3 className="text-lg font-black tracking-tight">Business Lending Advocate</h3>
             <p className="mt-3 max-w-sm text-sm leading-6 text-slate-400">
-              Business loan preparation software. Structure borrower evidence, cash flow, documents, and lender narratives before underwriting begins—and give partners clear visibility across client files.
+              Business loan preparation software. Structure borrower evidence, cash flow, documents, and lender narratives before underwriting begins and give partners clear visibility across client files.
             </p>
             <Link href="/loan-packaging" className="mt-4 inline-flex items-center gap-2 text-sm font-extrabold text-amber-300 transition hover:text-amber-200">
               Run free borrower analysis <ArrowRight className="h-4 w-4" />

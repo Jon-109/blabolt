@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
     const overdue = dueAt ? new Date(dueAt).getTime() < now.getTime() : false;
     const lenderText = lenderName ? ` · ${escapeEmailHtml(lenderName)}` : '';
     const submissionUrl = `${getPublicSiteUrl()}/admin/lender-outreach?submission=${encodeURIComponent(String(activity.submission_id ?? ''))}`;
-    return `<li><strong>${escapeEmailHtml(businessName(submission))}</strong>${lenderText} — ${escapeEmailHtml(text(activity.subject) ?? 'Lender follow-up')}<br><span style="color:${overdue ? '#be123c' : '#92400e'}">${overdue ? 'Overdue' : 'Due'}: ${escapeEmailHtml(dueAt ? new Date(dueAt).toLocaleString('en-US') : 'unknown')}</span><br><a href="${escapeEmailHtml(submissionUrl)}">Open this outreach file</a></li>`;
+    return `<li><strong>${escapeEmailHtml(businessName(submission))}</strong>${lenderText}: ${escapeEmailHtml(text(activity.subject) ?? 'Lender follow-up')}<br><span style="color:${overdue ? '#be123c' : '#92400e'}">${overdue ? 'Overdue' : 'Due'}: ${escapeEmailHtml(dueAt ? new Date(dueAt).toLocaleString('en-US') : 'unknown')}</span><br><a href="${escapeEmailHtml(submissionUrl)}">Open this outreach file</a></li>`;
   }).join('');
 
   const config = getEmailConfig();

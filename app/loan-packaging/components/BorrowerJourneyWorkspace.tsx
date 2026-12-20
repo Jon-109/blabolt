@@ -31,6 +31,7 @@ import { DEFAULT_REQUIREMENT_ROWS, documentRequirementMatchesLoanPurpose, normal
 import BorrowerReadinessPanel from './BorrowerReadinessPanel';
 import BorrowerRequestSnapshot from './BorrowerRequestSnapshot';
 import LoanJourneyPhaseNav, { type LoanJourneyPhase } from './LoanJourneyPhaseNav';
+import LoanJourneyStepFooter from './LoanJourneyStepFooter';
 
 type Props = {
   accessToken?: string | null;
@@ -117,10 +118,10 @@ function LockedDocumentsPreview({ loanPurpose, canAccessTemplates = false }: { l
       <section className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 3 preview · Documents + templates</p>
+            <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 3 preview · Documents + Templates</p>
             <h2 className="mt-2 text-2xl font-black text-slate-950">Know what lenders will ask for before you pay.</h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-              These are common starting requirements{loanPurpose ? ` for ${loanPurpose}` : ''}. The full workspace adapts the checklist as your loan profile and use of funds become clearer.
+              These are common starting requirements{loanPurpose ? ` for ${loanPurpose}` : ''}. The full workspace adapts the checklist as your request and use of funds become clearer.
             </p>
           </div>
           <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-800">Preview · locked</span>
@@ -208,7 +209,7 @@ function CoverLetterPreview() {
   return (
     <div className="grid gap-5 xl:grid-cols-[0.75fr_1fr]">
       <section className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
-        <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 4 preview · Cover letter</p>
+        <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 4 preview · Cover Letter</p>
         <h2 className="mt-2 text-2xl font-black text-slate-950">Turn the file into a story a lender can understand.</h2>
         <p className="mt-2 text-sm leading-6 text-slate-600">
           Many borrowers have acceptable numbers but lose momentum because the lender cannot quickly understand the request. The cover letter connects the business, use of funds, repayment source, strengths, and known weaknesses.
@@ -245,7 +246,7 @@ function DeliverPreview({ recommendedAction }: { recommendedAction?: BorrowerRea
   return (
     <div className="space-y-5">
       <section className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
-        <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 5 preview · Deliver + find a deal</p>
+        <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 5 preview · Deliver + Find A Deal</p>
         <h2 className="mt-2 text-2xl font-black text-slate-950">Choose how you want lender outreach to work.</h2>
         <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
           Once the package is complete, you can download it and create secure lender access links yourself, or use the brokered path where BLA helps match lenders, send outreach, and manage follow-up. Both paths use the same organized borrower file.
@@ -468,17 +469,17 @@ export default function BorrowerJourneyWorkspace({
 
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-[#0b3345] text-white">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
-        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-4 xl:px-8">
+        <div className="relative mx-auto w-full max-w-[1600px] px-6 py-3 xl:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-4xl">
               <p className="hidden items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-cyan-100 sm:inline-flex">
                 <ShieldCheck className="h-3.5 w-3.5" /> Unified loan readiness workspace
               </p>
               <h1 className={`${headingClassName} mt-2 max-w-3xl text-2xl leading-tight lg:text-3xl`}>
-                Start with readiness. Finish with a lender-ready file.
+                Pre-qualify. Validate. Build a lender-ready file.
               </h1>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300 lg:text-base">
-                Pre-qualify, validate, package, and deliver from one guided workspace.
+                Pre-qualify, validate cash flow, prepare documents and the cover letter, then deliver to lenders in one guided workflow.
               </p>
             </div>
 
@@ -491,7 +492,7 @@ export default function BorrowerJourneyWorkspace({
         </div>
       </section>
 
-      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-2 backdrop-blur">
+      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-1.5 backdrop-blur">
         <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
           <LoanJourneyPhaseNav
             activePhase={activePhase}
@@ -516,7 +517,7 @@ export default function BorrowerJourneyWorkspace({
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[1600px] px-4 pb-20 pt-4 sm:px-6 xl:px-8">
+      <div className="mx-auto w-full max-w-[1600px] px-4 pb-20 pt-2 sm:px-6 xl:px-8">
         {paymentPending ? (
           <div className="mb-3 flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900 sm:flex-row sm:items-center sm:justify-between">
             <span>{paymentActivationTimedOut ? 'Payment confirmation is taking longer than expected. If your payment completed, check again to refresh access.' : 'Payment confirmation is still being finalized. You can use the free readiness steps while access is activated.'}</span>
@@ -535,7 +536,7 @@ export default function BorrowerJourneyWorkspace({
         ) : null}
 
         <div ref={workspaceContentRef} className="min-w-0 scroll-mt-36">
-          <div className="mt-1">
+          <div>
             {activePhase === 'prequalify' ? (
               <BorrowerReadinessPanel
                 accessToken={accessToken}
@@ -551,7 +552,7 @@ export default function BorrowerJourneyWorkspace({
                 <section className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5">
                   <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
                     <div className="min-w-0">
-                      <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate cash flow</p>
+                      <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate Cash Flow</p>
                       <h2 className="mt-0.5 text-base font-black text-cyan-950">Validate the payment before paying for packaging.</h2>
                       <p className="mt-1 max-w-4xl text-xs leading-5 text-cyan-900">
                         Start quick or use the bank-level review for multi-period financials, debt details, EBITDA, DSCR, and a lender-style report.
@@ -590,6 +591,29 @@ export default function BorrowerJourneyWorkspace({
                 </button>
               </div>
             </section>
+          ) : null}
+
+          {activePhase === 'documents' || activePhase === 'cover-letter' || activePhase === 'deliver' ? (
+            <LoanJourneyStepFooter
+              note={
+                activePhase === 'documents'
+                  ? 'Preview the checklist flow here. Unlock packaging when you are ready to upload evidence and complete templates.'
+                  : activePhase === 'cover-letter'
+                    ? 'Preview how the lender story is built. Unlock packaging to complete research, generate, and approve the letter.'
+                    : 'Choose guided packaging or brokered outreach when the free validation supports the request.'
+              }
+              onBack={() => selectPhase(
+                activePhase === 'documents'
+                  ? 'validate'
+                  : activePhase === 'cover-letter'
+                    ? 'documents'
+                    : 'cover-letter',
+              )}
+              onNext={activePhase === 'deliver'
+                ? undefined
+                : () => selectPhase(activePhase === 'documents' ? 'cover-letter' : 'deliver')}
+              nextLabel={activePhase === 'documents' ? 'Preview Cover Letter' : 'Compare Delivery Options'}
+            />
           ) : null}
         </div>
       </div>

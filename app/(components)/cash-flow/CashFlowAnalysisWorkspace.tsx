@@ -785,7 +785,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
         </div>
       ) : null}
 
-      <div className="sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-[0_18px_45px_-24px_rgba(15,23,42,0.55)] backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+      <div className="sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 pr-20 shadow-[0_18px_45px_-24px_rgba(15,23,42,0.55)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:pr-[17.5rem]">
         <p className="text-xs leading-5 text-slate-500">Your information stays in this browser unless you choose to email a result or sign in.</p>
         <div className="flex gap-2">{activeTab !== 'financials' ? <button type="button" onClick={() => { setActiveTab(activeTab === 'adjustments' ? 'debts' : 'financials'); setShowErrors(false); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-800 hover:bg-slate-50 sm:flex-none"><ArrowLeft className="h-4 w-4" />Back</button> : null}<button type="button" onClick={activeTab === 'adjustments' ? generateReport : goNext} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white hover:bg-slate-800 sm:flex-none">{activeTab === 'adjustments' ? 'Generate My Analysis' : 'Continue'}<ArrowRight className="h-4 w-4" /></button></div>
       </div>

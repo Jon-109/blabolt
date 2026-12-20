@@ -12,14 +12,27 @@ export async function GET(req: NextRequest) {
   if (!adminIdentity.ok) return adminIdentity.response;
 
   const admin = getSupabaseAdmin();
-  const accountsResult = await admin
-    .from('client_accounts')
-    .select('id,user_id,email,full_name,business_name,updated_at')
-    .order('updated_at', { ascending: false })
-    .limit(2000);
+  const [accountsResult, loanRequestsResult, readinessResult] = await Promise.all([
+    admin
+      .from('client_accounts')
+      .select('id,user_id,email,full_name,business_name,updated_at')
+      .order('updated_at', { ascending: false })
+      .limit(2000),
+    admin
+      .from('loan_requests')
+      .select('user_id,loan_purpose,loan_amount,updated_at')
+      .order('updated_at', { ascending: false })
+      .limit(10000),
+    admin
+      .from('borrower_readiness_profiles')
+      .select('user_id,loan_purpose,loan_amount,updated_at')
+      .order('updated_at', { ascending: false })
+      .limit(5000),
+  ]);
 
-  if (accountsResult.error) {
-    return NextResponse.json({ error: accountsResult.error.message }, { status: 500 });
+  const queryError = accountsResult.error ?? loanRequestsResult.error ?? readinessResult.error;
+  if (queryError) {
+    return NextResponse.json({ error: queryError.message }, { status: 500 });
   }
 
   const authUsers: Array<{
@@ -39,6 +52,16 @@ export async function GET(req: NextRequest) {
   }
 
   const accountRows = (accountsResult.data ?? []) as AnyRow[];
+  const latestLoanRequestByUserId = new Map<string, AnyRow>();
+  for (const row of ((loanRequestsResult.data ?? []) as AnyRow[])) {
+    const userId = typeof row.user_id === 'string' ? row.user_id : '';
+    if (userId && !latestLoanRequestByUserId.has(userId)) latestLoanRequestByUserId.set(userId, row);
+  }
+  const readinessByUserId = new Map<string, AnyRow>();
+  for (const row of ((readinessResult.data ?? []) as AnyRow[])) {
+    const userId = typeof row.user_id === 'string' ? row.user_id : '';
+    if (userId && !readinessByUserId.has(userId)) readinessByUserId.set(userId, row);
+  }
   const accountByUserId = new Map(
     accountRows
       .filter((row) => typeof row.user_id === 'string' && row.user_id)
@@ -61,12 +84,26 @@ export async function GET(req: NextRequest) {
         (typeof user.user_metadata?.name === 'string' && user.user_metadata.name) ||
         '';
       const businessName = typeof account?.business_name === 'string' ? account.business_name : '';
+      const loanRequest = latestLoanRequestByUserId.get(String(user.id));
+      const readiness = readinessByUserId.get(String(user.id));
+      const loanPurpose =
+        (typeof loanRequest?.loan_purpose === 'string' && loanRequest.loan_purpose) ||
+        (typeof readiness?.loan_purpose === 'string' && readiness.loan_purpose) ||
+        null;
+      const rawLoanAmount = loanRequest?.loan_amount ?? readiness?.loan_amount;
+      const loanAmount = typeof rawLoanAmount === 'number'
+        ? rawLoanAmount
+        : typeof rawLoanAmount === 'string' && Number.isFinite(Number(rawLoanAmount))
+          ? Number(rawLoanAmount)
+          : null;
 
       return {
         id: String(user.id),
         fullName,
         businessName,
         email,
+        loanPurpose,
+        loanAmount,
         label: [businessName || fullName || email, businessName && fullName ? fullName : null].filter(Boolean).join(' · '),
       };
     })

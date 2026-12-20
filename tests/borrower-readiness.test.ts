@@ -115,6 +115,21 @@ describe('calculateBorrowerReadiness', () => {
     expect(result.recommendedAction).toBe('validate_cash_flow');
   });
 
+  it('explains missing cash-flow validation without calling the request weak', () => {
+    const result = calculateBorrowerReadiness({
+      loanPurpose: 'Equipment Purchase',
+      loanAmount: 150000,
+      creditScore: 730,
+      yearsInBusiness: 5,
+      sbaInterest: 'no',
+    });
+
+    expect(result.band).toBe('borderline');
+    expect(result.recommendedAction).toBe('validate_cash_flow');
+    expect(result.label).toBe('Ready for cash-flow validation');
+    expect(result.summary).toContain('has not been validated yet');
+  });
+
   it('treats an explicit pre-qualification skip as a deliberate path forward', () => {
     const result = calculateBorrowerReadiness({
       loanPurpose: 'Equipment Purchase',

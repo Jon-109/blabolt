@@ -202,7 +202,7 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
         'Most lenders would view this as a high-decline-risk file because the business is short before any safety cushion. Credit, collateral, or a good story usually will not overcome a coverage shortfall by themselves.',
     },
     nextStep: {
-      title: 'Do Not Apply Yet — Fix The Structure First',
+      title: 'Do Not Apply Yet: Fix The Structure First',
       description:
         'Reduce the financed amount, increase the down payment, lower existing debt, extend the term, or document stronger recurring cash flow before lender outreach.',
       businessAge: 'Lender-specific',
@@ -430,7 +430,7 @@ export const DSCR_BANDS: readonly DscrBandDefinition[] = [
         'Many lenders will read this as a stronger repayment position. The next differentiators are documentation quality, credit, liquidity, collateral, industry, loan purpose, and whether the requested structure makes sense.',
     },
     nextStep: {
-      title: 'Package The Strength — Do Not Waste It',
+      title: 'Package The Strength. Do Not Waste It',
       description:
         'Use the strong coverage position to present a clean, consistent file and compare appropriate lenders instead of rushing into the first application.',
       businessAge: 'Lender-specific',

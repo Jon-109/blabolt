@@ -60,7 +60,7 @@ export default function LoanJourneyPhaseNav({
             role="tab"
             aria-selected={active}
             aria-current={active ? 'step' : undefined}
-            title={detail ? `${phase.title} — ${detail}` : phase.description}
+            title={detail ? `${phase.title}: ${detail}` : phase.description}
             onClick={() => {
               trackCtaClick({
                 page_template: 'loan_packaging_workspace',
@@ -71,7 +71,7 @@ export default function LoanJourneyPhaseNav({
               });
               onPhaseSelect?.(phase.id);
             }}
-            className={`group relative flex h-10 min-w-max items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-xl px-2.5 text-left transition md:min-w-0 md:px-2 ${
+            className={`group relative flex h-9 min-w-max items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-xl px-2.5 text-left transition md:min-w-0 md:px-2 ${
               active
                 ? 'bg-[#0b3345] text-white shadow-[0_12px_28px_-20px_rgba(8,51,69,0.85)]'
                 : unlocked
