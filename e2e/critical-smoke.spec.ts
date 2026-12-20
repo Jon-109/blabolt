@@ -14,8 +14,11 @@ test('quick DSCR calculator completes a real calculation', async ({ page }) => {
 
   const monthlyIncomeInput = page.locator('input[name="monthlyNetIncome"]:visible').first();
   await monthlyIncomeInput.scrollIntoViewIfNeeded();
-  await monthlyIncomeInput.fill('10000');
-  await page.locator('input[name="loanAmount"]:visible').first().fill('100000');
+  await monthlyIncomeInput.fill('10000.55');
+  await expect(monthlyIncomeInput).toHaveValue('10,000.55');
+  const loanAmountInput = page.locator('input[name="loanAmount"]:visible').first();
+  await loanAmountInput.fill('100000.56');
+  await expect(loanAmountInput).toHaveValue('100,000.56');
   await page.locator('#loanPurpose:visible').first().click();
   await page.getByRole('option', { name: /Working Capital/ }).click();
   await page.locator('#dscr-calc-btn-calculate:visible').first().click();
@@ -32,7 +35,7 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await page.getByPlaceholder('Alex').fill('Jordan');
   await page.getByPlaceholder('Acme Services LLC').fill('Summit Services LLC');
   await page.locator('#readiness-loan-purpose').selectOption('Equipment Purchase');
-  await page.locator('#readiness-loan-amount').fill('150000');
+  await page.locator('#readiness-loan-amount').fill('150000.56');
   await page.locator('#readiness-monthly-cash-flow').fill('18000');
   await page.locator('#readiness-current-debt').fill('3000');
   await page.getByLabel('I do not know my score').uncheck();
@@ -40,10 +43,13 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await page.locator('#readiness-years-in-business').fill('5');
   await page.getByRole('button', { name: 'No', exact: true }).click();
 
+  await expect(page.getByRole('tab', { name: /Step 2 Validate cash flow/ })).toBeVisible();
   await expect(page.getByText('Estimated DSCR')).toBeVisible();
   await expect(page.getByText(/Recommended next step:/)).toBeVisible();
 
   await page.locator('button').filter({ hasText: 'Validate' }).first().click();
+  await page.locator("[id='2024-revenue-bank']").fill('1234567.89');
+  await expect(page.locator("[id='2024-revenue-bank']")).toHaveValue('$1,234,567.89');
   await page.getByRole('tab', { name: /Debts/ }).click();
   await expect(page.locator('input[placeholder="E.g., SBA EIDL Loan"]')).toHaveValue('Existing business debt payments');
   await page.getByLabel('No real estate debt').check();
@@ -51,11 +57,14 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await page.getByLabel('No credit card debt').check();
   await page.getByLabel('No line of credit debt').check();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.locator('#bank-requested-amount')).toHaveValue('$150,000');
+  await expect(page.locator('#bank-requested-amount')).toHaveValue('$150,000.56');
   await expect(page).toHaveURL(/phase=validate/);
+  await expect(page.locator('#bank-down-payment-amount')).toBeVisible();
+  await page.locator('#bank-down-payment-amount').fill('12345.67');
+  await expect(page.locator('#bank-down-payment-amount')).toHaveValue('$12,345.67');
 
   const bankDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bank-level-cash-flow-draft-v1') ?? '{}'));
-  expect(bankDraft.loanInfo?.requestedAmount).toBe('150000');
+  expect(bankDraft.loanInfo?.requestedAmount).toBe('150000.56');
   expect(bankDraft.loanInfo?.loanPurpose).toBe('Equipment Purchase');
   expect(bankDraft.debts?.length).toBeGreaterThan(0);
 
@@ -143,6 +152,12 @@ test('critical money and document APIs reject unauthenticated requests without s
 
   const readinessResponse = await request.get('/api/borrower-readiness');
   expect(readinessResponse.status()).toBe(401);
+
+  const adminOptionsResponse = await request.get('/api/admin/client-options');
+  expect(adminOptionsResponse.status()).toBe(401);
+
+  const adminPreviewResponse = await request.get('/api/loan-packaging/dashboard?adminClientId=00000000-0000-0000-0000-000000000000');
+  expect(adminPreviewResponse.status()).toBe(401);
 });
 
 test('stripe webhook rejects missing signatures before processing', async ({ request }) => {

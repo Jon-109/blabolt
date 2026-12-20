@@ -14,7 +14,7 @@ import {
   PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS,
   inferSecondaryLoanPurposesFromUseOfFunds,
 } from '@/lib/loan-packaging/requirement-resolution';
-import { CASH_FLOW_YEARS, normalizeFinancialsPayload, parseCurrencyLike } from '@/lib/financial/calculations';
+import { CASH_FLOW_YEARS, getYtdMonthNumber, normalizeFinancialsPayload, parseCurrencyLike } from '@/lib/financial/calculations';
 import {
   buildCashFlowTemplatePrefill,
   buildLoanRequestTemplateContext,
@@ -38,6 +38,7 @@ import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-wor
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { listCoverLetterVersions } from '@/lib/server/cover-letter-versions';
 import { derivePackageConsistencyChecks } from '@/lib/partner/package-consistency';
+import { resolveAdminClientPreviewTarget } from '@/lib/server/admin-client-preview';
 
 export const runtime = 'nodejs';
 
@@ -48,6 +49,7 @@ type CashFlowSummaryYear = {
   label: string;
   revenue: number | null;
   netIncome: number | null;
+  ebitda: number | null;
   debtService: number | null;
   dscr: number | null;
 };
@@ -102,7 +104,7 @@ const REQUIREMENT_PRIORITY: Record<string, number> = {
   cover_letter: 70,
 };
 
-const nullableNumberSchema = z.preprocess(
+const currencyAmountSchema = z.preprocess(
   (value) => {
     if (value === null || value === undefined || value === '') {
       return null;
@@ -115,12 +117,28 @@ const nullableNumberSchema = z.preprocess(
 
     return value;
   },
-  z.number().finite().nonnegative().nullable(),
+  z.number().finite().nonnegative().max(999_999_999.99).nullable(),
+);
+
+const yearsInBusinessSchema = z.preprocess(
+  (value) => {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+
+    if (typeof value === 'string') {
+      const normalized = Number(value.replace(/,/g, ''));
+      return Number.isFinite(normalized) ? normalized : value;
+    }
+
+    return value;
+  },
+  z.number().finite().nonnegative().max(200).nullable(),
 );
 
 const useOfFundsLineItemSchema = z.object({
   description: z.string().trim().max(300),
-  amount: nullableNumberSchema.optional(),
+  amount: currencyAmountSchema.optional(),
 });
 
 const coverLetterInputsSchema = z.object({
@@ -134,9 +152,9 @@ const upsertLoanRequestSchema = z.object({
   businessName: z.string().trim().max(180).optional().nullable(),
   businessDescription: z.string().trim().max(5000).optional().nullable(),
   loanPurpose: z.string().trim().max(240).optional().nullable(),
-  loanAmount: nullableNumberSchema.optional(),
-  annualRevenue: nullableNumberSchema.optional(),
-  yearsInBusiness: nullableNumberSchema.optional(),
+  loanAmount: currencyAmountSchema.optional(),
+  annualRevenue: currencyAmountSchema.optional(),
+  yearsInBusiness: yearsInBusinessSchema.optional(),
   strengths: z.string().trim().max(5000).optional().nullable(),
   coverLetterInputs: coverLetterInputsSchema.optional(),
 });
@@ -147,9 +165,9 @@ const patchLoanRequestSchema = z.object({
   businessName: z.string().trim().max(180).optional().nullable(),
   businessDescription: z.string().trim().max(5000).optional().nullable(),
   loanPurpose: z.string().trim().max(240).optional().nullable(),
-  loanAmount: nullableNumberSchema.optional(),
-  annualRevenue: nullableNumberSchema.optional(),
-  yearsInBusiness: nullableNumberSchema.optional(),
+  loanAmount: currencyAmountSchema.optional(),
+  annualRevenue: currencyAmountSchema.optional(),
+  yearsInBusiness: yearsInBusinessSchema.optional(),
   strengths: z.string().trim().max(5000).optional().nullable(),
 });
 
@@ -326,17 +344,26 @@ function buildCashFlowSummary(cashFlowAnalysis: AnyRow | null): CashFlowSummary 
 
   const years = CASH_FLOW_YEARS.map((yearKey) => {
     const financialKey = yearKey === '2026YTD' ? 'year2026YTD' : `year${yearKey}`;
-    const summary = financials[financialKey as keyof typeof financials].summary;
+    const yearPayload = financials[financialKey as keyof typeof financials];
+    const summary = yearPayload.summary;
+    const hasFinancialInput = Object.values(yearPayload.input ?? {}).some(
+      (value) => value !== '' && value !== null && value !== undefined,
+    );
+    const ytdMonths = yearKey === '2026YTD' ? getYtdMonthNumber(financials.year2026YTD.ytdMonth) : 0;
+    const ebitda = yearKey === '2026YTD' && ytdMonths > 0
+      ? (summary.ebitda / ytdMonths) * 12
+      : summary.ebitda;
     const debtService = parseCurrencyLike(totalDebtService[yearKey]);
 
     return {
       label: yearKey === '2026YTD' ? '2026 YTD' : yearKey,
-      revenue: summary.revenue || null,
-      netIncome: summary.netIncome || null,
+      revenue: hasFinancialInput ? summary.revenue : null,
+      netIncome: hasFinancialInput ? summary.netIncome : null,
+      ebitda: hasFinancialInput ? ebitda : null,
       debtService: debtService || null,
       dscr: dscrSnapshot.values[yearKey] ?? null,
     };
-  }).filter((year) => year.revenue != null || year.netIncome != null || year.debtService != null || year.dscr != null);
+  }).filter((year) => year.revenue != null || year.netIncome != null || year.ebitda != null || year.debtService != null || year.dscr != null);
 
   return years.length > 0
     ? {
@@ -711,7 +738,9 @@ async function buildDashboardPayload(
   admin: ReturnType<typeof getSupabaseAdmin>,
   userId: string,
   loanRequest: AnyRow | null,
+  options: { readOnly?: boolean } = {},
 ) {
+  const readOnly = options.readOnly === true;
   let normalizedLoanRequest = normalizeLoanRequestRow(loanRequest);
   const sharedProfile = await getSharedProfileSnapshot(admin, userId);
 
@@ -742,18 +771,25 @@ async function buildDashboardPayload(
     }
 
     if (Object.keys(loanRequestProfileFallbacks).length > 0) {
-      const { data: hydratedLoanRequest } = await admin
-        .from('loan_requests')
-        .update({
+      if (readOnly) {
+        normalizedLoanRequest = normalizeLoanRequestRow({
+          ...normalizedLoanRequest,
           ...loanRequestProfileFallbacks,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', String(normalizedLoanRequest.id))
-        .eq('user_id', userId)
-        .select('*')
-        .single();
+        });
+      } else {
+        const { data: hydratedLoanRequest } = await admin
+          .from('loan_requests')
+          .update({
+            ...loanRequestProfileFallbacks,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', String(normalizedLoanRequest.id))
+          .eq('user_id', userId)
+          .select('*')
+          .single();
 
-      normalizedLoanRequest = normalizeLoanRequestRow((hydratedLoanRequest as AnyRow | null) ?? normalizedLoanRequest);
+        normalizedLoanRequest = normalizeLoanRequestRow((hydratedLoanRequest as AnyRow | null) ?? normalizedLoanRequest);
+      }
     }
   }
 
@@ -834,13 +870,17 @@ async function buildDashboardPayload(
   const hydratedLoanRequest =
     (await attachPackageDownloadUrl(admin, normalizedLoanRequest)) ?? normalizedLoanRequest;
 
-  await ensureDocumentRows(admin, userId, String(hydratedLoanRequest.id), requirements);
-  const boundIncomeStatementSubmissions = await ensureIncomeStatementTemplateBindings(
-    admin,
-    userId,
-    String(hydratedLoanRequest.id),
-    requirements,
-  );
+  if (!readOnly) {
+    await ensureDocumentRows(admin, userId, String(hydratedLoanRequest.id), requirements);
+  }
+  const boundIncomeStatementSubmissions = readOnly
+    ? []
+    : await ensureIncomeStatementTemplateBindings(
+      admin,
+      userId,
+      String(hydratedLoanRequest.id),
+      requirements,
+    );
 
   const templateTypes = Array.from(
     new Set(
@@ -918,7 +958,22 @@ export async function GET(req: NextRequest) {
   }
 
   const admin = getSupabaseAdmin();
-  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  const previewClientId = req.nextUrl.searchParams.get('adminClientId');
+  let borrowerUserId = auth.user.id;
+  let adminPreview: { clientId: string; label: string; email: string | null } | null = null;
+
+  if (previewClientId) {
+    const previewTarget = await resolveAdminClientPreviewTarget(req, previewClientId);
+    if (!previewTarget.ok) return previewTarget.response;
+    borrowerUserId = previewTarget.target.userId;
+    adminPreview = {
+      clientId: previewTarget.target.clientId,
+      label: previewTarget.target.label,
+      email: previewTarget.target.email,
+    };
+  }
+
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, borrowerUserId);
   if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
     return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
@@ -931,7 +986,7 @@ export async function GET(req: NextRequest) {
       .from('loan_requests')
       .select('*')
       .eq('id', requestedLoanRequestId)
-      .eq('user_id', auth.user.id)
+      .eq('user_id', borrowerUserId)
       .maybeSingle();
 
     loanRequest = (data as AnyRow | null) ?? null;
@@ -939,7 +994,7 @@ export async function GET(req: NextRequest) {
     const { data } = await admin
       .from('loan_requests')
       .select('*')
-      .eq('user_id', auth.user.id)
+      .eq('user_id', borrowerUserId)
       .in('status', ['draft', 'in_progress', 'submitted', 'completed'])
       .order('updated_at', { ascending: false })
       .limit(1)
@@ -948,8 +1003,8 @@ export async function GET(req: NextRequest) {
     loanRequest = (data as AnyRow | null) ?? null;
   }
 
-  const payload = await buildDashboardPayload(admin, auth.user.id, loanRequest);
-  return NextResponse.json(payload);
+  const payload = await buildDashboardPayload(admin, borrowerUserId, loanRequest, { readOnly: Boolean(adminPreview) });
+  return NextResponse.json(adminPreview ? { ...payload, adminPreview } : payload);
 }
 
 export async function POST(req: NextRequest) {
@@ -959,6 +1014,10 @@ export async function POST(req: NextRequest) {
   }
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
+  }
+
+  if (req.nextUrl.searchParams.has('adminClientId')) {
+    return NextResponse.json({ error: 'Admin client preview is read-only' }, { status: 403 });
   }
 
   const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), auth.user.id);
@@ -1132,6 +1191,10 @@ export async function PATCH(req: NextRequest) {
   }
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
+  }
+
+  if (req.nextUrl.searchParams.has('adminClientId')) {
+    return NextResponse.json({ error: 'Admin client preview is read-only' }, { status: 403 });
   }
 
   const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), auth.user.id);

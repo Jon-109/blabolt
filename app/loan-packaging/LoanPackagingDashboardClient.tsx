@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
@@ -53,12 +54,17 @@ import { mergeAccountReadinessIntoLocalDraft } from '@/lib/client/borrower-readi
 import BorrowerReadinessPanel from './components/BorrowerReadinessPanel';
 import BorrowerRequestSnapshot from './components/BorrowerRequestSnapshot';
 import LoanJourneyPhaseNav, { type LoanJourneyPhase } from './components/LoanJourneyPhaseNav';
+import {
+  formatCurrencyInput as formatSharedCurrencyInput,
+  sanitizeCurrencyInput as sanitizeSharedCurrencyInput,
+} from '@/lib/currency-input';
 
 interface LoanPackagingDashboardClientProps {
   headingClassName: string;
   bodyClassName: string;
   pendingCheckoutSessionId?: string | null;
   accessVerified?: boolean;
+  adminPreviewAllowed?: boolean;
 }
 
 interface LoanRequestRow {
@@ -176,6 +182,7 @@ interface CashFlowSummaryYear {
   label: string;
   revenue: number | null;
   netIncome: number | null;
+  ebitda: number | null;
   debtService: number | null;
   dscr: number | null;
 }
@@ -198,6 +205,11 @@ interface DashboardPayload {
   cashFlowTemplatePrefill: Record<string, unknown>;
   latestCashFlowAnalysisId: string | null;
   cashFlowSummary: CashFlowSummary | null;
+  adminPreview?: {
+    clientId: string;
+    label: string;
+    email: string | null;
+  };
   coverLetterVersions?: CoverLetterVersion[];
   packageConsistencyChecks?: PackageConsistencyCheck[];
   privacy?: {
@@ -384,7 +396,8 @@ function formatCurrency(value: number | null | undefined): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 
@@ -415,19 +428,12 @@ function parseNullableNumber(value: string): number | null {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
-function sanitizeCurrencyInput(value: string): string {
-  const cleaned = value.replace(/[^0-9.]/g, '');
-  const firstDot = cleaned.indexOf('.');
-  if (firstDot === -1) return cleaned;
-  return `${cleaned.slice(0, firstDot + 1)}${cleaned.slice(firstDot + 1).replace(/\./g, '')}`;
+function sanitizeCurrencyInput(value: string, options?: Parameters<typeof sanitizeSharedCurrencyInput>[1]): string {
+  return sanitizeSharedCurrencyInput(value, options);
 }
 
 function formatCurrencyInput(value: string): string {
-  const numeric = parseNullableNumber(value);
-  if (numeric === null) return '';
-  return new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: 2,
-  }).format(numeric);
+  return formatSharedCurrencyInput(value);
 }
 
 function formatPercentInput(value: number): string {
@@ -1468,6 +1474,7 @@ export default function LoanPackagingDashboardClient({
   bodyClassName,
   pendingCheckoutSessionId = null,
   accessVerified = false,
+  adminPreviewAllowed = false,
 }: LoanPackagingDashboardClientProps) {
   const router = useRouter();
 
@@ -1534,6 +1541,8 @@ export default function LoanPackagingDashboardClient({
   });
   const searchParams = useSearchParams();
   const phaseParam = searchParams.get('phase');
+  const adminClientId = searchParams.get('adminClientId');
+  const isAdminPreview = Boolean(adminClientId && adminPreviewAllowed);
   const [activeJourneyPhase, setActiveJourneyPhase] = useState<LoanJourneyPhase>('documents');
   const [readinessProfile, setReadinessProfile] = useState<BorrowerReadinessProfile | null>(null);
   const [accountReadinessSynced, setAccountReadinessSynced] = useState(false);
@@ -1640,7 +1649,7 @@ export default function LoanPackagingDashboardClient({
   const selectedLoanPurposeLabel = loanForm.loanPurpose.trim() || 'this request';
   const currentFinancingDefaults = getFinancingDefaults(loanForm.loanPurpose);
   const isInterestOnlyFinancing = currentFinancingDefaults.paymentMode === 'interest_only';
-  const financingInterestRateValue = parseNullableNumber(financingEstimate.interestRate) ?? currentFinancingDefaults.annualRatePct;
+  const financingInterestRateValue = clampNumber(parseNullableNumber(financingEstimate.interestRate) ?? currentFinancingDefaults.annualRatePct, 5, 15);
   const financingDownPaymentAmountValue = parseNullableNumber(financingEstimate.downPaymentAmount) ?? 0;
   const financingTermYearsValue = Math.max(
     Math.round(parseNullableNumber(financingEstimate.termYears) ?? currentFinancingDefaults.termMonths / 12),
@@ -2135,13 +2144,23 @@ export default function LoanPackagingDashboardClient({
         throw new Error('Missing access token');
       }
 
+      const method = String(options.method ?? (options.body ? 'POST' : 'GET')).toUpperCase();
+      if (isAdminPreview && method !== 'GET') {
+        throw new Error('Admin preview is read-only. Exit preview to change workspace data.');
+      }
+
+      let requestPath = path;
+      if (isAdminPreview && adminClientId && method === 'GET' && path === '/api/loan-packaging/dashboard') {
+        requestPath = `${path}?adminClientId=${encodeURIComponent(adminClientId)}`;
+      }
+
       const headers = new Headers(options.headers || {});
       headers.set('Authorization', `Bearer ${accessToken}`);
       if (!headers.has('Content-Type') && options.body && !(options.body instanceof FormData)) {
         headers.set('Content-Type', 'application/json');
       }
 
-      const response = await fetch(path, {
+      const response = await fetch(requestPath, {
         ...options,
         headers,
       });
@@ -2157,7 +2176,7 @@ export default function LoanPackagingDashboardClient({
 
       return payload as T;
     },
-    [accessToken],
+    [accessToken, adminClientId, isAdminPreview],
   );
 
   useEffect(() => {
@@ -2166,7 +2185,7 @@ export default function LoanPackagingDashboardClient({
 
   useEffect(() => {
     const loanRequestId = dashboard?.loanRequest?.id ?? null;
-    if (!accessToken || !loanRequestId || dashboard?.loanRequest?.service_type !== 'loan_brokering' || !brokerPackageSubmitted) {
+    if (!accessToken || !loanRequestId || isAdminPreview || dashboard?.loanRequest?.service_type !== 'loan_brokering' || !brokerPackageSubmitted) {
       setBrokerOutreachStatus(null);
       return;
     }
@@ -2196,7 +2215,7 @@ export default function LoanPackagingDashboardClient({
     return () => {
       cancelled = true;
     };
-  }, [accessToken, apiFetch, brokerPackageSubmitted, dashboard?.loanRequest?.id, dashboard?.loanRequest?.service_type]);
+  }, [accessToken, apiFetch, brokerPackageSubmitted, dashboard?.loanRequest?.id, dashboard?.loanRequest?.service_type, isAdminPreview]);
 
   useEffect(() => {
     if (!activeRequirementMenuKey) {
@@ -2408,6 +2427,7 @@ export default function LoanPackagingDashboardClient({
         let accessPayload:
           | {
               canAccessLoanPackaging?: boolean;
+              isAdmin?: boolean;
             }
           | null = null;
         let accessResponseOk = false;
@@ -2425,7 +2445,7 @@ export default function LoanPackagingDashboardClient({
             break;
           }
 
-          if (accessPayload?.canAccessLoanPackaging) {
+          if (accessPayload?.canAccessLoanPackaging || (isAdminPreview && accessPayload?.isAdmin)) {
             break;
           }
 
@@ -2439,7 +2459,7 @@ export default function LoanPackagingDashboardClient({
           return;
         }
 
-        if (!accessPayload?.canAccessLoanPackaging) {
+        if (!accessPayload?.canAccessLoanPackaging && !(isAdminPreview && accessPayload?.isAdmin)) {
           router.replace('/loan-packaging');
           return;
         }
@@ -2447,24 +2467,26 @@ export default function LoanPackagingDashboardClient({
 
       setAccessToken(data.session.access_token);
       setUserId(data.session.user.id);
-      const profile = await getTemplateSharedProfile(data.session.user.id);
-      const sharedName = profile.businessName || profile.businessLegalName || '';
-      setSharedProfile(profile);
-      setLoanForm((previous) => ({
-        ...previous,
-        businessName: previous.businessName || sharedName,
-        loanPurpose: previous.loanPurpose || profile.loanPurpose || '',
-        loanAmount:
-          previous.loanAmount ||
-          (profile.loanAmount != null ? formatCurrencyInput(String(profile.loanAmount)) : ''),
-        annualRevenue:
-          previous.annualRevenue ||
-          (profile.annualRevenue != null ? formatCurrencyInput(String(profile.annualRevenue)) : ''),
-        yearsInBusiness:
-          previous.yearsInBusiness ||
-          (profile.yearsInBusiness != null ? String(profile.yearsInBusiness) : ''),
-        loanPurposeDescription: previous.loanPurposeDescription || profile.businessDescription || '',
-      }));
+      if (!isAdminPreview) {
+        const profile = await getTemplateSharedProfile(data.session.user.id);
+        const sharedName = profile.businessName || profile.businessLegalName || '';
+        setSharedProfile(profile);
+        setLoanForm((previous) => ({
+          ...previous,
+          businessName: previous.businessName || sharedName,
+          loanPurpose: previous.loanPurpose || profile.loanPurpose || '',
+          loanAmount:
+            previous.loanAmount ||
+            (profile.loanAmount != null ? formatCurrencyInput(String(profile.loanAmount)) : ''),
+          annualRevenue:
+            previous.annualRevenue ||
+            (profile.annualRevenue != null ? formatCurrencyInput(String(profile.annualRevenue)) : ''),
+          yearsInBusiness:
+            previous.yearsInBusiness ||
+            (profile.yearsInBusiness != null ? String(profile.yearsInBusiness) : ''),
+          loanPurposeDescription: previous.loanPurposeDescription || profile.businessDescription || '',
+        }));
+      }
 
       if (pendingCheckoutSessionId) {
         if (typeof window !== 'undefined') {
@@ -2484,7 +2506,7 @@ export default function LoanPackagingDashboardClient({
     return () => {
       cancelled = true;
     };
-  }, [accessVerified, pendingCheckoutSessionId, router]);
+  }, [accessVerified, isAdminPreview, pendingCheckoutSessionId, router]);
 
   useEffect(() => {
     if (!accessToken) {
@@ -2502,7 +2524,10 @@ export default function LoanPackagingDashboardClient({
     }
 
     try {
-      const response = await fetch('/api/borrower-readiness', {
+      const readinessPath = isAdminPreview && adminClientId
+        ? `/api/borrower-readiness?adminClientId=${encodeURIComponent(adminClientId)}`
+        : '/api/borrower-readiness';
+      const response = await fetch(readinessPath, {
         cache: 'no-store',
         headers: { Authorization: `Bearer ${accessToken}` },
       });
@@ -2511,7 +2536,7 @@ export default function LoanPackagingDashboardClient({
 
       let profile = (payload?.profile ?? null) as BorrowerReadinessProfile | null;
       const localDraft = readLocalReadinessDraft();
-      if (localDraft?.input) {
+      if (!isAdminPreview && localDraft?.input) {
         const localUpdatedAt = localDraft.updatedAt ? Date.parse(localDraft.updatedAt) : 0;
         const profileUpdatedAt = profile?.updatedAt ? Date.parse(profile.updatedAt) : 0;
         if (!profile?.input || localUpdatedAt > profileUpdatedAt) {
@@ -2531,7 +2556,7 @@ export default function LoanPackagingDashboardClient({
         }
       }
 
-      if (profile?.input) {
+      if (!isAdminPreview && profile?.input) {
         mergeAccountReadinessIntoLocalDraft({
           accountInput: profile.input,
           accountUpdatedAt: profile.updatedAt,
@@ -2543,7 +2568,7 @@ export default function LoanPackagingDashboardClient({
     } finally {
       setAccountReadinessSynced(true);
     }
-  }, [accessToken, loadDashboard]);
+  }, [accessToken, adminClientId, isAdminPreview, loadDashboard]);
 
   useEffect(() => {
     void loadReadinessProfile();
@@ -2614,12 +2639,12 @@ export default function LoanPackagingDashboardClient({
   }, [brokerFeeAmount, isLoanBrokeringRequest]);
 
   useEffect(() => {
-    if (!dashboard?.loanRequest?.id || !accessToken) {
+    if (!dashboard?.loanRequest?.id || !accessToken || isAdminPreview) {
       return;
     }
 
     loadLenderLinks();
-  }, [dashboard?.loanRequest?.id, accessToken, loadLenderLinks]);
+  }, [dashboard?.loanRequest?.id, accessToken, isAdminPreview, loadLenderLinks]);
 
   const ensureLoanRequest = useCallback(async (): Promise<string | null> => {
     if (dashboard?.loanRequest?.id) {
@@ -2715,7 +2740,7 @@ export default function LoanPackagingDashboardClient({
   const handleLoanPurposeChange = useCallback(async (nextLoanPurpose: string) => {
     setLoanForm((previous) => ({ ...previous, loanPurpose: nextLoanPurpose }));
 
-    if (userId) {
+    if (userId && !isAdminPreview) {
       void upsertTemplateSharedProfile(userId, { loanPurpose: nextLoanPurpose });
       setSharedProfile((previous) => ({
         ...previous,
@@ -2763,20 +2788,29 @@ export default function LoanPackagingDashboardClient({
     loanForm.loanPurposeDescription,
     loanForm.yearsInBusiness,
     userId,
+    isAdminPreview,
   ]);
 
   const handleInterestRateChange = useCallback((value: string) => {
-    const nextRate = clampNumber(
-      parseNullableNumber(sanitizeCurrencyInput(value)) ?? 5,
-      5,
-      15,
-    );
-
     setFinancingEstimate((previous) => ({
       ...previous,
-      interestRate: formatPercentInput(nextRate),
+      interestRate: sanitizeCurrencyInput(value, { max: 15, maxDecimalPlaces: 3 }),
     }));
   }, []);
+
+  const handleInterestRateBlur = useCallback(() => {
+    setFinancingEstimate((previous) => {
+      const nextRate = clampNumber(
+        parseNullableNumber(previous.interestRate) ?? currentFinancingDefaults.annualRatePct,
+        5,
+        15,
+      );
+      return {
+        ...previous,
+        interestRate: formatPercentInput(nextRate),
+      };
+    });
+  }, [currentFinancingDefaults.annualRatePct]);
 
   const handleDownPaymentPctChange = useCallback((value: string) => {
     if (currentFinancingDefaults.paymentMode === 'interest_only') {
@@ -2788,16 +2822,13 @@ export default function LoanPackagingDashboardClient({
       return;
     }
 
-    const nextPct = clampNumber(
-      parseNullableNumber(sanitizeCurrencyInput(value)) ?? 0,
-      0,
-      70,
-    );
+    const sanitized = sanitizeSharedCurrencyInput(value, { max: 70 });
+    const nextPct = clampNumber(parseNullableNumber(sanitized) ?? 0, 0, 70);
     const nextAmount = loanAmountValue * (nextPct / 100);
 
     setFinancingEstimate((previous) => ({
       ...previous,
-      downPaymentPct: formatPercentInput(nextPct),
+      downPaymentPct: sanitized,
       downPaymentAmount: formatCurrencyInput(String(nextAmount)),
     }));
   }, [currentFinancingDefaults.paymentMode, loanAmountValue]);
@@ -2812,14 +2843,17 @@ export default function LoanPackagingDashboardClient({
       return;
     }
 
-    const nextAmount = parseNullableNumber(sanitizeCurrencyInput(value)) ?? 0;
+    const sanitized = sanitizeCurrencyInput(value);
+    const nextAmount = parseNullableNumber(sanitized) ?? 0;
     const cappedAmount = Math.min(nextAmount, loanAmountValue);
     const nextPct = loanAmountValue > 0 ? (cappedAmount / loanAmountValue) * 100 : 0;
 
     setFinancingEstimate((previous) => ({
       ...previous,
-      downPaymentAmount: formatCurrencyInput(String(cappedAmount)),
-      downPaymentPct: formatPercentInput(nextPct),
+      downPaymentAmount: nextAmount > loanAmountValue
+        ? formatCurrencyInput(String(cappedAmount))
+        : formatCurrencyInput(sanitized),
+      downPaymentPct: formatPercentInput(Number(nextPct.toFixed(6))),
     }));
   }, [currentFinancingDefaults.paymentMode, loanAmountValue]);
 
@@ -2894,6 +2928,10 @@ export default function LoanPackagingDashboardClient({
 
   const handleUploadDocument = useCallback(
     async (requirementKey: string, file: File) => {
+      if (isAdminPreview) {
+        setErrorMessage('Admin preview is read-only. Exit preview to upload documents.');
+        return;
+      }
       setErrorMessage(null);
       setStatusMessage(null);
       setUploadingRequirementKey(requirementKey);
@@ -2934,7 +2972,7 @@ export default function LoanPackagingDashboardClient({
         setUploadingRequirementKey(null);
       }
     },
-    [accessToken, ensureLoanRequest, loadDashboard],
+    [accessToken, ensureLoanRequest, isAdminPreview, loadDashboard],
   );
 
   const handleBulkFilesSelected = useCallback((files: File[]) => {
@@ -2954,6 +2992,10 @@ export default function LoanPackagingDashboardClient({
   }, [bulkUploadRequirements]);
 
   const handleBulkUpload = useCallback(async () => {
+    if (isAdminPreview) {
+      setErrorMessage('Admin preview is read-only. Exit preview to upload documents.');
+      return;
+    }
     const selectedItems = bulkUploadItems.filter((item) => item.selected && item.status !== 'uploaded');
     if (selectedItems.length === 0) {
       setErrorMessage('Select at least one file to upload.');
@@ -3025,7 +3067,7 @@ export default function LoanPackagingDashboardClient({
     } finally {
       setBulkUploading(false);
     }
-  }, [accessToken, bulkUploadItems, ensureLoanRequest, loadDashboard]);
+  }, [accessToken, bulkUploadItems, ensureLoanRequest, isAdminPreview, loadDashboard]);
 
   const handlePackageExclusionUpdate = useCallback(async () => {
     if (!packageExclusionDialog) {
@@ -3075,6 +3117,10 @@ export default function LoanPackagingDashboardClient({
     if (!requirement.template_key) {
       return;
     }
+    if (isAdminPreview) {
+      setErrorMessage('Template editing is disabled in admin preview so client data cannot be changed accidentally.');
+      return;
+    }
 
     setErrorMessage(null);
     try {
@@ -3098,7 +3144,7 @@ export default function LoanPackagingDashboardClient({
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to open template');
     }
-  }, [ensureLoanRequest, router]);
+  }, [ensureLoanRequest, isAdminPreview, router]);
 
   const handleResearchBusiness = useCallback(async () => {
     const trimmedBusinessName = researchBusinessName.trim() || loanForm.businessName.trim();
@@ -3601,15 +3647,17 @@ export default function LoanPackagingDashboardClient({
   const requestPurposeDisplay = normalizeLoanPurpose(requestPurposeSource) || requestPurposeSource || 'Not set';
   const readinessDscrValue = readinessInput?.validatedDscr ?? readinessResult?.dscr ?? null;
   const readinessDscrDisplay = readinessDscrValue != null ? `${readinessDscrValue.toFixed(2)}x` : 'Not calculated';
+  const latestCashFlowEbitda = [...(dashboard?.cashFlowSummary?.years ?? [])]
+    .reverse()
+    .find((year) => year.ebitda != null)?.ebitda ?? null;
+  const ebitdaDisplay = readinessInput?.validatedEbitda ?? latestCashFlowEbitda;
   const creditDisplay = readinessInput?.creditScoreKnown !== false && readinessInput?.creditScore != null ? String(readinessInput.creditScore) : 'Unknown';
-  const sbaDisplay = readinessInput?.sbaInterest === 'yes'
-    ? 'Interested'
-    : readinessInput?.sbaInterest === 'no'
-      ? 'Not now'
-      : readinessInput?.sbaInterest === 'not_sure'
-        ? 'Not sure'
-        : 'Not set';
-  const readinessLabelDisplay = readinessResult?.shortLabel ?? 'Start here';
+  const adminPreviewExitHref = useMemo(() => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('adminClientId');
+    const query = params.toString();
+    return query ? `/loan-packaging?${query}` : '/loan-packaging';
+  }, [searchParams]);
 
   if (bootstrapping) {
     return (
@@ -3631,9 +3679,8 @@ export default function LoanPackagingDashboardClient({
           { label: 'Purpose', value: requestPurposeDisplay },
           { label: 'Amount', value: formatCurrency(requestAmountDisplay) },
           { label: 'DSCR', value: readinessDscrDisplay },
+          { label: 'EBITDA', value: formatCurrency(ebitdaDisplay) },
           { label: 'Credit', value: creditDisplay },
-          { label: 'SBA 7(a)', value: sbaDisplay },
-          { label: 'Readiness', value: readinessLabelDisplay },
         ]}
         trailing={(
           <div className="flex items-center gap-2 whitespace-nowrap" title={`${dashboard?.progress.completedRequired ?? 0} of ${dashboard?.progress.totalRequired ?? 0} required documents complete`}>
@@ -3644,55 +3691,7 @@ export default function LoanPackagingDashboardClient({
             </span>
           </div>
         )}
-        action={(
-          <button
-            type="button"
-            onClick={() => selectJourneyPhase('prequalify')}
-            className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-black text-slate-800 transition hover:border-cyan-300 hover:bg-cyan-50"
-          >
-            Update readiness
-          </button>
-        )}
       />
-
-      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-2 backdrop-blur">
-        <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
-          <LoanJourneyPhaseNav
-            activePhase={activeJourneyPhase}
-            hasPackageAccess
-            readinessComplete={readinessComplete}
-            validationComplete={validationComplete}
-            progress={{
-              prequalify: {
-                percent: readinessInput?.skipped ? 100 : readinessResult?.completenessPct ?? 0,
-                detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessResult.completenessPct}% of readiness inputs complete` : 'Not started',
-              },
-              validate: {
-                percent: validationComplete ? 100 : 0,
-                detail: validationComplete ? `Validated at ${readinessInput?.validatedDscr?.toFixed(2)}x` : 'Free bank-level review',
-              },
-              documents: {
-                percent: documentsPhaseCompletionPct,
-                detail: dashboard?.progress.totalRequired
-                  ? `${dashboard.progress.completedRequired}/${dashboard.progress.totalRequired} required items complete`
-                  : 'Loan profile and adaptive checklist',
-                complete: loanProfileComplete && documentsComplete,
-              },
-              'cover-letter': {
-                percent: coverLetterCompletionPct,
-                detail: coverLetterComplete ? 'Approved for the package' : coverLetterReady ? 'Ready for review and approval' : 'Guided lender narrative',
-                complete: coverLetterComplete,
-              },
-              deliver: {
-                percent: deliverPhaseCompletionPct,
-                detail: packageComplete ? (isLoanBrokeringRequest ? 'Submitted for lender outreach' : 'Package ready to share') : 'Package generation and lender delivery',
-                complete: packageComplete,
-              },
-            }}
-            onPhaseSelect={selectJourneyPhase}
-          />
-        </div>
-      </div>
 
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-slate-100">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
@@ -3735,7 +3734,66 @@ export default function LoanPackagingDashboardClient({
         </div>
       </section>
 
+      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-2 backdrop-blur">
+        <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
+          <LoanJourneyPhaseNav
+            activePhase={activeJourneyPhase}
+            hasPackageAccess
+            readinessComplete={readinessComplete}
+            validationComplete={validationComplete}
+            progress={{
+              prequalify: {
+                percent: readinessInput?.skipped ? 100 : readinessResult?.completenessPct ?? 0,
+                detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessResult.completenessPct}% of readiness inputs complete` : 'Not started',
+              },
+              validate: {
+                percent: validationComplete ? 100 : 0,
+                detail: validationComplete ? `Validated at ${readinessInput?.validatedDscr?.toFixed(2)}x` : 'Free bank-level review',
+              },
+              documents: {
+                percent: documentsPhaseCompletionPct,
+                detail: dashboard?.progress.totalRequired
+                  ? `${dashboard.progress.completedRequired}/${dashboard.progress.totalRequired} required items complete`
+                  : 'Loan profile and adaptive checklist',
+                complete: loanProfileComplete && documentsComplete,
+              },
+              'cover-letter': {
+                percent: coverLetterCompletionPct,
+                detail: coverLetterComplete ? 'Approved for the package' : coverLetterReady ? 'Ready for review and approval' : 'Guided lender narrative',
+                complete: coverLetterComplete,
+              },
+              deliver: {
+                percent: deliverPhaseCompletionPct,
+                detail: packageComplete ? (isLoanBrokeringRequest ? 'Submitted for lender outreach' : 'Package ready to share') : 'Package generation and lender delivery',
+                complete: packageComplete,
+              },
+            }}
+            onPhaseSelect={selectJourneyPhase}
+          />
+        </div>
+      </div>
+
       <section className="mx-auto w-full max-w-[1600px] px-6 pb-20 pt-4 xl:px-8">
+        {isAdminPreview ? (
+          <div className="mb-3 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-950 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <div>
+                <p className="font-black">Admin read-only preview</p>
+                <p className="mt-0.5 text-xs leading-5 text-amber-900">
+                  Viewing {dashboard?.adminPreview?.label ?? 'selected client'} as their workspace appears. Editing, uploads, generation, and submission actions are blocked.
+                </p>
+              </div>
+            </div>
+            <Link
+              href={adminPreviewExitHref}
+              className="inline-flex shrink-0 items-center justify-center rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-black text-amber-900 transition hover:bg-amber-100"
+            >
+              Exit preview
+            </Link>
+          </div>
+        ) : null}
+
         {statusMessage && (
           <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
             {statusMessage}
@@ -3766,24 +3824,110 @@ export default function LoanPackagingDashboardClient({
 
         {activeJourneyPhase === 'prequalify' ? (
           <div className="mt-1">
-            <BorrowerReadinessPanel
-              accessToken={accessToken}
-              isAuthenticated
-              onResultChange={handleReadinessResultChange}
-              onSaved={handleReadinessSaved}
-              onPhaseRequest={selectJourneyPhase}
-            />
+            {isAdminPreview ? (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Step 1 · Pre-qualify</p>
+                <h2 className="mt-2 text-2xl font-black text-slate-950">Borrower readiness snapshot</h2>
+                {readinessResult ? (
+                  <div className="mt-4 grid gap-3 md:grid-cols-4">
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-[11px] font-black uppercase tracking-[0.1em] text-slate-500">Readiness</p>
+                      <p className="mt-1 text-xl font-black text-slate-950">{readinessResult.score}/100</p>
+                      <p className="text-xs font-semibold text-slate-600">{readinessResult.label}</p>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-[11px] font-black uppercase tracking-[0.1em] text-slate-500">Estimated DSCR</p>
+                      <p className="mt-1 text-xl font-black text-slate-950">{readinessResult.dscr != null ? `${readinessResult.dscr.toFixed(2)}x` : '—'}</p>
+                      <p className="text-xs font-semibold text-slate-600">{readinessResult.completenessPct}% complete</p>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-[11px] font-black uppercase tracking-[0.1em] text-slate-500">Credit input</p>
+                      <p className="mt-1 text-xl font-black text-slate-950">{readinessResult.creditLabel}</p>
+                      <p className="text-xs font-semibold text-slate-600">Self-reported</p>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-[11px] font-black uppercase tracking-[0.1em] text-slate-500">Recommendation</p>
+                      <p className="mt-1 text-lg font-black text-slate-950">{readinessResult.recommendedPathLabel}</p>
+                    </div>
+                  </div>
+                ) : readinessInput?.skipped ? (
+                  <p className="mt-3 text-sm font-semibold text-slate-700">This borrower intentionally skipped pre-qualification.</p>
+                ) : (
+                  <p className="mt-3 text-sm font-semibold text-slate-700">No readiness inputs have been saved yet.</p>
+                )}
+                {readinessResult?.summary ? <p className="mt-4 max-w-4xl text-sm leading-6 text-slate-600">{readinessResult.summary}</p> : null}
+              </section>
+            ) : (
+              <BorrowerReadinessPanel
+                accessToken={accessToken}
+                isAuthenticated
+                onResultChange={handleReadinessResultChange}
+                onSaved={handleReadinessSaved}
+                onPhaseRequest={selectJourneyPhase}
+              />
+            )}
           </div>
         ) : activeJourneyPhase === 'validate' ? (
           <div className="mt-1 space-y-3">
-            <section className="rounded-2xl border border-cyan-200 bg-cyan-50 p-4">
-              <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate cash flow</p>
-              <h2 className="mt-2 text-2xl font-black text-cyan-950">Validate the numbers before lender outreach.</h2>
-              <p className="mt-2 max-w-4xl text-sm leading-6 text-cyan-900">
-                Use the quick check for a fast directional answer or switch to the bank-level review for multi-period financials, detailed debts, and a lender-style report. Completed analyses can feed the cover-letter and package consistency checks.
-              </p>
+            <section className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5">
+              <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate cash flow</p>
+                  <h2 className="mt-0.5 text-base font-black text-cyan-950">Validate the payment before lender outreach.</h2>
+                </div>
+                <p className="max-w-3xl text-xs leading-5 text-cyan-900 lg:text-right">
+                  Use the quick check for a directional answer or the bank-level review for multi-period financials, detailed debts, EBITDA, DSCR, and a lender-style report.
+                </p>
+              </div>
             </section>
-            {!accountReadinessSynced ? (
+            {isAdminPreview ? (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">Validation result</p>
+                    <p className="mt-1 text-2xl font-black text-slate-950">
+                      {validationComplete ? `${readinessInput?.validatedDscr?.toFixed(2)}x validated DSCR` : 'Not validated yet'}
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-slate-600">
+                      EBITDA: {formatCurrency(ebitdaDisplay)} · Latest cash-flow analysis: {dashboard?.latestCashFlowAnalysisId ? 'Available' : 'Not available'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm font-black text-cyan-900">
+                    Read-only admin view
+                  </div>
+                </div>
+                {dashboard?.cashFlowSummary?.years?.length ? (
+                  <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="min-w-full divide-y divide-slate-200 text-sm">
+                      <thead className="bg-slate-50 text-left text-[11px] font-black uppercase tracking-[0.08em] text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2">Period</th>
+                          <th className="px-3 py-2">Revenue</th>
+                          <th className="px-3 py-2">Net income</th>
+                          <th className="px-3 py-2">EBITDA</th>
+                          <th className="px-3 py-2">Debt service</th>
+                          <th className="px-3 py-2">DSCR</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {dashboard.cashFlowSummary.years.map((year) => (
+                          <tr key={year.label}>
+                            <td className="px-3 py-2 font-bold text-slate-900">{year.label}</td>
+                            <td className="px-3 py-2">{formatCurrency(year.revenue)}</td>
+                            <td className="px-3 py-2">{formatCurrency(year.netIncome)}</td>
+                            <td className="px-3 py-2">{formatCurrency(year.ebitda)}</td>
+                            <td className="px-3 py-2">{formatCurrency(year.debtService)}</td>
+                            <td className="px-3 py-2 font-bold">{year.dscr != null ? `${year.dscr.toFixed(2)}x` : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="mt-4 text-sm font-semibold text-slate-600">No bank-level cash-flow analysis is available for this borrower yet.</p>
+                )}
+              </section>
+            ) : !accountReadinessSynced ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold text-slate-600 shadow-sm">
                 Syncing your saved readiness details before opening validation...
               </div>
@@ -3794,6 +3938,20 @@ export default function LoanPackagingDashboardClient({
         ) : (
         <div className="mt-1">
           <div className="space-y-4">
+            {activeJourneyPhase === 'documents' ? (
+              <section className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
+                <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-800">Step 3 · Documents + templates</p>
+                    <h2 className="mt-0.5 text-lg font-black text-blue-950">Build the exact evidence checklist lenders expect.</h2>
+                  </div>
+                  <p className="max-w-3xl text-xs leading-5 text-blue-900 lg:text-right">
+                    Complete the loan profile once, then upload evidence or use guided templates. The checklist adapts to the loan purpose and use of funds.
+                  </p>
+                </div>
+              </section>
+            ) : null}
+
             <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'documents' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'loan-profile',
@@ -3813,7 +3971,7 @@ export default function LoanPackagingDashboardClient({
                     value={loanForm.businessName}
                     onChange={(event) => setLoanForm((previous) => ({ ...previous, businessName: event.target.value }))}
                     onBlur={() => {
-                      if (!userId) return;
+                      if (!userId || isAdminPreview) return;
                       const nextName = loanForm.businessName.trim();
                       void upsertTemplateSharedProfile(userId, { businessName: nextName, businessLegalName: nextName });
                       setSharedProfile((previous) => ({
@@ -3852,7 +4010,7 @@ export default function LoanPackagingDashboardClient({
                       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
                       <input
                         type="text"
-                        inputMode="numeric"
+                        inputMode="decimal"
                         value={loanForm.loanAmount}
                         onChange={(event) =>
                           setLoanForm((previous) => ({
@@ -4038,7 +4196,8 @@ export default function LoanPackagingDashboardClient({
                             inputMode="decimal"
                             value={financingEstimate.interestRate}
                             onChange={(event) => handleInterestRateChange(event.target.value)}
-                            className="w-[5ch] bg-transparent text-center text-lg font-semibold text-slate-900 outline-none"
+                            onBlur={handleInterestRateBlur}
+                            className="w-[6ch] bg-transparent text-center text-lg font-semibold text-slate-900 outline-none"
                             placeholder="8.00"
                           />
                           <span className="text-sm font-semibold text-slate-500">%</span>
@@ -4162,13 +4321,18 @@ export default function LoanPackagingDashboardClient({
                     Select them together, match each file to its checklist item, and upload the batch. Successful files are checked off automatically.
                   </p>
                 </div>
-                <label className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600">
+                <label
+                  className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition ${isAdminPreview ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-blue-600'}`}
+                  aria-disabled={isAdminPreview}
+                  title={isAdminPreview ? 'Uploads are disabled in read-only admin preview' : undefined}
+                >
                   <Upload className="h-4 w-4" />
                   Bulk Upload
                   <input
                     type="file"
                     multiple
                     className="hidden"
+                    disabled={isAdminPreview}
                     onChange={(event) => {
                       const files = Array.from(event.target.files ?? []);
                       if (files.length > 0) {
@@ -4254,7 +4418,9 @@ export default function LoanPackagingDashboardClient({
                           {isBrokerAgreementRequirement ? (
                             <button
                               onClick={() => router.push('/loan-brokering/agreement')}
-                              className="inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-[0.8rem] font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-100"
+                              disabled={isAdminPreview}
+                              title={isAdminPreview ? 'Agreement actions are disabled in read-only admin preview' : undefined}
+                              className="inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-[0.8rem] font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {document?.download_url ? 'Review Agreement' : 'Review & Sign Agreement'}
                             </button>
@@ -4263,14 +4429,20 @@ export default function LoanPackagingDashboardClient({
                           {requirement.template_key ? (
                             <button
                               onClick={() => openTemplateRoute(requirement, activeLegacyTemplateSubmission?.id ?? null)}
-                              className="inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-100"
+                              disabled={isAdminPreview}
+                              title={isAdminPreview ? 'Template editing is disabled in read-only admin preview' : undefined}
+                              className="inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {templateActionLabel}
                             </button>
                           ) : null}
 
                           {!isBrokerAgreementRequirement ? (
-                            <label className="inline-flex h-11 min-w-0 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-300 bg-blue-50 px-3 text-[0.8rem] font-semibold text-blue-700 shadow-sm transition hover:bg-blue-100">
+                            <label
+                              className={`inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-300 bg-blue-50 px-3 text-[0.8rem] font-semibold text-blue-700 shadow-sm transition ${isAdminPreview ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-blue-100'}`}
+                              aria-disabled={isAdminPreview}
+                              title={isAdminPreview ? 'Uploads are disabled in read-only admin preview' : undefined}
+                            >
                               <Upload className="h-3.5 w-3.5" />
                               {uploadingRequirementKey === requirement.requirement_key ? 'Uploading...' : 'Upload File'}
                               <input
@@ -4283,7 +4455,7 @@ export default function LoanPackagingDashboardClient({
                                     event.target.value = '';
                                   }
                                 }}
-                                disabled={uploadingRequirementKey === requirement.requirement_key}
+                                disabled={isAdminPreview || uploadingRequirementKey === requirement.requirement_key}
                               />
                             </label>
                           ) : null}
@@ -4312,7 +4484,7 @@ export default function LoanPackagingDashboardClient({
                                   current === requirement.requirement_key ? null : requirement.requirement_key,
                                 )
                               }
-                              disabled={isUpdatingPackageExclusion}
+                              disabled={isAdminPreview || isUpdatingPackageExclusion}
                               aria-haspopup="menu"
                               aria-expanded={menuOpen}
                               className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
@@ -4361,6 +4533,20 @@ export default function LoanPackagingDashboardClient({
                 </div>
               ) : null}
             </section>
+
+            {activeJourneyPhase === 'cover-letter' ? (
+              <section className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
+                <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-indigo-800">Step 4 · Cover letter</p>
+                    <h2 className="mt-0.5 text-lg font-black text-indigo-950">Turn the file into a clear lender-facing story.</h2>
+                  </div>
+                  <p className="max-w-3xl text-xs leading-5 text-indigo-900 lg:text-right">
+                    Guided questions reuse the loan profile, use of funds, validation, and research so the final narrative explains repayment without confusing lending jargon.
+                  </p>
+                </div>
+              </section>
+            ) : null}
 
             <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'cover-letter' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
@@ -4457,7 +4643,7 @@ export default function LoanPackagingDashboardClient({
                         <button
                           type="button"
                           onClick={handleResearchBusiness}
-                          disabled={researchingBusiness}
+                          disabled={isAdminPreview || researchingBusiness}
                           className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 lg:mt-5"
                         >
                           {researchingBusiness ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
@@ -4650,9 +4836,9 @@ export default function LoanPackagingDashboardClient({
                         Enter the 4-digit year the business began operating.
                       </span>
                       <input
-                        type="number"
-                        min="1900"
-                        max={CURRENT_YEAR}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
                         value={coverLetterForm.operatingHistory}
                         onChange={(event) =>
                           setCoverLetterForm((previous) => ({
@@ -4783,14 +4969,14 @@ export default function LoanPackagingDashboardClient({
                         Optional. This helps show business scale and operating capacity.
                       </span>
                       <input
-                        type="number"
-                        min="0"
-                        step="1"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
                         value={coverLetterForm.employeeCount}
                         onChange={(event) =>
                           setCoverLetterForm((previous) => ({
                             ...previous,
-                            employeeCount: event.target.value.replace(/[^\d]/g, ''),
+                            employeeCount: event.target.value.replace(/[^\d]/g, '').slice(0, 6),
                           }))
                         }
                         className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -5296,7 +5482,7 @@ export default function LoanPackagingDashboardClient({
                     <div className="flex flex-wrap gap-3">
                       <button
                         onClick={handleGenerateCoverLetter}
-                        disabled={generatingCoverLetter || !loanProfileComplete}
+                        disabled={isAdminPreview || generatingCoverLetter || !loanProfileComplete}
                         className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                       >
                         {generatingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -5305,7 +5491,7 @@ export default function LoanPackagingDashboardClient({
                       {dashboard?.privacy?.partnerManaged ? (
                         <button
                           onClick={handleSubmitCoverLetterForReview}
-                          disabled={submittingCoverLetterReview || coverLetterDraft.trim().length < 50 || (coverLetterReview.isPendingPartnerReview && !coverLetterChangedSinceLatestVersion)}
+                          disabled={isAdminPreview || submittingCoverLetterReview || coverLetterDraft.trim().length < 50 || (coverLetterReview.isPendingPartnerReview && !coverLetterChangedSinceLatestVersion)}
                           className="inline-flex items-center gap-2 rounded-lg border border-blue-700 bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
                         >
                           {submittingCoverLetterReview ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -5319,7 +5505,7 @@ export default function LoanPackagingDashboardClient({
                       {!dashboard?.privacy?.coverLetterReviewRequired ? (
                         <button
                           onClick={handleApproveCoverLetter}
-                          disabled={approvingCoverLetter || coverLetterDraft.trim().length < 50}
+                          disabled={isAdminPreview || approvingCoverLetter || coverLetterDraft.trim().length < 50}
                           className="inline-flex items-center gap-2 rounded-lg border border-slate-400 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                         >
                           {approvingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -5373,7 +5559,7 @@ export default function LoanPackagingDashboardClient({
                           <button
                             type="button"
                             onClick={() => void handleSaveCoverLetterDraft()}
-                            disabled={savingCoverLetterDraft || coverLetterDraft.trim().length < 50 || !coverLetterHasUnsavedChanges}
+                            disabled={isAdminPreview || savingCoverLetterDraft || coverLetterDraft.trim().length < 50 || !coverLetterHasUnsavedChanges}
                             className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {savingCoverLetterDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
@@ -5412,7 +5598,7 @@ export default function LoanPackagingDashboardClient({
                         <button
                           type="button"
                           onClick={() => void handleReviseCoverLetter()}
-                          disabled={revisingCoverLetter || coverLetterDraft.trim().length < 50 || coverLetterRevisionInstructions.trim().length < 3}
+                          disabled={isAdminPreview || revisingCoverLetter || coverLetterDraft.trim().length < 50 || coverLetterRevisionInstructions.trim().length < 3}
                           className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {revisingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -5480,6 +5666,20 @@ export default function LoanPackagingDashboardClient({
               ) : null}
             </section>
 
+            {activeJourneyPhase === 'deliver' ? (
+              <section className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">Step 5 · Deliver + find a deal</p>
+                    <h2 className="mt-0.5 text-lg font-black text-emerald-950">Package the file and choose the right delivery path.</h2>
+                  </div>
+                  <p className="max-w-3xl text-xs leading-5 text-emerald-900 lg:text-right">
+                    Download the organized ZIP, share secure lender access, or submit for brokered outreach when you want help finding and managing lender conversations.
+                  </p>
+                </div>
+              </section>
+            ) : null}
+
             <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'deliver' ? 'hidden' : ''}`}>
               {renderWorkflowSectionHeader(
                 'package',
@@ -5534,7 +5734,7 @@ export default function LoanPackagingDashboardClient({
                       <button
                         type="button"
                         onClick={() => void handleSubmitBrokerPackage()}
-                        disabled={submittingBrokerPackage || brokerPackageSubmitted || !documentsComplete || !coverLetterComplete}
+                        disabled={isAdminPreview || submittingBrokerPackage || brokerPackageSubmitted || !documentsComplete || !coverLetterComplete}
                         className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-400"
                       >
                         {submittingBrokerPackage ? <Loader2 className="h-4 w-4 animate-spin" /> : brokerPackageSubmitted ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
@@ -5610,7 +5810,7 @@ export default function LoanPackagingDashboardClient({
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       onClick={handleBuildPackage}
-                      disabled={buildingPackage || downloadingPackage || !documentsComplete || !coverLetterComplete}
+                      disabled={isAdminPreview || buildingPackage || downloadingPackage || !documentsComplete || !coverLetterComplete}
                       className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                     >
                       {buildingPackage || downloadingPackage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />}
@@ -5738,11 +5938,12 @@ export default function LoanPackagingDashboardClient({
                       <label className="space-y-1 text-sm">
                         <span className="font-semibold text-slate-700">Expires In (Days)</span>
                         <input
-                          type="number"
-                          min="1"
-                          max="90"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={2}
                           value={lenderExpiresInDays}
-                          onChange={(event) => setLenderExpiresInDays(event.target.value)}
+                          onChange={(event) => setLenderExpiresInDays(event.target.value.replace(/[^\d]/g, '').slice(0, 2))}
+                          onBlur={() => setLenderExpiresInDays((current) => String(Math.min(Math.max(Number(current) || 14, 1), 90)))}
                           className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
                       </label>
@@ -5750,7 +5951,7 @@ export default function LoanPackagingDashboardClient({
 
                     <button
                       onClick={handleCreateLenderLink}
-                      disabled={creatingLenderLink}
+                      disabled={isAdminPreview || creatingLenderLink}
                       className="inline-flex items-center gap-2 rounded-lg border border-blue-400 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-60"
                     >
                       {creatingLenderLink ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
@@ -5955,12 +6156,14 @@ export default function LoanPackagingDashboardClient({
         </DialogContent>
       </Dialog>
 
-      <ContextAssistant
-        scope="loan_packaging_dashboard"
-        loanRequestId={dashboard?.loanRequest?.id ?? null}
-        title="Loan Packaging Assistant"
-        description="Ask what to do next, how lender requirements work, or how to strengthen this package before submission."
-      />
+      {!isAdminPreview ? (
+        <ContextAssistant
+          scope="loan_packaging_dashboard"
+          loanRequestId={dashboard?.loanRequest?.id ?? null}
+          title="Loan Packaging Assistant"
+          description="Ask what to do next, how lender requirements work, or how to strengthen this package before submission."
+        />
+      ) : null}
 
       {dashboardLoading ? (
         <div className="fixed bottom-24 right-6 rounded-full bg-slate-900 text-white px-4 py-2 shadow-lg flex items-center gap-2 text-sm">

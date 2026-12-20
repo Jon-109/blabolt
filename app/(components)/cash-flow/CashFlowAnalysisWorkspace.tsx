@@ -34,10 +34,13 @@ import {
   calculateFinancialSummary,
   normalizeFinancialsPayload,
   parseCurrencyLike,
+  getYtdMonthNumber,
+  selectValidatedEbitda,
 } from '@/lib/financial/calculations';
 import { calculateMonthlyLoanPayment, getDscrBand, loanPurposes } from '@/lib/financial/dscr';
 import { BORROWER_READINESS_STORAGE_KEY, calculateBorrowerReadiness, getCalculatorLoanPurposeKey, type BorrowerReadinessInput } from '@/lib/borrower-readiness';
 import { normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
+import { formatCurrencyInput as formatSharedCurrencyInput, sanitizeCurrencyInput } from '@/lib/currency-input';
 
 const STORAGE_KEY = 'bank-level-cash-flow-draft-v1';
 const YEARS = ['2024', '2025', '2026YTD'] as const;
@@ -115,48 +118,103 @@ const blankNoDebtCategories = (): Record<DebtCategory, boolean> => ({
 });
 
 const formatCurrencyInput = (value: string) => {
-  const digits = value.replace(/[^\d]/g, '');
-  return digits ? `$${Number(digits).toLocaleString('en-US')}` : '';
+  const formatted = formatSharedCurrencyInput(value);
+  return formatted ? `$${formatted}` : '';
 };
 
 const formatMoney = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`;
 
 const latestFullMonth = () => String(Math.max(1, new Date().getMonth())).padStart(2, '0');
 
-function CurrencyInput({ value, onChange, id, invalid = false }: { value: string; onChange: (value: string) => void; id: string; invalid?: boolean }) {
+function CurrencyInput({ value, onChange, id, invalid = false, max, ariaLabel }: { value: string; onChange: (value: string) => void; id: string; invalid?: boolean; max?: number; ariaLabel?: string }) {
   return (
     <input
       id={id}
       value={formatCurrencyInput(value)}
-      onChange={(event) => onChange(event.target.value.replace(/[^\d]/g, ''))}
-      inputMode="numeric"
+      onChange={(event) => onChange(sanitizeCurrencyInput(event.target.value, { max }))}
+      inputMode="decimal"
       placeholder="$0"
       className={`h-11 w-full rounded-xl border bg-white px-3 font-mono text-sm text-slate-900 outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${invalid ? 'border-rose-400' : 'border-slate-300'}`}
+      aria-label={ariaLabel}
+    />
+  );
+}
+
+function DerivedDownPaymentInput({ calculatedAmount, onChange, id }: { calculatedAmount: number; onChange: (value: string) => void; id: string }) {
+  const [focused, setFocused] = useState(false);
+  const [draftValue, setDraftValue] = useState(calculatedAmount > 0 ? String(calculatedAmount) : '');
+
+  useEffect(() => {
+    if (!focused) {
+      setDraftValue(calculatedAmount > 0 ? String(calculatedAmount) : '');
+    }
+  }, [calculatedAmount, focused]);
+
+  return (
+    <input
+      id={id}
+      value={formatCurrencyInput(draftValue)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setDraftValue(calculatedAmount > 0 ? String(calculatedAmount) : '');
+      }}
+      onChange={(event) => {
+        const sanitized = sanitizeCurrencyInput(event.target.value, { max: 10_000_000 });
+        setDraftValue(sanitized);
+        onChange(sanitized);
+      }}
+      inputMode="decimal"
+      placeholder="$0"
+      className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100"
     />
   );
 }
 
 function ModeSelector({ mode, onChange }: { mode: AnalysisMode; onChange: (mode: AnalysisMode) => void }) {
+  const options = [
+    {
+      id: 'quick' as const,
+      title: 'Quick DSCR check',
+      description: 'Fast directional answer for exploring a request.',
+      badges: ['60 seconds', 'Income + debt'],
+      selectedLabel: 'Selected',
+      icon: LineChart,
+    },
+    {
+      id: 'bank' as const,
+      title: 'Bank-level cash-flow analysis',
+      description: 'Multi-period financials, debts, EBITDA, DSCR, and report.',
+      badges: ['2 years + YTD', 'PDF-ready'],
+      selectedLabel: 'Selected',
+      icon: Landmark,
+    },
+  ];
+
   return (
-    <div className="grid gap-3 rounded-[1.5rem] border border-slate-200 bg-slate-100 p-2 sm:grid-cols-2" role="tablist" aria-label="Choose cash-flow analysis depth">
-      <button type="button" role="tab" aria-selected={mode === 'quick'} onClick={() => onChange('quick')} className={`relative rounded-2xl border p-4 text-left transition ${mode === 'quick' ? 'border-cyan-700 bg-white shadow-[0_14px_30px_-24px_rgba(8,145,178,0.8)] ring-2 ring-cyan-700/10' : 'border-transparent bg-transparent hover:bg-white/70'}`}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-800"><LineChart className="h-5 w-5" /></span><p className="text-base font-black text-slate-950">Quick DSCR check</p></div>
-          {mode === 'quick' ? <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-cyan-900"><Check className="h-3 w-3" />Selected</span> : null}
-        </div>
-        <p className="mt-2 text-sm leading-5 text-slate-600">A fast, high-level estimate for exploring a potential loan request.</p>
-        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-bold text-slate-600"><span className="rounded-full bg-slate-100 px-2 py-1">About 60 seconds</span><span className="rounded-full bg-slate-100 px-2 py-1">Current income + debt</span><span className="rounded-full bg-slate-100 px-2 py-1">High-level DSCR</span></div>
-      </button>
-      <button type="button" role="tab" aria-selected={mode === 'bank'} onClick={() => onChange('bank')} className={`relative rounded-2xl border p-4 text-left transition ${mode === 'bank' ? 'border-[#0b3345] bg-[#0b3345] text-white shadow-[0_18px_38px_-26px_rgba(8,51,69,0.85)] ring-2 ring-cyan-700/10' : 'border-transparent bg-transparent hover:bg-white/70'}`}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3"><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${mode === 'bank' ? 'bg-white/10 text-amber-300' : 'bg-cyan-50 text-cyan-800'}`}><Landmark className="h-5 w-5" /></span><p className={`text-base font-black ${mode === 'bank' ? 'text-white' : 'text-slate-950'}`}>Bank-level cash-flow analysis</p></div>
-          <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-black uppercase tracking-[0.1em] ${mode === 'bank' ? 'bg-emerald-300 text-emerald-950' : 'bg-emerald-100 text-emerald-900'}`}>{mode === 'bank' ? 'Selected' : 'Most complete'}</span>
-        </div>
-        <p className={`mt-2 text-sm leading-5 ${mode === 'bank' ? 'text-slate-200' : 'text-slate-600'}`}>A deeper review for preparing a real request and seeing what a lender may evaluate.</p>
-        <div className={`mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-bold ${mode === 'bank' ? 'text-cyan-50' : 'text-slate-600'}`}><span className={`rounded-full px-2 py-1 ${mode === 'bank' ? 'bg-white/10' : 'bg-slate-100'}`}>2 years + YTD</span><span className={`rounded-full px-2 py-1 ${mode === 'bank' ? 'bg-white/10' : 'bg-slate-100'}`}>Debt summary included</span><span className={`rounded-full px-2 py-1 ${mode === 'bank' ? 'bg-white/10' : 'bg-slate-100'}`}>PDF-ready report</span></div>
-      </button>
+    <div className="grid gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 sm:grid-cols-2" role="tablist" aria-label="Choose cash-flow analysis depth">
+      {options.map((option) => {
+        const Icon = option.icon;
+        const selected = mode === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            onClick={() => onChange(option.id)}
+            title={option.description}
+            className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-center transition ${selected ? 'border-[#0b3345] bg-[#0b3345] text-white shadow-sm' : 'border-transparent bg-white/70 text-slate-950 hover:bg-white'}`}
+          >
+            <Icon className={`h-4 w-4 shrink-0 ${selected ? 'text-amber-300' : 'text-cyan-800'}`} />
+            <span className={`truncate text-sm font-black ${selected ? 'text-white' : 'text-slate-950'}`}>{option.title}</span>
+            <span className={`hidden rounded-full px-1.5 py-0.5 text-[10px] font-bold lg:inline ${selected ? 'bg-white/10 text-slate-200' : 'bg-slate-100 text-slate-600'}`}>{option.badges[0]}</span>
+          </button>
+        );
+      })}
     </div>
   );
+
 }
 
 function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () => void }) {
@@ -231,7 +289,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
         setLoanInfo((current) => ({
           ...current,
           loanPurpose: calculatorPurposeKey ?? current.loanPurpose,
-          requestedAmount: readinessInput?.loanAmount != null ? String(Math.round(readinessInput.loanAmount)) : current.requestedAmount,
+          requestedAmount: readinessInput?.loanAmount != null ? String(readinessInput.loanAmount) : current.requestedAmount,
           termMonths: readinessInput?.termMonths != null ? String(readinessInput.termMonths) : current.termMonths || String(purpose?.defaultTerm ?? ''),
           interestRate: readinessInput?.interestRatePct != null ? String(readinessInput.interestRatePct) : current.interestRate || String((purpose?.defaultRate ?? 0) * 100),
           downPaymentPercent: readinessInput?.downPaymentPct != null ? String(readinessInput.downPaymentPct) : current.downPaymentPercent || String((purpose?.defaultDownPaymentPct ?? 0) * 100),
@@ -251,7 +309,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
           .map(([category, payment, description]) => ({
             category,
             description,
-            monthlyPayment: String(Math.round(payment ?? 0)),
+            monthlyPayment: String(payment ?? 0),
             originalLoanAmount: '',
             outstandingBalance: '',
             notes: 'Prefilled from the quick DSCR check. Review and update the details before relying on the analysis.',
@@ -261,7 +319,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
           readinessDebtEntries.push({
             category: 'OTHER',
             description: 'Existing business debt payments',
-            monthlyPayment: String(Math.round(readinessInput.currentMonthlyDebtService ?? 0)),
+            monthlyPayment: String(readinessInput.currentMonthlyDebtService ?? 0),
             originalLoanAmount: '',
             outstandingBalance: '',
             notes: 'Prefilled as one combined amount from the pre-qualification step. Break this into the correct debt categories before relying on the analysis.',
@@ -394,7 +452,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
   const isInterestOnly = selectedBankPurpose?.paymentMode === 'interest_only';
   const isLineOfCredit = loanInfo.loanPurpose === 'Line of Credit';
   const downPaymentPercent = isLineOfCredit ? 0 : Math.min(Math.max(Number(loanInfo.downPaymentPercent) || 0, 0), 100);
-  const downPaymentAmount = isLineOfCredit ? 0 : Math.min(Math.round(requestedAmount * (downPaymentPercent / 100)), requestedAmount);
+  const downPaymentAmount = isLineOfCredit ? 0 : Math.min(Math.round(requestedAmount * (downPaymentPercent / 100) * 100) / 100, requestedAmount);
   const financedAmount = isLineOfCredit ? requestedAmount : Math.max(requestedAmount - downPaymentAmount, 0);
   const estimatedMonthlyPayment = financedAmount > 0 && interestRate > 0
     ? Math.round(calculateMonthlyLoanPayment(financedAmount, interestRate / 100, termMonths, isInterestOnly))
@@ -543,7 +601,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
   const handleDownPaymentAmountChange = (value: string) => {
     const amount = Math.min(parseCurrencyLike(value), requestedAmount);
     const percent = requestedAmount > 0 ? (amount / requestedAmount) * 100 : 0;
-    setLoanInfo((current) => ({ ...current, downPaymentPercent: String(Number(percent.toFixed(2))) }));
+    setLoanInfo((current) => ({ ...current, downPaymentPercent: String(Number(percent.toFixed(6))) }));
     setReportReady(false);
   };
 
@@ -595,8 +653,9 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
   };
 
   const ytdDscr = dscrMap['2026YTD'] ?? 0;
-  const ytdMonths = Number(ytdMonth) || 1;
+  const ytdMonths = getYtdMonthNumber(ytdMonth) || 1;
   const monthlyCashFlow = payload.year2026YTD.summary.adjustedEbitda / ytdMonths;
+  const validatedEbitda = selectValidatedEbitda(payload);
   const totalMonthlyDebt = debtMetrics.debtSummary.monthlyDebtService + estimatedMonthlyPayment;
   const emailDscr = ytdDscr;
   const canEmailResult = Number.isFinite(emailDscr) && Number.isFinite(monthlyCashFlow) && totalMonthlyDebt > 0 && requestedAmount > 0;
@@ -611,12 +670,13 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
         ...existing,
         loanPurpose: normalizeLoanPurpose(loanInfo.loanPurpose) ?? loanInfo.loanPurpose ?? existing.loanPurpose ?? null,
         loanAmount: requestedAmount || existing.loanAmount || null,
-        monthlyNetIncome: Number.isFinite(monthlyCashFlow) ? Math.round(monthlyCashFlow) : existing.monthlyNetIncome ?? null,
+        monthlyNetIncome: Number.isFinite(monthlyCashFlow) ? Math.round(monthlyCashFlow * 100) / 100 : existing.monthlyNetIncome ?? null,
         currentMonthlyDebtService: debtMetrics.debtSummary.monthlyDebtService,
         termMonths: Number.isFinite(termMonths) && termMonths > 0 ? termMonths : existing.termMonths ?? null,
         interestRatePct: Number.isFinite(interestRate) && interestRate > 0 ? interestRate : existing.interestRatePct ?? null,
         downPaymentPct: Number.isFinite(downPaymentPercent) ? downPaymentPercent : existing.downPaymentPct ?? null,
         validatedDscr: emailDscr,
+        validatedEbitda,
       };
 
       window.localStorage.setItem(
@@ -643,6 +703,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
     reportReady,
     requestedAmount,
     termMonths,
+    validatedEbitda,
   ]);
 
   const tabs: Array<{ id: BankTab; number: number; label: string; sublabel: string }> = [
@@ -652,10 +713,10 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
   ];
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl border border-cyan-200 bg-cyan-50/70 p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
-        <div className="flex items-start gap-3"><Save className="mt-0.5 h-5 w-5 shrink-0 text-cyan-800" /><div><p className="text-sm font-black text-slate-950">Start now. No account required.</p><p className="mt-1 text-xs leading-5 text-slate-600">{isSignedIn ? 'Your inputs save automatically to your account so you can resume on another device.' : 'Your inputs save in this browser. Sign in to save them to your account and resume later.'}</p></div></div>
-        {!isSignedIn ? <Link href="/login?redirectTo=%2Floan-packaging%3Fphase%3Dvalidate" className="mt-3 inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-700 bg-white px-4 py-2.5 text-xs font-black text-cyan-900 hover:bg-cyan-100 sm:mt-0"><LockKeyhole className="h-3.5 w-3.5" />Sign In To Save</Link> : <span className={`mt-3 inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold sm:mt-0 ${accountSaveStatus === 'error' ? 'bg-rose-100 text-rose-900' : 'bg-emerald-100 text-emerald-900'}`}><CheckCircle2 className="h-4 w-4" />{accountSaveStatus === 'saving' ? 'Saving To Account' : accountSaveStatus === 'error' ? 'Account Save Failed' : accountSaveStatus === 'saved' ? 'Saved To Account' : 'Signed In'}</span>}
+    <div className="space-y-3">
+      <section className="flex flex-col gap-2 rounded-xl border border-cyan-200 bg-cyan-50/70 px-3 py-1.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-2"><Save className="h-4 w-4 shrink-0 text-cyan-800" /><p className="truncate text-xs leading-5 text-slate-700"><span className="font-black text-slate-950">Autosave:</span> {isSignedIn ? 'inputs save to your account.' : 'inputs save in this browser only.'}</p></div>
+        {!isSignedIn ? <Link href="/login?redirectTo=%2Floan-packaging%3Fphase%3Dvalidate" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-700 bg-white px-3 py-1.5 text-[11px] font-black text-cyan-900 hover:bg-cyan-100"><LockKeyhole className="h-3.5 w-3.5" />Sign In To Save</Link> : <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${accountSaveStatus === 'error' ? 'bg-rose-100 text-rose-900' : 'bg-emerald-100 text-emerald-900'}`}><CheckCircle2 className="h-3.5 w-3.5" />{accountSaveStatus === 'saving' ? 'Saving To Account' : accountSaveStatus === 'error' ? 'Account Save Failed' : accountSaveStatus === 'saved' ? 'Saved To Account' : 'Signed In'}</span>}
       </section>
 
       <div className="grid gap-2 sm:grid-cols-3" role="tablist" aria-label="Bank-level analysis steps">
@@ -663,9 +724,9 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
           const selected = activeTab === tab.id;
           const complete = tab.id === 'financials' ? activeTab !== 'financials' : tab.id === 'adjustments' ? !missingAdjustments && !missingLoan : debtsComplete;
           return (
-            <button key={tab.id} type="button" role="tab" aria-selected={selected} onClick={() => selectTab(tab.id)} className={`flex min-h-16 items-center gap-3 rounded-2xl border p-3 text-left transition ${selected ? 'border-slate-950 bg-slate-950 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'}`}>
-              <span className={`shrink-0 rounded-lg px-2 py-1.5 text-[10px] font-black uppercase tracking-[0.08em] ${selected ? 'bg-amber-300 text-slate-950' : 'bg-slate-100 text-slate-600'}`}>Step {tab.number}</span>
-              <span className="min-w-0 flex-1"><span className="block text-sm font-black">{tab.label}</span><span className={`mt-0.5 block text-[11px] leading-4 ${selected ? 'text-slate-300' : 'text-slate-500'}`}>{tab.sublabel}</span></span>
+            <button key={tab.id} type="button" role="tab" aria-selected={selected} onClick={() => selectTab(tab.id)} title={tab.sublabel} className={`flex min-h-10 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition ${selected ? 'border-slate-950 bg-slate-950 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400'}`}>
+              <span className={`shrink-0 rounded-md px-1.5 py-1 text-[10px] font-black uppercase tracking-[0.06em] ${selected ? 'bg-amber-300 text-slate-950' : 'bg-slate-100 text-slate-600'}`}>Step {tab.number}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-black">{tab.label}</span>
               {complete ? <Check className={`h-4 w-4 shrink-0 ${selected ? 'text-emerald-300' : 'text-emerald-600'}`} /> : null}
             </button>
           );
@@ -684,14 +745,14 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
               <table className="w-full min-w-[800px] table-fixed border-separate border-spacing-0">
                 <colgroup><col /><col className="w-[150px]" /><col className="w-[150px]" /><col className="w-[170px]" /></colgroup>
                 <thead><tr className="bg-white text-left text-[11px] font-black uppercase tracking-[0.12em] text-slate-500"><th className="sticky left-0 z-10 border-b border-slate-200 bg-white px-5 py-4">Financial line item</th>{YEARS.map((year) => <th key={year} className="border-b border-slate-200 px-3 py-4">{yearLabels[year]}</th>)}</tr></thead>
-                <tbody>{coreFields.map((field) => <tr key={field.key} className="align-top"><td className="sticky left-0 z-10 border-b border-slate-200 bg-white px-5 py-4"><p className="text-sm font-black text-slate-900">{field.label}</p><p className="mt-1 text-xs leading-5 text-slate-600">{field.description}</p><p className="mt-1.5 text-xs leading-5 text-slate-500"><strong>Where to find it:</strong> {field.source}</p></td>{YEARS.map((year) => <td key={year} className="border-b border-slate-200 px-3 py-4"><CurrencyInput id={`${year}-${field.key}-bank`} value={financials[year][field.key]} onChange={(value) => setFinancialValue(year, field.key, value)} /></td>)}</tr>)}</tbody>
+                <tbody>{coreFields.map((field) => <tr key={field.key} className="align-top"><td className="sticky left-0 z-10 border-b border-slate-200 bg-white px-5 py-4"><p className="text-sm font-black text-slate-900">{field.label}</p><p className="mt-1 text-xs leading-5 text-slate-600">{field.description}</p><p className="mt-1.5 text-xs leading-5 text-slate-500"><strong>Where to find it:</strong> {field.source}</p></td>{YEARS.map((year) => <td key={year} className="border-b border-slate-200 px-3 py-4"><CurrencyInput id={`${year}-${field.key}-bank`} ariaLabel={`${yearLabels[year]} ${field.label}`} value={financials[year][field.key]} onChange={(value) => setFinancialValue(year, field.key, value)} /></td>)}</tr>)}</tbody>
               </table>
             </div>
           </section>
         </div>
       ) : null}
 
-      {activeTab === 'debts' ? <BusinessDebtsStep ref={debtRef} initialData={debts} initialNoDebtCategories={noDebtCategories} onNoDebtCategoriesChange={setNoDebtCategories} onFormDataChange={(value) => { setDebts(value); setReportReady(false); }} showCompletionProgress onNext={() => undefined} onBack={() => undefined} /> : null}
+      {activeTab === 'debts' ? <BusinessDebtsStep ref={debtRef} initialData={debts} initialNoDebtCategories={noDebtCategories} onNoDebtCategoriesChange={setNoDebtCategories} onFormDataChange={(value) => { setDebts(value); setReportReady(false); }} showCompletionProgress={false} onNext={() => undefined} onBack={() => undefined} /> : null}
 
       {activeTab === 'adjustments' ? (
         <div className="space-y-5">
@@ -699,15 +760,15 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
             <div className="flex items-start gap-3"><BadgeDollarSign className="mt-1 h-5 w-5 shrink-0 text-cyan-800" /><div><h3 className="text-xl font-black text-slate-950">Loan Request</h3><p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">Choose how the funds will be used and enter the requested amount. We will apply common assumptions for that loan type and estimate the payment automatically. You can adjust every assumption below.</p></div></div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><label className="text-xs font-bold text-slate-700" htmlFor="bank-loan-purpose">Loan Purpose</label><Select value={loanInfo.loanPurpose} onValueChange={handleBankPurposeChange}><SelectTrigger id="bank-loan-purpose" className={`mt-1.5 h-auto min-h-12 rounded-xl bg-white px-3 py-2 text-left ${showErrors && !loanInfo.loanPurpose ? 'border-rose-400' : 'border-slate-300'}`}><div className="min-w-0"><span className="block text-sm font-semibold text-slate-950">{selectedBankPurpose?.title ?? 'Choose A Loan Purpose'}</span><span className="mt-0.5 block text-xs leading-4 text-slate-500">{selectedBankPurpose?.description ?? 'Select The Option That Best Describes How The Funds Will Be Used.'}</span></div></SelectTrigger><SelectContent className="max-h-[420px] rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl">{Object.entries(loanPurposes).map(([purpose, config]) => <SelectItem key={purpose} value={purpose} className="rounded-xl py-3 pl-9 pr-3 focus:bg-slate-50"><div><span className="block text-sm font-semibold text-slate-950">{config.title}</span><span className="mt-0.5 block text-xs leading-5 text-slate-500">{config.menuSubtitle}</span></div></SelectItem>)}</SelectContent></Select></div>
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><label className="text-xs font-bold text-slate-700">Project / Funding Need<CurrencyInput id="bank-requested-amount" value={loanInfo.requestedAmount} onChange={(value) => { setLoanInfo((current) => ({ ...current, requestedAmount: value })); setReportReady(false); }} invalid={showErrors && requestedAmount <= 0} /></label><p className="mt-1.5 text-xs leading-5 text-slate-500">Enter the total project cost or funding need before any down payment or equity injection.</p></div>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><label className="text-xs font-bold text-slate-700">Project / Funding Need<CurrencyInput id="bank-requested-amount" max={10_000_000} value={loanInfo.requestedAmount} onChange={(value) => { setLoanInfo((current) => ({ ...current, requestedAmount: value })); setReportReady(false); }} invalid={showErrors && requestedAmount <= 0} /></label><p className="mt-1.5 text-xs leading-5 text-slate-500">Enter the total project cost or funding need before any down payment or equity injection.</p></div>
             </div>
 
             {selectedBankPurpose && requestedAmount > 0 ? (
               <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                <label className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Interest Rate</span><span className="relative mt-2 block"><input value={loanInfo.interestRate} onChange={(event) => { setLoanInfo((current) => ({ ...current, interestRate: event.target.value.replace(/[^\d.]/g, '') })); setReportReady(false); }} inputMode="decimal" className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 pr-8 text-sm font-bold text-slate-950 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">%</span></span></label>
-                <label className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Down Payment Percentage</span>{isLineOfCredit ? <p className="mt-3 text-base font-black text-slate-950">0%</p> : <span className="relative mt-2 block"><input value={loanInfo.downPaymentPercent} onChange={(event) => { const value = Math.min(Math.max(Number(event.target.value.replace(/[^\d.]/g, '')) || 0, 0), 100); setLoanInfo((current) => ({ ...current, downPaymentPercent: String(value) })); setReportReady(false); }} inputMode="decimal" className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 pr-8 text-sm font-bold text-slate-950 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">%</span></span>}</label>
-                <label className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Down Payment Amount</span>{isLineOfCredit ? <p className="mt-3 text-base font-black text-slate-950">$0</p> : <span className="mt-2 block"><CurrencyInput id="bank-down-payment-amount" value={String(downPaymentAmount)} onChange={handleDownPaymentAmountChange} /></span>}</label>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Term</span><div className="mt-2 grid grid-cols-2 gap-1.5"><label className="text-[10px] font-semibold text-slate-500">Years<input value={termYears} onChange={(event) => updateTerm(Math.min(Math.max(Number(event.target.value) || 0, 0), 40), remainingTermMonths)} inputMode="numeric" className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold text-slate-950 outline-none focus:border-cyan-600" /></label><label className="text-[10px] font-semibold text-slate-500">Months<select value={remainingTermMonths} onChange={(event) => updateTerm(termYears, Number(event.target.value))} className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold text-slate-950 outline-none focus:border-cyan-600">{Array.from({ length: 12 }, (_, month) => <option key={month} value={month}>{month}</option>)}</select></label></div></div>
+                <label className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Interest Rate</span><span className="relative mt-2 block"><input value={loanInfo.interestRate} onChange={(event) => { const sanitizedRate = sanitizeCurrencyInput(event.target.value, { max: 100 }); setLoanInfo((current) => ({ ...current, interestRate: sanitizedRate })); setReportReady(false); }} inputMode="decimal" className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 pr-8 text-sm font-bold text-slate-950 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">%</span></span></label>
+                <label className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Down Payment Percentage</span>{isLineOfCredit ? <p className="mt-3 text-base font-black text-slate-950">0%</p> : <span className="relative mt-2 block"><input value={loanInfo.downPaymentPercent} onChange={(event) => { const value = sanitizeCurrencyInput(event.target.value, { max: 100 }); setLoanInfo((current) => ({ ...current, downPaymentPercent: value })); setReportReady(false); }} inputMode="decimal" className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 pr-8 text-sm font-bold text-slate-950 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">%</span></span>}</label>
+                <label className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Down Payment Amount</span>{isLineOfCredit ? <p className="mt-3 text-base font-black text-slate-950">$0</p> : <span className="mt-2 block"><DerivedDownPaymentInput id="bank-down-payment-amount" calculatedAmount={downPaymentAmount} onChange={handleDownPaymentAmountChange} /></span>}</label>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Term</span><div className="mt-2 grid grid-cols-2 gap-1.5"><label className="text-[10px] font-semibold text-slate-500">Years<input value={termYears} onChange={(event) => updateTerm(Math.min(Math.max(Number(event.target.value.replace(/[^\d]/g, '').slice(0, 2)) || 0, 0), 40), remainingTermMonths)} inputMode="numeric" className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold text-slate-950 outline-none focus:border-cyan-600" /></label><label className="text-[10px] font-semibold text-slate-500">Months<select value={remainingTermMonths} onChange={(event) => updateTerm(termYears, Number(event.target.value))} className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold text-slate-950 outline-none focus:border-cyan-600">{Array.from({ length: 12 }, (_, month) => <option key={month} value={month}>{month}</option>)}</select></label></div></div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><span className="text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-700">Estimated Monthly Payment</span><p className="mt-2 text-xl font-black tracking-[-0.03em] text-emerald-950">{formatMoney(estimatedMonthlyPayment)}</p><p className="mt-1 text-[10px] leading-4 text-emerald-800">Estimated Financed Amount: {formatMoney(financedAmount)}</p></div>
               </div>
             ) : <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-center text-xs font-semibold text-slate-500">Choose A Loan Purpose And Enter A Requested Amount To See The Estimated Terms And Payment.</p>}
@@ -719,7 +780,7 @@ function BankLevelAnalysis({ onContinueToPackage }: { onContinueToPackage?: () =
           </section>
 
           <section className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm">
-            <div className="overflow-x-auto"><table className="w-full min-w-[800px] table-fixed border-separate border-spacing-0"><colgroup><col /><col className="w-[150px]" /><col className="w-[150px]" /><col className="w-[170px]" /></colgroup><thead><tr className="bg-slate-50 text-left text-[11px] font-black uppercase tracking-[0.12em] text-slate-500"><th className="sticky left-0 z-10 border-b border-slate-200 bg-slate-50 px-5 py-4">Adjustment</th>{YEARS.map((year) => <th key={year} className="border-b border-slate-200 px-3 py-4">{yearLabels[year]}</th>)}</tr></thead><tbody>{adjustmentFields.map((field) => <tr key={field.key} className="align-top"><td className="sticky left-0 z-10 border-b border-slate-200 bg-white px-5 py-4"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-800" /><div><h4 className="text-sm font-black text-slate-950">{field.label}</h4><p className="mt-1 text-xs leading-5 text-slate-600">{field.description}</p><p className="mt-1 text-xs leading-5 text-slate-500">{field.examples}</p><p className="mt-2 text-xs font-semibold leading-5 text-slate-700">How it affects the analysis: {field.effect}</p></div></div></td>{YEARS.map((year) => <td key={year} className="border-b border-slate-200 px-3 py-4"><CurrencyInput id={`${year}-${field.key}-bank`} value={financials[year][field.key]} onChange={(value) => setFinancialValue(year, field.key, value)} invalid={showErrors && financials[year][field.key] === ''} />{showErrors && financials[year][field.key] === '' ? <p className="mt-1 text-[11px] font-bold text-rose-600">Enter $0 if none.</p> : null}</td>)}</tr>)}</tbody></table></div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[800px] table-fixed border-separate border-spacing-0"><colgroup><col /><col className="w-[150px]" /><col className="w-[150px]" /><col className="w-[170px]" /></colgroup><thead><tr className="bg-slate-50 text-left text-[11px] font-black uppercase tracking-[0.12em] text-slate-500"><th className="sticky left-0 z-10 border-b border-slate-200 bg-slate-50 px-5 py-4">Adjustment</th>{YEARS.map((year) => <th key={year} className="border-b border-slate-200 px-3 py-4">{yearLabels[year]}</th>)}</tr></thead><tbody>{adjustmentFields.map((field) => <tr key={field.key} className="align-top"><td className="sticky left-0 z-10 border-b border-slate-200 bg-white px-5 py-4"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-800" /><div><h4 className="text-sm font-black text-slate-950">{field.label}</h4><p className="mt-1 text-xs leading-5 text-slate-600">{field.description}</p><p className="mt-1 text-xs leading-5 text-slate-500">{field.examples}</p><p className="mt-2 text-xs font-semibold leading-5 text-slate-700">How it affects the analysis: {field.effect}</p></div></div></td>{YEARS.map((year) => <td key={year} className="border-b border-slate-200 px-3 py-4"><CurrencyInput id={`${year}-${field.key}-bank`} ariaLabel={`${yearLabels[year]} ${field.label}`} value={financials[year][field.key]} onChange={(value) => setFinancialValue(year, field.key, value)} invalid={showErrors && financials[year][field.key] === ''} />{showErrors && financials[year][field.key] === '' ? <p className="mt-1 text-[11px] font-bold text-rose-600">Enter $0 if none.</p> : null}</td>)}</tr>)}</tbody></table></div>
           </section>
         </div>
       ) : null}
@@ -758,10 +819,10 @@ export default function CashFlowAnalysisWorkspace({ initialMode = 'quick', onCon
   }, []);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <ModeSelector mode={mode} onChange={setMode} />
       <div className="rounded-[1.5rem] border border-slate-200 bg-[#f8faf9] shadow-[0_24px_70px_-45px_rgba(15,23,42,0.35)] sm:rounded-[1.75rem]">
-        <div className="border-b border-slate-200 bg-[#0a2231] px-4 py-3 text-white sm:flex sm:items-center sm:justify-between sm:px-5"><div className="flex items-center gap-2">{mode === 'quick' ? <LineChart className="h-4 w-4 text-amber-300" /> : <Landmark className="h-4 w-4 text-amber-300" />}<p className="text-sm font-extrabold">{mode === 'quick' ? 'Test a real loan request now' : 'Build a lender-style repayment analysis'}</p></div><p className="mt-1 text-xs text-slate-300 sm:mt-0">Free • No credit pull • {mode === 'quick' ? 'No documents' : 'No account required'}</p></div>
+        <div className="border-b border-slate-200 bg-[#0a2231] px-4 py-2 text-white sm:flex sm:items-center sm:justify-between sm:px-5"><div className="flex items-center gap-2">{mode === 'quick' ? <LineChart className="h-4 w-4 text-amber-300" /> : <Landmark className="h-4 w-4 text-amber-300" />}<p className="text-sm font-extrabold">{mode === 'quick' ? 'Test a real loan request now' : 'Build a lender-style repayment analysis'}</p></div><p className="mt-1 text-xs text-slate-300 sm:mt-0">Free • No credit pull • {mode === 'quick' ? 'No documents' : 'No account required'}</p></div>
         <div className="p-1.5 sm:p-3">{mode === 'quick' ? <DscrQuickCalculator embedded compactMobileLayout analyticsPageTemplate="home" analyticsPlacement="home_embedded_calculator" /> : <BankLevelAnalysis onContinueToPackage={onContinueToPackage} />}</div>
       </div>
     </div>

@@ -71,7 +71,7 @@ export default function LoanJourneyPhaseNav({
               });
               onPhaseSelect?.(phase.id);
             }}
-            className={`group relative flex h-12 min-w-[154px] items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-xl px-3 text-left transition md:min-w-0 ${
+            className={`group relative flex h-10 min-w-max items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-xl px-2.5 text-left transition md:min-w-0 md:px-2 ${
               active
                 ? 'bg-[#0b3345] text-white shadow-[0_12px_28px_-20px_rgba(8,51,69,0.85)]'
                 : unlocked
@@ -79,41 +79,33 @@ export default function LoanJourneyPhaseNav({
                   : 'text-slate-500 hover:bg-amber-50 hover:text-amber-900'
             }`}
           >
+            {complete ? (
+              <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-emerald-300' : 'text-emerald-600'}`} />
+            ) : !unlocked ? (
+              <Lock className="h-3 w-3 shrink-0 text-amber-600" />
+            ) : (
+              <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-cyan-200' : 'text-cyan-700'}`} />
+            )}
+            <span className={`shrink-0 text-[9px] font-black uppercase tracking-[0.1em] ${active ? 'text-cyan-200' : 'text-slate-400'}`}>
+              Step {index + 1}
+            </span>
+            <span className={`min-w-0 truncate text-[13px] font-black leading-4 ${active ? 'text-white' : unlocked ? 'text-slate-950' : 'text-slate-600'}`}>
+              {phase.shortTitle}
+            </span>
             <span
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-black uppercase tracking-[0.08em] ${
                 complete
                   ? active
-                    ? 'bg-emerald-300 text-emerald-950'
+                    ? 'bg-emerald-300/20 text-emerald-200'
                     : 'bg-emerald-100 text-emerald-700'
-                  : active
-                    ? 'bg-white/12 text-amber-300'
-                    : unlocked
-                      ? 'bg-cyan-100 text-cyan-800'
-                      : 'bg-slate-200 text-slate-500'
+                  : !unlocked
+                    ? 'bg-amber-100 text-amber-700'
+                    : active
+                      ? 'bg-white/10 text-cyan-100'
+                      : 'bg-slate-100 text-slate-500'
               }`}
             >
-              {complete ? <CheckCircle2 className="h-3.5 w-3.5" /> : !unlocked ? <Lock className="h-3 w-3" /> : index + 1}
-            </span>
-            <Icon className={`hidden h-4 w-4 shrink-0 sm:block ${active ? 'text-cyan-200' : unlocked ? 'text-cyan-700' : 'text-slate-400'}`} />
-            <span className="min-w-0">
-              <span className={`block truncate text-sm font-black leading-4 ${active ? 'text-white' : 'text-slate-950'}`}>
-                {phase.shortTitle}
-              </span>
-              <span
-                className={`mt-0.5 block text-[9px] font-black uppercase tracking-[0.11em] leading-3 ${
-                  complete
-                    ? active
-                      ? 'text-emerald-300'
-                      : 'text-emerald-700'
-                    : !unlocked
-                      ? 'text-amber-700'
-                      : active
-                        ? 'text-cyan-200'
-                        : 'text-slate-400'
-                }`}
-              >
-                Step {index + 1} · {status}
-              </span>
+              {status}
             </span>
             {percent != null ? (
               <span className={`absolute bottom-0 left-0 h-0.5 transition-all ${complete ? 'bg-emerald-500' : active ? 'bg-amber-300' : 'bg-cyan-500'}`} style={{ width: `${percent}%` }} />

@@ -43,6 +43,7 @@ import {
   type BorrowerReadinessInput,
 } from '@/lib/borrower-readiness';
 import { normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
+import { formatCurrencyDisplay, formatCurrencyInput as formatSharedCurrencyInput, parseCurrencyInputValue, sanitizeCurrencyInput } from '@/lib/currency-input';
 import {
   trackCalculatorInteraction,
   trackCalculatorResult,
@@ -76,12 +77,10 @@ interface DscrQuickCalculatorProps {
   analyticsPlacement?: string;
 }
 
-const formatCurrency = (value: number): string => {
-  return `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-};
+const formatCurrency = (value: number): string => formatCurrencyDisplay(value);
 
 const parseCurrencyInput = (value: string): number => {
-  return parseInt(value.replace(/[$,]/g, '')) || 0;
+  return parseCurrencyInputValue(value) ?? 0;
 };
 
 const formatRatioDollarAmount = (value: number): string => {
@@ -251,6 +250,86 @@ export const DscrGauge: React.FC<{ value: number }> = ({ value }) => {
   );
 };
 
+type CurrencyEditInputProps = {
+  value: number;
+  onValueChange: (value: number) => void;
+  className: string;
+  max?: number;
+  ariaLabel: string;
+};
+
+const CurrencyEditInput: React.FC<CurrencyEditInputProps> = ({ value, onValueChange, className, max = 10_000_000, ariaLabel }) => {
+  const [focused, setFocused] = React.useState(false);
+  const [draftValue, setDraftValue] = React.useState(value ? formatSharedCurrencyInput(String(value)) : '');
+
+  React.useEffect(() => {
+    if (!focused) {
+      setDraftValue(value ? formatSharedCurrencyInput(String(value)) : '');
+    }
+  }, [focused, value]);
+
+  return (
+    <input
+      type="text"
+      value={draftValue}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setDraftValue(value ? formatSharedCurrencyInput(String(value)) : '');
+      }}
+      onChange={(event) => {
+        const rawValue = sanitizeCurrencyInput(event.target.value, { max });
+        setDraftValue(rawValue ? formatSharedCurrencyInput(rawValue) : '');
+        onValueChange(parseCurrencyInput(rawValue));
+      }}
+      className={className}
+      inputMode="decimal"
+      pattern="[0-9,.]*"
+      aria-label={ariaLabel}
+    />
+  );
+};
+
+type DecimalEditInputProps = {
+  value: number;
+  onValueChange: (value: number) => void;
+  className: string;
+  max?: number;
+  ariaLabel: string;
+};
+
+const DecimalEditInput: React.FC<DecimalEditInputProps> = ({ value, onValueChange, className, max = 100, ariaLabel }) => {
+  const [focused, setFocused] = React.useState(false);
+  const [draftValue, setDraftValue] = React.useState(value ? formatSharedCurrencyInput(String(value), { maxDecimalPlaces: 4 }) : '');
+
+  React.useEffect(() => {
+    if (!focused) {
+      setDraftValue(value ? formatSharedCurrencyInput(String(value), { maxDecimalPlaces: 4 }) : '');
+    }
+  }, [focused, value]);
+
+  return (
+    <input
+      type="text"
+      value={draftValue}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setDraftValue(value ? formatSharedCurrencyInput(String(value), { maxDecimalPlaces: 4 }) : '');
+      }}
+      onChange={(event) => {
+        const rawValue = sanitizeCurrencyInput(event.target.value, { max, maxDecimalPlaces: 4 });
+        setDraftValue(rawValue ? formatSharedCurrencyInput(rawValue, { maxDecimalPlaces: 4 }) : '');
+        onValueChange(parseCurrencyInput(rawValue));
+      }}
+      className={className}
+      inputMode="decimal"
+      pattern="[0-9,.]*"
+      aria-label={ariaLabel}
+    />
+  );
+};
+
 const InputField: React.FC<{
   label: React.ReactNode;
   name: string;
@@ -291,13 +370,16 @@ const InputField: React.FC<{
   const [displayValue, setDisplayValue] = React.useState(value ? value.toLocaleString('en-US') : '');
 
   React.useEffect(() => {
-    setDisplayValue(value ? value.toLocaleString('en-US') : '');
+    setDisplayValue((current) => {
+      const currentNumeric = parseCurrencyInputValue(current) ?? 0;
+      return currentNumeric === value ? current : value ? formatSharedCurrencyInput(String(value)) : '';
+    });
   }, [value]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawValue = e.target.value.replace(/[^\d]/g, '');
+    const rawValue = sanitizeCurrencyInput(e.target.value, { max: 10_000_000 });
     const numericValue = parseCurrencyInput(rawValue);
-    setDisplayValue(rawValue ? numericValue.toLocaleString('en-US') : '');
+    setDisplayValue(rawValue ? formatSharedCurrencyInput(rawValue) : '');
     onChange({
       ...e,
       target: {
@@ -322,7 +404,7 @@ const InputField: React.FC<{
         <>
           {inlineOnMobile === 'stacked' ? (
             <div className="sm:hidden">
-              <label htmlFor={id || name} className="block text-xs font-medium text-slate-600">
+              <label htmlFor={`${id || name}-mobile`} className="block text-xs font-medium text-slate-600">
                 {label}
                 {required ? <span className="ml-0.5 text-emerald-600">*</span> : null}
               </label>
@@ -330,17 +412,14 @@ const InputField: React.FC<{
                 <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
                 <input
                   type="text"
-                  id={id || name}
-                  name={name}
+                  id={`${id || name}-mobile`}
                   placeholder={placeholder}
                   value={displayValue}
                   onChange={handleChange}
                   required={required}
-                  min={0}
-                  max={10000000}
                   className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-5 pr-2 text-sm font-semibold text-slate-900 transition-all placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-200"
-                  inputMode="numeric"
-                  pattern="[0-9,]*"
+                  inputMode="decimal"
+                  pattern="[0-9,.]*"
                   tabIndex={tabIndex}
                 />
               </div>
@@ -349,7 +428,7 @@ const InputField: React.FC<{
           ) : (
             <>
               <div className="flex items-center gap-2 sm:hidden">
-                <label htmlFor={id || name} className="min-w-0 flex-1 text-xs font-medium text-slate-600">
+                <label htmlFor={`${id || name}-mobile`} className="min-w-0 flex-1 text-xs font-medium text-slate-600">
                   {label}
                   {required ? <span className="ml-0.5 text-emerald-600">*</span> : null}
                 </label>
@@ -357,17 +436,14 @@ const InputField: React.FC<{
                   <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
                   <input
                     type="text"
-                    id={id || name}
-                    name={name}
+                    id={`${id || name}-mobile`}
                     placeholder={placeholder}
                     value={displayValue}
                     onChange={handleChange}
                     required={required}
-                    min={0}
-                    max={10000000}
                     className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-5 pr-2 text-sm font-semibold text-slate-900 transition-all placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-200"
-                    inputMode="numeric"
-                    pattern="[0-9,]*"
+                    inputMode="decimal"
+                    pattern="[0-9,.]*"
                     tabIndex={tabIndex}
                   />
                 </div>
@@ -430,13 +506,11 @@ const InputField: React.FC<{
             value={displayValue}
             onChange={handleChange}
             required={required}
-            min={0}
-            max={10000000}
             className={`${compact ? 'mt-1' : 'mt-1.5'} w-full rounded-2xl border border-slate-200 bg-slate-50 font-semibold text-slate-900 shadow-inner shadow-slate-200/40 transition-all duration-200 placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-slate-200 ${
               compact ? 'h-9 pl-7 pr-3 text-sm sm:h-9 sm:pl-8 sm:text-[15px]' : 'h-11 pl-9 pr-4 text-base'
             }`}
-            inputMode="numeric"
-            pattern="[0-9,]*"
+            inputMode="decimal"
+            pattern="[0-9,.]*"
             tabIndex={tabIndex}
           />
         </div>
@@ -536,7 +610,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
   const [customTermMonths, setCustomTermMonths] = useState<number>(defaultPurpose.defaultTerm);
   const [customRatePercent, setCustomRatePercent] = useState<number>(defaultPurpose.defaultRate * 100);
   const [customDownPaymentPercent, setCustomDownPaymentPercent] = useState<number>((defaultPurpose.defaultDownPaymentPct ?? 0) * 100);
-  const principal = parseInt(loanAmount.replace(/[$,]/g, '')) || 0;
+  const principal = parseCurrencyInputValue(loanAmount) ?? 0;
   const selectedRate = customRatePercent / 100;
   const selectedTerm = customTermMonths;
   const selectedDownPaymentPct = customDownPaymentPercent / 100;
@@ -595,12 +669,10 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
       setLoanAmount('');
       return;
     }
-    setLoanAmount(`$${num.toLocaleString('en-US', { maximumFractionDigits: 0 })}`);
+    setLoanAmount(`$${formatSharedCurrencyInput(String(num))}`);
   };
 
-  const handleRatePercentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawValue = e.target.value.replace(/[^\d.]/g, '');
-    const numericValue = parseFloat(rawValue);
+  const handleRatePercentChange = (numericValue: number) => {
     const nextValue = Number.isNaN(numericValue) ? 0 : Math.min(Math.max(numericValue, 0), 100);
     setCustomRatePercent(nextValue);
     trackCalculatorInteraction({
@@ -627,9 +699,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
     });
   };
 
-  const handleDownPaymentPercentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawValue = e.target.value.replace(/[^\d.]/g, '');
-    const numericValue = parseFloat(rawValue);
+  const handleDownPaymentPercentChange = (numericValue: number) => {
     const nextValue = Number.isNaN(numericValue) ? 0 : Math.min(Math.max(numericValue, 0), 100);
     setCustomDownPaymentPercent(nextValue);
     trackCalculatorInteraction({
@@ -642,19 +712,18 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
     });
   };
 
-  const handleDownPaymentAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawValue = e.target.value.replace(/[^\d]/g, '');
-    const numericValue = parseInt(rawValue, 10);
-    const nextAmount = Number.isNaN(numericValue) ? 0 : Math.min(Math.max(numericValue, 0), principal);
+  const handleDownPaymentAmountChange = (numericValue: number) => {
+    const nextAmount = Number.isFinite(numericValue) ? Math.min(Math.max(numericValue, 0), principal) : 0;
     const nextPercent = principal > 0 ? (nextAmount / principal) * 100 : 0;
-    setCustomDownPaymentPercent(Number(nextPercent.toFixed(2)));
+    const roundedPercent = Number(nextPercent.toFixed(6));
+    setCustomDownPaymentPercent(roundedPercent);
     trackCalculatorInteraction({
       page_template: analyticsPageTemplate,
       placement: analyticsPlacement,
       interaction_name: 'assumption_down_payment_amount_updated',
       loan_purpose: loanPurpose || undefined,
       loan_amount: principal || undefined,
-      assumption_down_payment_pct: Number(nextPercent.toFixed(2)),
+      assumption_down_payment_pct: roundedPercent,
     });
   };
 
@@ -675,8 +744,8 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
   };
 
   const handleLoanAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.replace(/[^\d]/g, '');
-    const num = parseInt(raw) || 0;
+    const raw = sanitizeCurrencyInput(e.target.value, { max: 10_000_000 });
+    const num = parseCurrencyInput(raw);
     updateLoanAmountValue(num);
   };
 
@@ -1070,7 +1139,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                     tooltip="Enter the total cost or funding need before any down payment. We subtract the down payment to estimate the financed amount."
                     description="Total cost or funding need before down payment"
                     errorMessage={validationError?.field === 'dscr-calc-form-loan-amount' ? validationError.message : undefined}
-                    value={parseInt(loanAmount.replace(/[$,]/g, '')) || 0}
+                    value={parseCurrencyInputValue(loanAmount) ?? 0}
                     onChange={handleLoanAmountChange}
                     required
                     id="dscr-calc-form-loan-amount"
@@ -1403,13 +1472,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                                 {isEditingDebtBreakdown ? (
                                   <div className="relative w-32 shrink-0">
                                     <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">$</span>
-                                    <input
-                                      type="text"
-                                      value={values[field.name] ? values[field.name].toLocaleString('en-US') : ''}
-                                      onChange={(e) => updateNumericField(field.name, parseCurrencyInput(e.target.value))}
+                                    <CurrencyEditInput
+                                      value={values[field.name] ?? 0}
+                                      ariaLabel={`Edit ${field.shortLabel ?? field.label}`}
+                                      onValueChange={(nextValue) => updateNumericField(field.name, nextValue)}
                                       className="h-8 w-full rounded-lg border border-slate-200 bg-white pl-5 pr-2 text-right text-xs font-semibold text-slate-950 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-200"
-                                      inputMode="numeric"
-                                      pattern="[0-9,]*"
                                     />
                                   </div>
                                 ) : (
@@ -1507,13 +1574,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                                 {isEditingDebtBreakdown ? (
                                   <div className="relative w-40 shrink-0">
                                     <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
-                                    <input
-                                      type="text"
-                                      value={values[field.name] ? values[field.name].toLocaleString('en-US') : ''}
-                                      onChange={(e) => updateNumericField(field.name, parseCurrencyInput(e.target.value))}
+                                    <CurrencyEditInput
+                                      value={values[field.name] ?? 0}
+                                      ariaLabel={`Edit ${field.shortLabel ?? field.label}`}
+                                      onValueChange={(nextValue) => updateNumericField(field.name, nextValue)}
                                       className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-right text-sm font-semibold text-slate-950 focus:border-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-200"
-                                      inputMode="numeric"
-                                      pattern="[0-9,]*"
                                     />
                                   </div>
                                 ) : (
@@ -1574,13 +1639,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                               {isEditingAssumptions ? (
                                 <div className="relative mt-2">
                                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
-                                  <input
-                                    type="text"
-                                    value={principal ? principal.toLocaleString('en-US') : ''}
-                                    onChange={(e) => updateLoanAmountValue(parseInt(e.target.value.replace(/[^\d]/g, ''), 10) || 0)}
+                                  <CurrencyEditInput
+                                    value={principal}
+                                    ariaLabel="Edit loan or project amount"
+                                    onValueChange={updateLoanAmountValue}
                                     className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-sm font-semibold text-slate-950 focus:border-slate-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-slate-200"
-                                    inputMode="numeric"
-                                    pattern="[0-9,]*"
                                   />
                                 </div>
                               ) : (
@@ -1620,12 +1683,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                                 <p className="text-[11px] font-medium leading-4 text-slate-500 sm:text-xs">{isEditingAssumptions ? 'Rate (%)' : 'Rate'}</p>
                                 {isEditingAssumptions ? (
                                   <div className="relative mt-2">
-                                    <input
-                                      type="text"
-                                      value={customRatePercent ? customRatePercent.toFixed(2).replace(/\.00$/, '') : ''}
-                                      onChange={handleRatePercentChange}
+                                    <DecimalEditInput
+                                      value={customRatePercent}
+                                      ariaLabel="Edit interest rate percentage"
+                                      onValueChange={handleRatePercentChange}
                                       className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 pr-8 text-sm font-semibold text-slate-950 focus:border-slate-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-slate-200"
-                                      inputMode="decimal"
                                     />
                                     <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">%</span>
                                   </div>
@@ -1647,12 +1709,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                                   </>
                                 ) : isEditingAssumptions ? (
                                   <div className="relative mt-2">
-                                    <input
-                                      type="text"
-                                      value={customDownPaymentPercent ? customDownPaymentPercent.toFixed(2).replace(/\.00$/, '') : ''}
-                                      onChange={handleDownPaymentPercentChange}
+                                    <DecimalEditInput
+                                      value={customDownPaymentPercent}
+                                      ariaLabel="Edit down payment percentage"
+                                      onValueChange={handleDownPaymentPercentChange}
                                       className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 pr-8 text-sm font-semibold text-slate-950 focus:border-slate-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-slate-200"
-                                      inputMode="decimal"
                                     />
                                     <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">%</span>
                                   </div>
@@ -1673,13 +1734,11 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                                 ) : isEditingAssumptions ? (
                                   <div className="relative mt-2">
                                     <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
-                                    <input
-                                      type="text"
-                                      value={downPaymentAmount ? downPaymentAmount.toLocaleString('en-US') : ''}
-                                      onChange={handleDownPaymentAmountChange}
+                                    <CurrencyEditInput
+                                      value={downPaymentAmount}
+                                      ariaLabel="Edit down payment amount"
+                                      onValueChange={handleDownPaymentAmountChange}
                                       className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-sm font-semibold text-slate-950 focus:border-slate-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-slate-200"
-                                      inputMode="numeric"
-                                      pattern="[0-9,]*"
                                     />
                                   </div>
                                 ) : (

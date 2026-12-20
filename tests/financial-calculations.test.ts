@@ -5,6 +5,8 @@ import {
   calculateNetIncome,
   buildAnnualizedLoanPayments,
   calculateDscrForYear,
+  normalizeFinancialsPayload,
+  selectValidatedEbitda,
 } from '@/lib/financial/calculations';
 import { calculateDscrBenchmarkMath, calculateMonthlyLoanPayment, getDscrBand } from '@/lib/financial/dscr';
 
@@ -46,6 +48,29 @@ describe('cash-flow financial calculations', () => {
   });
 });
 
+
+
+describe('validated EBITDA selection', () => {
+  it('annualizes YTD EBITDA using the selected month and preserves cents', () => {
+    const financials = normalizeFinancialsPayload({
+      year2026YTD: {
+        ytdMonth: '03',
+        input: { revenue: '1000.01' },
+      },
+    });
+
+    expect(selectValidatedEbitda(financials)).toBe(4000.04);
+  });
+
+  it('falls back to the newest complete year when YTD is empty', () => {
+    const financials = normalizeFinancialsPayload({
+      year2024: { input: { revenue: '4000' } },
+      year2025: { input: { revenue: '5000.25' } },
+    });
+
+    expect(selectValidatedEbitda(financials)).toBe(5000.25);
+  });
+});
 
 describe('DSCR banding and benchmark math', () => {
   it('assigns exact boundary values to the intended bands', () => {

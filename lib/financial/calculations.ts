@@ -322,6 +322,24 @@ export function normalizeFinancialsPayload(rawFinancials: unknown): FinancialsPa
   };
 }
 
+function roundCurrencyValue(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function selectValidatedEbitda(financials: FinancialsPayload): number | null {
+  const ytdMonths = getYtdMonthNumber(financials.year2026YTD.ytdMonth);
+  if (hasAnyFinancialInput(financials.year2026YTD.input) && ytdMonths > 0) {
+    return roundCurrencyValue((financials.year2026YTD.summary.ebitda / ytdMonths) * 12);
+  }
+  if (hasAnyFinancialInput(financials.year2025.input)) {
+    return roundCurrencyValue(financials.year2025.summary.ebitda);
+  }
+  if (hasAnyFinancialInput(financials.year2024.input)) {
+    return roundCurrencyValue(financials.year2024.summary.ebitda);
+  }
+  return null;
+}
+
 export function calculateDebtSummary(debts: Debt[]): DebtSummary {
   const categories = [
     'REAL_ESTATE',

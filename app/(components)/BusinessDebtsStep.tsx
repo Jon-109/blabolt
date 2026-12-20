@@ -6,6 +6,7 @@ import { Input } from '@/app/(components)/ui/input'
 import { ListChecks, PlusCircle, Trash2 } from 'lucide-react'
 import { useToast, Toast } from '@/app/(components)/shared/Toast';
 import FormField from '@/app/(components)/templates/shared/FormField';
+import { formatCurrencyInput as formatSharedCurrencyInput, parseCurrencyInputValue, sanitizeCurrencyInput } from '@/lib/currency-input';
 
 export type DebtCategory = 'REAL_ESTATE' | 'VEHICLE_EQUIPMENT' | 'CREDIT_CARD' | 'LINE_OF_CREDIT' | 'OTHER';
 
@@ -124,28 +125,17 @@ const categoryFieldLabels: Record<DebtCategory, { description: string; original:
 
 const parseCurrencyInput = (value: string | undefined): string => {
   if (!value) return '';
-  return value.replace(/[^\d]/g, ''); // Remove non-digits
+  return sanitizeCurrencyInput(value);
 };
 
 const formatCurrency = (value: string | undefined): string => {
-  if (value === undefined || value === null) return ''; // Handle undefined/null explicitly
-  const cleanValue = value.replace(/[^\d]/g, ''); // Keep only digits
-  if (cleanValue === '') return '';
-  const num = Number(cleanValue || '0');
-  if (isNaN(num)) return '';
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0, // No decimals
-    maximumFractionDigits: 0  // No decimals
-  }).format(num);
+  if (value === undefined || value === null) return '';
+  const formatted = formatSharedCurrencyInput(value);
+  return formatted ? `$${formatted}` : '';
 };
 
 const parseCurrencyNumber = (value: string | undefined): number => {
-  const cleanValue = parseCurrencyInput(value);
-  if (!cleanValue) return 0;
-  const parsed = Number(cleanValue);
-  return Number.isFinite(parsed) ? parsed : 0;
+  return parseCurrencyInputValue(value) ?? 0;
 };
 
 const MAX_ROWS = 5;
@@ -295,7 +285,6 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
     setErrorFields(currentErrors);
 
     if (!validationPassed) {
-      console.warn(`[Validation Failed] First error field ID: ${firstErrorId || 'none'}, Message: ${combinedErrorMessage}`);
       // Use logical OR for defaulting, ensuring a string is always passed
       const finalMessage = combinedErrorMessage || 'Please fill in all required debt fields.';
       // Explicitly check if finalMessage is a truthy string before showing toast
@@ -434,8 +423,6 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
   useEffect(() => {
     const flatDebts = getFlatDebts(debts);
     onFormDataChange(flatDebts);
-    // Debug log
-    console.log('[BusinessDebtsStep] onFormDataChange called with debts:', flatDebts);
   }, [debts]); // Remove onFormDataChange from deps to keep effect signature stable
 
   // --- Sync debts state with initialData if it changes (e.g., after async draft restore) ---
@@ -573,13 +560,13 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
       <Toast message={message} visible={visible} onClose={closeToast} />
       <section
         ref={debtSectionTopRef}
-        className="rounded-[1.5rem] border border-slate-200 bg-white/95 p-4 shadow-[0_16px_35px_-24px_rgba(15,23,42,0.3)] sm:p-5"
+        className="rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-sm sm:p-4"
       >
-        <div className="mb-4 flex items-start gap-3">
+        <div className="mb-3 flex items-start gap-3">
           <ListChecks className="mt-1 h-5 w-5 shrink-0 text-cyan-800" />
           <div>
-            <h2 className="text-xl font-black text-slate-950">Business debts</h2>
-            <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">Review every category. Add each business obligation that applies, or confirm that the business has none in that category.</p>
+            <h2 className="text-lg font-black text-slate-950">Business debts</h2>
+            <p className="mt-0.5 max-w-4xl text-xs leading-5 text-slate-600">Add each obligation or confirm none. Only the description and monthly payment are required.</p>
           </div>
         </div>
 
@@ -598,7 +585,7 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
           </div>
         )}
 
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {categories.map((category) => {
             const categoryDebts = debts[category.id] || [];
             const categoryCount = getCategoryEntryCount(category.id);
@@ -608,34 +595,37 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
             const categoryComplete = isCategoryComplete(category.id);
 
             return (
-              <div key={category.id} className={`rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4 ${visibleDebts.length > 0 ? 'md:col-span-2' : ''}`}>
+              <div key={category.id} className={`rounded-xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 ${visibleDebts.length > 0 ? 'md:col-span-2 xl:col-span-3' : ''}`}>
                 <div className="max-w-3xl">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-lg font-bold text-slate-900">{category.name}</h3>
+                    <h3 className="text-base font-bold text-slate-900">{category.name}</h3>
                     <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${categoryCount > 0 || noDebtCategories[category.id] ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                       {categoryCount > 0 ? `${categoryCount} added` : noDebtCategories[category.id] ? 'Confirmed none' : 'Response needed'}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm leading-6 text-slate-700">{guidance.intro}</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">{guidance.examples}</p>
+                  <p className="mt-0.5 text-xs leading-4 text-slate-600">{guidance.intro}</p>
+                  <details className="mt-0.5 text-[11px] leading-4 text-slate-500">
+                    <summary className="cursor-pointer font-semibold text-slate-500">Examples</summary>
+                    <p className="mt-0.5">{guidance.examples}</p>
+                  </details>
                 </div>
 
                 {visibleDebts.length === 0 ? (
                   <div className={`mt-3 rounded-xl border bg-white p-3 ${errorFields[`debt-${category.id}-none`] ? 'border-rose-400' : 'border-slate-300'}`}>
-                    <div className="grid gap-2">
+                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                       <button type="button" onClick={() => addEntry(category.id)} disabled={categoryCount >= MAX_ROWS} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">
                         <PlusCircle className="h-4 w-4" />
                         Add {category.name}
                       </button>
-                      <label id={`debt-${category.id}-none`} className="flex cursor-pointer items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-slate-700">
-                        <input type="checkbox" checked={noDebtCategories[category.id]} onChange={(event) => handleNoDebtChange(category.id, event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-cyan-700 focus:ring-cyan-600" />
+                      <label id={`debt-${category.id}-none`} className="flex cursor-pointer items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-slate-700">
+                        <input type="checkbox" checked={noDebtCategories[category.id]} onChange={(event) => handleNoDebtChange(category.id, event.target.checked)} className="h-4 w-4 shrink-0 rounded border-slate-300 text-cyan-700 focus:ring-cyan-600" />
                         <span>No {category.name.toLowerCase()} debt</span>
                       </label>
                     </div>
                     {errorFields[`debt-${category.id}-none`] ? <p className="mt-2 text-xs font-semibold text-rose-600">Add an account or confirm there is no debt in this category.</p> : null}
                   </div>
                 ) : (
-                  <div className="mt-5 space-y-4">
+                  <div className="mt-3 space-y-3">
                     {visibleDebts.map((entry, index) => {
                       const fieldIdPrefix = `debt-${category.id}-${index}`;
                       const descriptionId = `${fieldIdPrefix}-description`;
@@ -643,7 +633,7 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
 
                       return (
                         <Card key={`${fieldIdPrefix}-entry`} className="border-slate-200 bg-white shadow-sm">
-                          <CardContent className="space-y-4 p-4">
+                          <CardContent className="space-y-2.5 p-2.5 sm:p-3">
                             <div className="flex items-center justify-between gap-3">
                               <div className="text-sm font-semibold text-slate-900">
                                 {category.name} #{index + 1}
@@ -659,14 +649,13 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                               </button>
                             </div>
 
-                            <div className="grid gap-4 md:grid-cols-2">
+                            <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
                               <FormField
                                 label={labels.description}
                                 htmlFor={descriptionId}
                                 required
-                                help="Use a short lender or account description that will still make sense in the final report."
                                 error={errorFields[descriptionId] ? 'Description is required.' : undefined}
-                                className="md:col-span-2"
+                                className="md:col-span-2 xl:col-span-1"
                               >
                                 <Input
                                   id={descriptionId}
@@ -681,12 +670,11 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                               <FormField
                                 label={labels.original}
                                 htmlFor={`${fieldIdPrefix}-originalAmount`}
-                                help={category.id === 'CREDIT_CARD' || category.id === 'LINE_OF_CREDIT' ? 'Enter the full credit limit.' : 'Original loan amount when opened.'}
                               >
                                 <Input
                                   id={`${fieldIdPrefix}-originalAmount`}
                                   type="text"
-                                  inputMode="numeric"
+                                  inputMode="decimal"
                                   placeholder="$0"
                                   value={formatCurrency(entry.originalLoanAmount)}
                                   onChange={(e) => handleEntryChange(category.id, index, 'originalLoanAmount', e.target.value)}
@@ -696,12 +684,11 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                               <FormField
                                 label={labels.balance}
                                 htmlFor={`${fieldIdPrefix}-balance`}
-                                help="Current amount still owed today."
                               >
                                 <Input
                                   id={`${fieldIdPrefix}-balance`}
                                   type="text"
-                                  inputMode="numeric"
+                                  inputMode="decimal"
                                   placeholder="$0"
                                   value={formatCurrency(entry.outstandingBalance)}
                                   onChange={(e) => handleEntryChange(category.id, index, 'outstandingBalance', e.target.value)}
@@ -712,13 +699,13 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
                                 label={labels.payment}
                                 htmlFor={monthlyPaymentId}
                                 required
-                                help="Required monthly payment only. If the lender drafts weekly or daily, convert it to a monthly equivalent."
+                                help="Use the required monthly payment."
                                 error={errorFields[monthlyPaymentId] ? 'Monthly payment is required.' : undefined}
                               >
                                 <Input
                                   id={monthlyPaymentId}
                                   type="text"
-                                  inputMode="numeric"
+                                  inputMode="decimal"
                                   placeholder="$0"
                                   value={formatCurrency(entry.monthlyPayment)}
                                   onChange={(e) => handleEntryChange(category.id, index, 'monthlyPayment', e.target.value)}
@@ -756,18 +743,20 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
       </section>
 
       {totals.accounts > 0 ? (
-      <section className="rounded-[1.5rem] border border-slate-200 bg-white/95 p-4 shadow-[0_16px_35px_-24px_rgba(15,23,42,0.3)] sm:p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-sm sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Live Summary</div>
-            <h2 className="mt-1 text-2xl font-bold text-slate-900">Debt Summary</h2>
+            <h2 className="mt-0.5 text-lg font-bold text-slate-900">Debt summary</h2>
           </div>
           <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
             {totals.accounts} total accounts
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <details className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+          <summary className="cursor-pointer text-xs font-black uppercase tracking-[0.1em] text-slate-600">Category detail</summary>
+        <div className="mt-2 overflow-x-auto bg-white">
           <table className="w-full min-w-[560px] border-collapse text-sm md:min-w-[680px]">
             <thead>
               <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -796,32 +785,33 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
             <tfoot>
               <tr className="border-t border-slate-300 bg-slate-50 text-sm font-semibold text-slate-900">
                 <td className="py-2 pr-3">Total ({totals.accounts})</td>
-                <td className="px-2 py-2 text-right">${totals.monthlyPayment.toLocaleString()}</td>
-                <td className="hidden px-2 py-2 text-right md:table-cell">${totals.yearlyPayment.toLocaleString()}</td>
-                <td className="px-2 py-2 text-right">${totals.totalBalance.toLocaleString()}</td>
+                <td className="px-2 py-2 text-right">${totals.monthlyPayment.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
+                <td className="hidden px-2 py-2 text-right md:table-cell">${totals.yearlyPayment.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
+                <td className="px-2 py-2 text-right">${totals.totalBalance.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
                 <td className="px-2 py-2 text-right">{totals.totalOriginal > 0 ? `$${totals.totalOriginal.toLocaleString()}` : 'N/A'}</td>
                 <td className="px-2 py-2 text-right">{overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : 'N/A'}</td>
               </tr>
             </tfoot>
           </table>
         </div>
+        </details>
 
-        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-          <div className="rounded-xl bg-blue-50 p-4 text-center">
+        <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="rounded-lg bg-blue-50 px-2 py-2 text-center">
             <div className="text-xs font-semibold uppercase tracking-wide text-blue-700">Total Monthly Payment</div>
-            <div className="mt-1 text-xl font-bold text-blue-800">${totals.monthlyPayment.toLocaleString()}</div>
+            <div className="mt-1 text-base font-bold text-blue-800">${totals.monthlyPayment.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
           </div>
-          <div className="rounded-xl bg-indigo-50 p-4 text-center">
+          <div className="rounded-lg bg-indigo-50 px-2 py-2 text-center">
             <div className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Total Yearly Payment</div>
-            <div className="mt-1 text-xl font-bold text-indigo-800">${totals.yearlyPayment.toLocaleString()}</div>
+            <div className="mt-1 text-base font-bold text-indigo-800">${totals.yearlyPayment.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
           </div>
-          <div className="rounded-xl bg-rose-50 p-4 text-center">
+          <div className="rounded-lg bg-rose-50 px-2 py-2 text-center">
             <div className="text-xs font-semibold uppercase tracking-wide text-rose-700">Total Balance</div>
-            <div className="mt-1 text-xl font-bold text-rose-800">${totals.totalBalance.toLocaleString()}</div>
+            <div className="mt-1 text-base font-bold text-rose-800">${totals.totalBalance.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
           </div>
-          <div className="rounded-xl bg-emerald-50 p-4 text-center">
+          <div className="rounded-lg bg-emerald-50 px-2 py-2 text-center">
             <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Revolving Utilization</div>
-            <div className="mt-1 text-xl font-bold text-emerald-800">
+            <div className="mt-1 text-base font-bold text-emerald-800">
               {overallUtilization !== null ? `${overallUtilization.toFixed(1)}%` : 'N/A'}
             </div>
           </div>

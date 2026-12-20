@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/supabase/helpers/client';
 import { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
@@ -457,6 +457,10 @@ const Header = () => {
             </>
           )}
 
+          {isLoggedIn && isAdmin ? (
+            <AdminClientPreviewSelect compact />
+          ) : null}
+
           {isLoading ? (
             <div className="ml-2 h-10 w-28 animate-pulse rounded-full bg-slate-100" />
           ) : isLoggedIn ? (
@@ -598,6 +602,13 @@ const Header = () => {
                     )}
                   </>
                 )}
+
+                {isLoggedIn && isAdmin ? (
+                  <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                    <p className="mb-2 text-xs font-black uppercase tracking-[0.12em] text-emerald-800">Admin client preview</p>
+                    <AdminClientPreviewSelect mobile />
+                  </div>
+                ) : null}
 
                 {isLoggedIn ? (
                   <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -805,6 +816,94 @@ const MobileTemplatesMenu = ({ pathname, isOpen, onNavigate, onToggle }: MobileT
         </div>
       ) : null}
     </div>
+  );
+};
+
+type AdminClientOption = {
+  id: string;
+  label: string;
+  email: string | null;
+};
+
+const AdminClientPreviewSelect = ({ compact = false, mobile = false }: { compact?: boolean; mobile?: boolean }) => {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const selectedClientId = searchParams.get('adminClientId') ?? '';
+  const [clients, setClients] = useState<AdminClientOption[]>([]);
+  const [loadingClients, setLoadingClients] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const mountedRef = useRef(false);
+  const requestStartedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const loadClients = useCallback(() => {
+    if (requestStartedRef.current) return;
+    requestStartedRef.current = true;
+    setLoadingClients(true);
+    setLoadError(false);
+
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const response = await fetch('/api/admin/client-options', {
+          cache: 'no-store',
+          headers: data.session?.access_token
+            ? { Authorization: `Bearer ${data.session.access_token}` }
+            : undefined,
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error('Unable to load clients');
+        }
+        if (mountedRef.current) {
+          setClients(Array.isArray(payload?.clients) ? payload.clients : []);
+        }
+      } catch {
+        requestStartedRef.current = false;
+        if (mountedRef.current) {
+          setLoadError(true);
+        }
+      } finally {
+        if (mountedRef.current) {
+          setLoadingClients(false);
+        }
+      }
+    })();
+  }, []);
+
+  const handleClientChange = (clientId: string) => {
+    router.push(clientId ? `/loan-packaging?adminClientId=${encodeURIComponent(clientId)}` : '/loan-packaging');
+  };
+  const selectedClientLoaded = clients.some((client) => client.id === selectedClientId);
+
+  return (
+    <label className={`${compact ? 'ml-1 hidden w-52 xl:block' : ''} ${mobile ? 'block w-full' : ''}`}>
+      <span className="sr-only">Preview a client workspace</span>
+      <select
+        value={selectedClientId}
+        onChange={(event) => handleClientChange(event.target.value)}
+        onFocus={() => loadClients()}
+        onPointerDown={() => loadClients()}
+        className={`h-9 w-full rounded-full border border-emerald-200 bg-white px-3 text-xs font-bold text-emerald-900 shadow-sm outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 ${mobile ? 'h-11 rounded-lg text-sm' : ''}`}
+        aria-label="Preview a client workspace"
+        id={mobile ? 'header-mobile-select-admin-client-preview' : 'header-select-admin-client-preview'}
+      >
+        <option value="">{loadingClients ? 'Loading clients…' : 'Preview client workspace'}</option>
+        {selectedClientId && !selectedClientLoaded ? <option value={selectedClientId}>Current client preview</option> : null}
+        {clients.map((client) => (
+          <option key={client.id} value={client.id}>
+            {client.label}{client.email ? ` (${client.email})` : ''}
+          </option>
+        ))}
+      </select>
+      {loadError ? <span className="mt-1 block text-[11px] font-semibold text-rose-700">Client list unavailable</span> : null}
+    </label>
   );
 };
 

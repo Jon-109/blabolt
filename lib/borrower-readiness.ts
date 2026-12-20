@@ -38,6 +38,7 @@ export type BorrowerReadinessInput = {
   interestRatePct?: number | null;
   downPaymentPct?: number | null;
   validatedDscr?: number | null;
+  validatedEbitda?: number | null;
   skipped?: boolean;
 };
 

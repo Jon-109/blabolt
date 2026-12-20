@@ -29,7 +29,7 @@ export const LOAN_JOURNEY_PHASES: LoanJourneyPhaseDefinition[] = [
   {
     id: 'validate',
     title: 'Validate cash flow',
-    shortTitle: 'Validate',
+    shortTitle: 'Validate cash flow',
     description: 'Use the free bank-level analysis to test whether the numbers support the payment.',
     access: 'free',
     icon: FileCheck2,

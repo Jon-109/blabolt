@@ -45,7 +45,12 @@ type Props = {
 
 function formatCurrency(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return 'Not set';
-  return `$${Math.round(value).toLocaleString('en-US')}`;
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 function formatDscr(value: number | null | undefined): string {
@@ -440,6 +445,7 @@ export default function BorrowerJourneyWorkspace({
           { label: 'Purpose', value: normalizeLoanPurpose(readinessInput?.loanPurpose) ?? readinessInput?.loanPurpose ?? 'Not set' },
           { label: 'Amount', value: formatCurrency(readinessInput?.loanAmount) },
           { label: 'DSCR', value: formatDscr(readinessInput?.validatedDscr ?? readinessResult?.dscr) },
+          { label: 'EBITDA', value: formatCurrency(readinessInput?.validatedEbitda) },
           {
             label: 'Credit',
             value: readinessInput?.creditScoreKnown === false
@@ -448,8 +454,6 @@ export default function BorrowerJourneyWorkspace({
                 ? String(readinessInput.creditScore)
                 : 'Unknown',
           },
-          { label: 'SBA 7(a)', value: readinessInput?.sbaInterest === 'yes' ? 'Interested' : readinessInput?.sbaInterest === 'no' ? 'Not now' : readinessInput?.sbaInterest === 'not_sure' ? 'Not sure' : 'Not set' },
-          { label: 'Readiness', value: readinessResult?.shortLabel ?? 'Start here' },
         ]}
         action={!isAuthenticated ? (
           <Link
@@ -459,41 +463,8 @@ export default function BorrowerJourneyWorkspace({
           >
             Save progress <ArrowRight className="h-3 w-3" />
           </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={() => selectPhase('prequalify')}
-            className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-black text-slate-800 transition hover:border-cyan-300 hover:bg-cyan-50"
-          >
-            Update readiness
-          </button>
-        )}
+        ) : null}
       />
-
-      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-2 backdrop-blur">
-        <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
-          <LoanJourneyPhaseNav
-            activePhase={activePhase}
-            hasPackageAccess={false}
-            readinessComplete={readinessComplete}
-            validationComplete={validationComplete}
-            progress={{
-              prequalify: {
-                percent: readinessProgressPct,
-                detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessProgressPct}% of readiness inputs complete` : 'Not started',
-              },
-              validate: {
-                percent: validationComplete ? 100 : 0,
-                detail: validationComplete ? `Validated at ${formatDscr(readinessInput?.validatedDscr)}` : 'Free bank-level review',
-              },
-              documents: { percent: 0, detail: 'Preview available · full checklist locked' },
-              'cover-letter': { percent: 0, detail: 'Preview available · builder locked' },
-              deliver: { percent: 0, detail: 'Compare packaging and brokered outreach' },
-            }}
-            onPhaseSelect={selectPhase}
-          />
-        </div>
-      </div>
 
       <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-[#0b3345] text-white">
         <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />
@@ -519,6 +490,31 @@ export default function BorrowerJourneyWorkspace({
 
         </div>
       </section>
+
+      <div className="sticky top-16 z-30 border-b border-slate-200 bg-[#f8fafc]/95 py-2 backdrop-blur">
+        <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
+          <LoanJourneyPhaseNav
+            activePhase={activePhase}
+            hasPackageAccess={false}
+            readinessComplete={readinessComplete}
+            validationComplete={validationComplete}
+            progress={{
+              prequalify: {
+                percent: readinessProgressPct,
+                detail: readinessInput?.skipped ? 'Skipped intentionally' : readinessResult ? `${readinessProgressPct}% of readiness inputs complete` : 'Not started',
+              },
+              validate: {
+                percent: validationComplete ? 100 : 0,
+                detail: validationComplete ? `Validated at ${formatDscr(readinessInput?.validatedDscr)}` : 'Free bank-level review',
+              },
+              documents: { percent: 0, detail: 'Preview available · full checklist locked' },
+              'cover-letter': { percent: 0, detail: 'Preview available · builder locked' },
+              deliver: { percent: 0, detail: 'Compare packaging and brokered outreach' },
+            }}
+            onPhaseSelect={selectPhase}
+          />
+        </div>
+      </div>
 
       <div className="mx-auto w-full max-w-[1600px] px-4 pb-20 pt-4 sm:px-6 xl:px-8">
         {paymentPending ? (
@@ -552,17 +548,17 @@ export default function BorrowerJourneyWorkspace({
 
             {activePhase === 'validate' ? (
               <div className="space-y-4">
-                <section className="rounded-2xl border border-cyan-200 bg-cyan-50 p-4">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div>
-                      <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Free validation</p>
-                      <h2 className="mt-1.5 text-xl font-black text-cyan-950 sm:text-2xl">Validate the payment before paying for packaging.</h2>
-                      <p className="mt-1.5 max-w-4xl text-sm leading-6 text-cyan-900">
-                        Start with the quick DSCR check or switch to the bank-level review. The bank-level version uses multi-period financials and debt details so you can see the file more like a lender would.
+                <section className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5">
+                  <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate cash flow</p>
+                      <h2 className="mt-0.5 text-base font-black text-cyan-950">Validate the payment before paying for packaging.</h2>
+                      <p className="mt-1 max-w-4xl text-xs leading-5 text-cyan-900">
+                        Start quick or use the bank-level review for multi-period financials, debt details, EBITDA, DSCR, and a lender-style report.
                       </p>
                     </div>
-                    <button type="button" onClick={() => selectPhase('documents')} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-700 bg-white px-4 text-sm font-black text-cyan-900">
-                      Skip to package preview <ArrowRight className="h-4 w-4" />
+                    <button type="button" onClick={() => selectPhase('documents')} className="inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-700 bg-white px-3 text-xs font-black text-cyan-900">
+                      Skip to package preview <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </section>

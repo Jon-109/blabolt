@@ -11,6 +11,7 @@ type Props = {
   headingClassName: string;
   bodyClassName: string;
   pendingCheckoutSessionId?: string | null;
+  adminClientId?: string | null;
 };
 
 type EntryState =
@@ -22,12 +23,14 @@ type EntryState =
       isAuthenticated: boolean;
       canAccessLoanPackaging: boolean;
       canAccessTemplates: boolean;
+      isAdmin: boolean;
     };
 
 export default function LoanPackagingEntryClient({
   headingClassName,
   bodyClassName,
   pendingCheckoutSessionId = null,
+  adminClientId = null,
 }: Props) {
   const [entryState, setEntryState] = useState<EntryState>({ status: 'loading' });
   const [checkoutActivationTimedOut, setCheckoutActivationTimedOut] = useState(false);
@@ -35,7 +38,7 @@ export default function LoanPackagingEntryClient({
   useEffect(() => {
     let cancelled = false;
 
-    async function fetchAccess(accessToken: string): Promise<{ canAccessLoanPackaging: boolean; canAccessTemplates: boolean }> {
+    async function fetchAccess(accessToken: string): Promise<{ canAccessLoanPackaging: boolean; canAccessTemplates: boolean; isAdmin: boolean }> {
       try {
         const response = await fetch('/api/access/me', {
           cache: 'no-store',
@@ -45,9 +48,10 @@ export default function LoanPackagingEntryClient({
         return {
           canAccessLoanPackaging: Boolean(payload?.canAccessLoanPackaging),
           canAccessTemplates: Boolean(payload?.canAccessTemplates),
+          isAdmin: Boolean(payload?.isAdmin),
         };
       } catch {
-        return { canAccessLoanPackaging: false, canAccessTemplates: false };
+        return { canAccessLoanPackaging: false, canAccessTemplates: false, isAdmin: false };
       }
     }
 
@@ -80,6 +84,7 @@ export default function LoanPackagingEntryClient({
             isAuthenticated: false,
             canAccessLoanPackaging: false,
             canAccessTemplates: false,
+            isAdmin: false,
           });
         }
         return;
@@ -96,6 +101,7 @@ export default function LoanPackagingEntryClient({
         isAuthenticated: true,
         canAccessLoanPackaging: initialAccess.canAccessLoanPackaging,
         canAccessTemplates: initialAccess.canAccessTemplates,
+        isAdmin: initialAccess.isAdmin,
       });
 
       if (!pendingCheckoutSessionId || initialAccess.canAccessLoanPackaging) return;
@@ -114,6 +120,7 @@ export default function LoanPackagingEntryClient({
             isAuthenticated: true,
             canAccessLoanPackaging: true,
             canAccessTemplates: access.canAccessTemplates,
+            isAdmin: access.isAdmin,
           });
         }
         return;
@@ -140,13 +147,16 @@ export default function LoanPackagingEntryClient({
     );
   }
 
-  if (entryState.canAccessLoanPackaging) {
+  const adminPreviewMode = Boolean(adminClientId && entryState.isAdmin);
+
+  if (entryState.canAccessLoanPackaging || adminPreviewMode) {
     return (
       <LoanPackagingDashboardClient
         headingClassName={headingClassName}
         bodyClassName={bodyClassName}
         pendingCheckoutSessionId={pendingCheckoutSessionId}
         accessVerified
+        adminPreviewAllowed={adminPreviewMode}
       />
     );
   }

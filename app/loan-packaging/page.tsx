@@ -28,12 +28,15 @@ export default async function LoanPackagingPage({ searchParams }: LoanPackagingP
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const pendingCheckoutSessionId =
     typeof resolvedSearchParams?.session_id === 'string' ? resolvedSearchParams.session_id : null;
+  const adminClientId =
+    typeof resolvedSearchParams?.adminClientId === 'string' ? resolvedSearchParams.adminClientId : null;
 
   return (
     <LoanPackagingEntryClient
       headingClassName={headingFont.className}
       bodyClassName={bodyFont.className}
       pendingCheckoutSessionId={pendingCheckoutSessionId}
+      adminClientId={adminClientId}
     />
   );
 }

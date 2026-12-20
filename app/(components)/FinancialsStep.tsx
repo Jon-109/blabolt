@@ -1,6 +1,6 @@
 'use client';
 
-import { convertToNumeric, unformatCurrency } from './FinancialsUtils';
+import { convertToNumeric } from './FinancialsUtils';
 import { 
   useState, 
   useEffect, 
@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/t
 import { Info } from 'lucide-react'; 
 import { useToast } from '@/app/(components)/shared/useToast'; 
 import { cn } from "@/lib/utils";
+import { formatCurrencyInput as formatSharedCurrencyInput, sanitizeCurrencyInput } from '@/lib/currency-input';
 
 // Full data for each year, including all fields for input persistence
 export interface FullFinancialData {
@@ -249,19 +250,9 @@ const formatCurrency = (rawValue: string) => {
   if (rawValue === '' || rawValue === undefined || rawValue === null) {
     return '';
   }
-  // If exactly '0', show $0
-  if (rawValue === '0') {
-    return '$0';
-  }
 
-  const numbers = rawValue.replace(/\D/g, '');
-  const numericValue = Number(numbers);
-
-  if (!numbers) {
-    return '';
-  }
-
-  return `$${numericValue.toLocaleString('en-US')}`; 
+  const formatted = formatSharedCurrencyInput(rawValue);
+  return formatted ? `$${formatted}` : '';
 };
 
 const getFieldExamples = (key: keyof FullFinancialData) =>
@@ -332,10 +323,10 @@ const FinancialInputs = memo(({
       setData(prev => ({ ...prev, [key]: '' }));
       return;
     }
-    const rawValue = unformatCurrency(input);
+    const rawValue = sanitizeCurrencyInput(input);
     setData(prev => ({
       ...prev,
-      [key]: formatCurrency(rawValue?.toString() ?? '') // Format before setting
+      [key]: rawValue
     }));
   }, []);
 
@@ -352,7 +343,7 @@ const FinancialInputs = memo(({
         value={formatCurrency(data[key] ?? '')}
         onChange={e => handleChange(setData, key, e.target.value)}
         type="text"
-        inputMode="numeric"
+        inputMode="decimal"
         placeholder="Enter $0 if none"
         className={cn(
           "h-10 w-[112px] font-mono placeholder:font-sans",

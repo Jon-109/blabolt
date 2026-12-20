@@ -31,6 +31,7 @@ import {
 } from '@/lib/borrower-readiness';
 import { LOAN_PURPOSE_OPTIONS, normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
 import { trackCalculatorResult } from '@/lib/analytics';
+import { formatCurrencyInput as formatSharedCurrencyInput, sanitizeCurrencyInput } from '@/lib/currency-input';
 import type { LoanJourneyPhase } from './LoanJourneyPhaseNav';
 
 type StoredReadinessDraft = {
@@ -82,21 +83,24 @@ function parseNumber(value: string): number | null {
 }
 
 function currencyValue(value: string, allowNegative = false): string {
-  const negative = allowNegative && value.trim().startsWith('-');
-  const digits = value.replace(/[^\d]/g, '');
-  if (!digits) return negative ? '-' : '';
-  return `${negative ? '-' : ''}$${Number(digits).toLocaleString('en-US')}`;
+  const sanitized = sanitizeCurrencyInput(value, { allowNegative, max: 10_000_000 });
+  const formatted = formatSharedCurrencyInput(sanitized, { allowNegative });
+  if (!formatted) return allowNegative && value.trim().startsWith('-') ? '-$' : '';
+  return `${formatted.startsWith('-') ? '-' : ''}$${formatted.replace(/^-/, '')}`;
 }
 
 function plainNumberValue(value: string): string {
-  const cleaned = value.replace(/[^\d.]/g, '');
-  return cleaned;
+  return sanitizeCurrencyInput(value, { max: 200 });
 }
 
 function formatCurrency(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—';
-  const rounded = Math.round(value);
-  return `${rounded < 0 ? '-' : ''}$${Math.abs(rounded).toLocaleString('en-US')}`;
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 function formatDscr(value: number | null | undefined): string {
@@ -110,9 +114,9 @@ function applyInputToForm(input: BorrowerReadinessInput | undefined): FormState 
     firstName: input.firstName ?? '',
     businessName: input.businessName ?? '',
     loanPurpose: normalizeLoanPurpose(input.loanPurpose) ?? input.loanPurpose ?? '',
-    loanAmount: input.loanAmount != null ? `$${Math.round(input.loanAmount).toLocaleString('en-US')}` : '',
-    monthlyNetIncome: input.monthlyNetIncome != null ? `${input.monthlyNetIncome < 0 ? '-' : ''}$${Math.abs(Math.round(input.monthlyNetIncome)).toLocaleString('en-US')}` : '',
-    currentMonthlyDebtService: input.currentMonthlyDebtService != null ? `$${Math.round(input.currentMonthlyDebtService).toLocaleString('en-US')}` : '',
+    loanAmount: input.loanAmount != null ? `$${formatSharedCurrencyInput(String(input.loanAmount))}` : '',
+    monthlyNetIncome: input.monthlyNetIncome != null ? `${input.monthlyNetIncome < 0 ? '-' : ''}$${formatSharedCurrencyInput(String(Math.abs(input.monthlyNetIncome)))}` : '',
+    currentMonthlyDebtService: input.currentMonthlyDebtService != null ? `$${formatSharedCurrencyInput(String(input.currentMonthlyDebtService))}` : '',
     creditScore: input.creditScore ?? 680,
     creditScoreKnown: input.creditScoreKnown !== false && input.creditScore != null,
     yearsInBusiness: input.yearsInBusiness != null ? String(input.yearsInBusiness) : '',
@@ -155,6 +159,7 @@ type ContinuitySnapshot = {
   interestRatePct?: number | null;
   downPaymentPct?: number | null;
   validatedDscr?: number | null;
+  validatedEbitda?: number | null;
 };
 
 function continuitySnapshotFromInput(input: BorrowerReadinessInput): ContinuitySnapshot | null {
@@ -164,6 +169,7 @@ function continuitySnapshotFromInput(input: BorrowerReadinessInput): ContinuityS
     input.interestRatePct,
     input.downPaymentPct,
     input.validatedDscr,
+    input.validatedEbitda,
   ].some((value) => value != null);
 
   if (!hasContinuityValues) return null;
@@ -178,6 +184,7 @@ function continuitySnapshotFromInput(input: BorrowerReadinessInput): ContinuityS
     interestRatePct: input.interestRatePct ?? null,
     downPaymentPct: input.downPaymentPct ?? null,
     validatedDscr: input.validatedDscr ?? null,
+    validatedEbitda: input.validatedEbitda ?? null,
   };
 }
 
@@ -345,6 +352,7 @@ export default function BorrowerReadinessPanel({
       interestRatePct: continuitySnapshot.interestRatePct ?? null,
       downPaymentPct: continuitySnapshot.downPaymentPct ?? null,
       validatedDscr: continuitySnapshot.validatedDscr ?? null,
+      validatedEbitda: continuitySnapshot.validatedEbitda ?? null,
     };
   }, [form]);
 
@@ -495,11 +503,11 @@ export default function BorrowerReadinessPanel({
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="space-y-1.5">
               <span className="text-sm font-bold text-slate-800">Your first name</span>
-              <input value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Alex" />
+              <input maxLength={100} value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Alex" />
             </label>
             <label className="space-y-1.5">
               <span className="text-sm font-bold text-slate-800">Business name</span>
-              <input value={form.businessName} onChange={(event) => setForm((current) => ({ ...current, businessName: event.target.value }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Acme Services LLC" />
+              <input maxLength={200} value={form.businessName} onChange={(event) => setForm((current) => ({ ...current, businessName: event.target.value }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Acme Services LLC" />
             </label>
           </div>
 
@@ -513,7 +521,7 @@ export default function BorrowerReadinessPanel({
             </div>
             <div className="space-y-1.5">
               <FieldLabel htmlFor="readiness-loan-amount" label="How much do you need?" help="Enter the total project cost or funding need before any down payment. You can change this later as you test what payment the business can support." />
-              <input id="readiness-loan-amount" inputMode="numeric" value={form.loanAmount} onChange={(event) => setForm((current) => ({ ...current, loanAmount: currencyValue(event.target.value) }))} className={`h-11 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && !parseNumber(form.loanAmount) ? 'border-rose-400' : 'border-slate-300'}`} placeholder="$250,000" />
+              <input id="readiness-loan-amount" inputMode="decimal" value={form.loanAmount} onChange={(event) => setForm((current) => ({ ...current, loanAmount: currencyValue(event.target.value) }))} className={`h-11 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && !parseNumber(form.loanAmount) ? 'border-rose-400' : 'border-slate-300'}`} placeholder="$250,000" />
             </div>
           </div>
 
@@ -524,7 +532,7 @@ export default function BorrowerReadinessPanel({
             </div>
             <div className="space-y-1.5">
               <FieldLabel htmlFor="readiness-current-debt" label="Current monthly business debt payments" help="Add the monthly payments for existing business loans, credit lines, equipment debt, vehicles, credit cards used for business, and other recurring debt. Enter $0 if none." />
-              <input id="readiness-current-debt" inputMode="numeric" value={form.currentMonthlyDebtService} onChange={(event) => setForm((current) => ({ ...current, currentMonthlyDebtService: currencyValue(event.target.value) }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="$3,000" />
+              <input id="readiness-current-debt" inputMode="decimal" value={form.currentMonthlyDebtService} onChange={(event) => setForm((current) => ({ ...current, currentMonthlyDebtService: currencyValue(event.target.value) }))} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="$3,000" />
             </div>
           </div>
 

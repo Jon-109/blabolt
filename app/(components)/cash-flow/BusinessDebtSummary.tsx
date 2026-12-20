@@ -1,7 +1,9 @@
 import React from 'react';
+import { formatCurrencyDisplay } from '@/lib/currency-input';
 
 // Local currency formatter (since @/lib/utils does not export formatCurrency)
-function formatCurrency(value: number | null | undefined, digits: number = 0): string {
+function formatCurrency(value: number | null | undefined, digits?: number): string {
+  if (digits == null) return formatCurrencyDisplay(value ?? 0);
   return `$${(value ?? 0).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 

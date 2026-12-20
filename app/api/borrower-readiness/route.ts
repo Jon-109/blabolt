@@ -5,9 +5,11 @@ import {
   type BorrowerReadinessInput,
 } from '@/lib/borrower-readiness';
 import { normalizeDscrSnapshot } from '@/lib/admin/client-dashboard';
+import { normalizeFinancialsPayload, selectValidatedEbitda } from '@/lib/financial/calculations';
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { upsertSharedProfileAndSync } from '@/lib/server/shared-profile';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
+import { resolveAdminClientPreviewTarget } from '@/lib/server/admin-client-preview';
 
 export const runtime = 'nodejs';
 
@@ -36,6 +38,7 @@ const readinessSchema = z.object({
   interestRatePct: z.number().finite().min(0).max(100).nullable().optional(),
   downPaymentPct: z.number().finite().min(0).max(95).nullable().optional(),
   validatedDscr: nullableDscr,
+  validatedEbitda: z.number().finite().min(-999_999_999).max(999_999_999).nullable().optional(),
   skipped: z.boolean().optional(),
 });
 
@@ -173,7 +176,7 @@ async function syncLatestValidatedAnalysis(userId: string, row: AnyRow | null) {
   const admin = getSupabaseAdmin();
   const { data: analysis } = await admin
     .from('cash_flow_analyses')
-    .select('id,business_name,loan_purpose,desired_amount,dscr,status,debts,updated_at')
+    .select('id,business_name,loan_purpose,desired_amount,financials,dscr,status,debts,updated_at')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false })
     .limit(1)
@@ -190,6 +193,9 @@ async function syncLatestValidatedAnalysis(userId: string, row: AnyRow | null) {
   const validatedDscr = normalizeDscrSnapshot(latestAnalysis.dscr ?? null).currentValue;
   if (validatedDscr == null) return row;
 
+  const financials = normalizeFinancialsPayload(latestAnalysis.financials);
+  const validatedEbitda = selectValidatedEbitda(financials);
+
   if (row) {
     const analysisUpdatedAt = Date.parse(String(latestAnalysis.updated_at ?? ''));
     const profileUpdatedAt = Date.parse(String(row.updated_at ?? ''));
@@ -198,7 +204,16 @@ async function syncLatestValidatedAnalysis(userId: string, row: AnyRow | null) {
       ? analysisUpdatedAt > profileUpdatedAt
       : true;
 
-    if (!analysisIsNewer || (existingValidated != null && Math.abs(existingValidated - validatedDscr) < 0.005)) {
+    const existingInput = inputFromRow(row);
+    const existingEbitda = existingInput.validatedEbitda ?? null;
+    const nextEbitda = validatedEbitda ?? existingEbitda;
+    const dscrMatches = existingValidated != null && Math.abs(existingValidated - validatedDscr) < 0.005;
+    const ebitdaMatches = existingEbitda === nextEbitda;
+
+    if (dscrMatches && ebitdaMatches) {
+      return row;
+    }
+    if (!analysisIsNewer && !dscrMatches) {
       return row;
     }
   }
@@ -210,6 +225,7 @@ async function syncLatestValidatedAnalysis(userId: string, row: AnyRow | null) {
     loanPurpose: existingInput.loanPurpose ?? asString(latestAnalysis.loan_purpose),
     loanAmount: existingInput.loanAmount ?? asNumber(latestAnalysis.desired_amount),
     validatedDscr,
+    validatedEbitda: validatedEbitda ?? existingInput.validatedEbitda ?? null,
   };
 
   return await upsertReadinessProfile(userId, input);
@@ -219,24 +235,38 @@ export async function GET(req: NextRequest) {
   const auth = await requireApiUser(req);
   if (isApiUserFailure(auth)) return auth.response;
 
+  const previewClientId = req.nextUrl.searchParams.get('adminClientId');
+  let borrowerUserId = auth.user.id;
+  if (previewClientId) {
+    const previewTarget = await resolveAdminClientPreviewTarget(req, previewClientId);
+    if (!previewTarget.ok) return previewTarget.response;
+    borrowerUserId = previewTarget.target.userId;
+  }
+
   const admin = getSupabaseAdmin();
   const { data, error } = await admin
     .from('borrower_readiness_profiles')
     .select('*')
-    .eq('user_id', auth.user.id)
+    .eq('user_id', borrowerUserId)
     .maybeSingle();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const synced = await syncLatestValidatedAnalysis(auth.user.id, (data as AnyRow | null) ?? null);
+  const synced = previewClientId
+    ? ((data as AnyRow | null) ?? null)
+    : await syncLatestValidatedAnalysis(borrowerUserId, (data as AnyRow | null) ?? null);
   return NextResponse.json({ profile: mapProfileRow(synced) });
 }
 
 export async function POST(req: NextRequest) {
   const auth = await requireApiUser(req);
   if (isApiUserFailure(auth)) return auth.response;
+
+  if (req.nextUrl.searchParams.has('adminClientId')) {
+    return NextResponse.json({ error: 'Admin client preview is read-only' }, { status: 403 });
+  }
 
   const parsed = readinessSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
