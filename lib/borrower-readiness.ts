@@ -23,6 +23,10 @@ export type BorrowerMonthlyDebtBreakdown = {
 };
 
 export type BorrowerReadinessInput = {
+  fullName?: string | null;
+  businessAddress?: string | null;
+  businessLocation?: string | null;
+  employeeCount?: number | null;
   firstName?: string | null;
   businessName?: string | null;
   loanPurpose?: string | null;
@@ -54,10 +58,20 @@ export function mergeBorrowerReadinessInputs(
     value !== undefined && value !== null && value !== ''
   ));
 
-  return {
+  const merged = {
     ...base,
     ...(Object.fromEntries(presentOverrideEntries) as BorrowerReadinessInput),
   };
+  // A report belongs to the payment scenario it was calculated for.
+  const scenarioChanged = ([
+    'loanPurpose', 'loanAmount', 'monthlyNetIncome', 'currentMonthlyDebtService',
+    'termMonths', 'interestRatePct', 'downPaymentPct',
+  ] as const).some((key) => base[key] != null && base[key] !== merged[key]);
+  if (scenarioChanged || override.validatedDscr !== undefined) {
+    merged.validatedDscr = override.validatedDscr ?? null;
+    merged.validatedEbitda = override.validatedEbitda ?? null;
+  }
+  return merged;
 }
 
 export type BorrowerReadinessResult = {
@@ -221,12 +235,8 @@ function formatDscr(dscr: number | null): string {
   return dscr == null ? 'an incomplete DSCR estimate' : `${dscr.toFixed(2)}x DSCR`;
 }
 
-export function calculateBorrowerReadiness(input: BorrowerReadinessInput): BorrowerReadinessResult {
+export function estimateLoanPayment(input: BorrowerReadinessInput) {
   const loanAmount = Math.max(0, finite(input.loanAmount) ?? 0);
-  const monthlyNetIncome = finite(input.monthlyNetIncome);
-  const currentMonthlyDebtService = Math.max(0, finite(input.currentMonthlyDebtService) ?? 0);
-  const creditScore = input.creditScoreKnown === false ? null : finite(input.creditScore);
-  const yearsInBusiness = calculateYearsInBusinessFromStartDate(input.businessStartDate) ?? finite(input.yearsInBusiness);
   const purposeAssumptions = getPurposeAssumptions(input.loanPurpose);
   const termMonths = Math.max(1, finite(input.termMonths) ?? purposeAssumptions.termMonths);
   const annualRate = clamp((finite(input.interestRatePct) ?? purposeAssumptions.annualRate * 100) / 100, 0, 1);
@@ -236,6 +246,16 @@ export function calculateBorrowerReadiness(input: BorrowerReadinessInput): Borro
   const estimatedMonthlyPayment = loanAmount > 0
     ? Math.round(calculateMonthlyLoanPayment(financedAmount, annualRate, termMonths, purposeAssumptions.interestOnly))
     : 0;
+  return { termMonths, annualRate, downPaymentPct, downPaymentAmount, financedAmount, estimatedMonthlyPayment, interestOnly: purposeAssumptions.interestOnly };
+}
+
+export function calculateBorrowerReadiness(input: BorrowerReadinessInput): BorrowerReadinessResult {
+  const loanAmount = Math.max(0, finite(input.loanAmount) ?? 0);
+  const monthlyNetIncome = finite(input.monthlyNetIncome);
+  const currentMonthlyDebtService = Math.max(0, finite(input.currentMonthlyDebtService) ?? 0);
+  const creditScore = input.creditScoreKnown === false ? null : finite(input.creditScore);
+  const yearsInBusiness = calculateYearsInBusinessFromStartDate(input.businessStartDate) ?? finite(input.yearsInBusiness);
+  const { financedAmount, estimatedMonthlyPayment } = estimateLoanPayment(input);
   const totalMonthlyDebtService = currentMonthlyDebtService + estimatedMonthlyPayment;
   const calculatedDscr = monthlyNetIncome != null && totalMonthlyDebtService > 0
     ? monthlyNetIncome / totalMonthlyDebtService

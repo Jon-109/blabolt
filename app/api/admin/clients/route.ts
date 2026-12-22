@@ -1,3 +1,4 @@
+import { getSiteUrl } from '@/lib/stripe/server-products';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminApiIdentity } from '@/lib/server/admin-api-auth';
@@ -16,6 +17,7 @@ import {
   normalizeDscrSnapshot,
 } from '@/lib/admin/client-dashboard';
 import { resolveApplicableLoanPurposes } from '@/lib/loan-packaging/requirement-resolution';
+import { manualGrants, updateServiceGrants } from '@/lib/admin/manual-access';
 
 const templateTypeSchema = z.enum([
   'balance_sheet',
@@ -46,6 +48,7 @@ const optionalEmailSchema = z.preprocess(
 );
 
 const createClientSchema = z.object({
+  sendInvite: z.boolean().default(false),
   fullName: optionalNameSchema,
   businessName: optionalNameSchema,
   email: optionalEmailSchema,
@@ -363,10 +366,7 @@ export async function GET(req: NextRequest) {
         hasTemplateAccess: access.hasTemplateAccess,
         hasPackagingAccess: access.hasLoanPackaging,
         hasComprehensiveAccess: access.hasComprehensiveAccess,
-        hasTemplateBundleGrant: Boolean(accountRow?.access_templates),
-        hasPackagingGrant: Boolean(accountRow?.access_packaging),
-        hasBrokeringGrant: String(accountRow?.service_level ?? '') === 'brokering',
-        hasComprehensiveGrant: Boolean(accountRow?.access_comprehensive),
+        ...manualGrants(accountRow),
         hasCashFlowAnalysis: Boolean(latestCashFlow),
       };
     });
@@ -432,10 +432,7 @@ export async function GET(req: NextRequest) {
         hasTemplateAccess: access.hasTemplateAccess,
         hasPackagingAccess: access.hasLoanPackaging,
         hasComprehensiveAccess: access.hasComprehensiveAccess,
-        hasTemplateBundleGrant: Boolean(row.access_templates),
-        hasPackagingGrant: Boolean(row.access_packaging),
-        hasBrokeringGrant: String(row.service_level ?? '') === 'brokering',
-        hasComprehensiveGrant: Boolean(row.access_comprehensive),
+        ...manualGrants(row),
       };
     });
 
@@ -452,20 +449,32 @@ export async function POST(req: NextRequest) {
 
   const parsed = createClientSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Invalid payload', details: parsed.error.flatten() }, { status: 400 });
+    return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid payload', details: parsed.error.flatten() }, { status: 400 });
   }
 
   const admin = getSupabaseAdmin();
   const { fullName, businessName, email, accessComprehensive, accessPackaging, accessTemplates, grantedTemplateTypes, serviceLevel } = parsed.data;
   let authUserId: string | null = null;
   if (email) {
+    const match = await admin.from('client_accounts').select('id').eq('email', email).maybeSingle();
+    if (match.error) return NextResponse.json({ error: match.error.message }, { status: 500 });
+    if (match.data) return NextResponse.json({ error: 'This client already exists. Open their workspace instead.' }, { status: 409 });
+  }
+  if (parsed.data.sendInvite && !email) {
+    return NextResponse.json({ error: 'Enter an email to invite the borrower.' }, { status: 400 });
+  }
+  if (parsed.data.sendInvite && email) {
     const inviteResult = await admin.auth.admin.inviteUserByEmail(email, {
+      redirectTo: new URL('/loan-packaging?phase=prequalify', getSiteUrl()).toString(),
       data: {
         full_name: fullName ?? undefined,
         business_name: businessName ?? undefined,
       },
     });
     authUserId = inviteResult.data.user?.id ?? null;
+    if (inviteResult.error || !authUserId) {
+      return NextResponse.json({ error: inviteResult.error?.message || 'Could not invite this borrower.' }, { status: 409 });
+    }
   }
 
   const resolvedServiceLevel = serviceLevel ?? (accessPackaging ? 'packaging' : accessComprehensive ? 'comprehensive' : accessTemplates ? 'templates' : 'none');
@@ -481,13 +490,7 @@ export async function POST(req: NextRequest) {
     service_level: resolvedServiceLevel,
   };
 
-  const mutation = email
-    ? admin
-        .from('client_accounts')
-        .upsert(accountPayload, { onConflict: 'email' })
-    : admin
-        .from('client_accounts')
-        .insert(accountPayload);
+  const mutation = admin.from('client_accounts').insert(accountPayload);
 
   const { data, error } = await mutation
     .select('*')
@@ -553,22 +556,9 @@ export async function PATCH(req: NextRequest) {
   };
   const grantedTemplateTypes = getGrantedTemplateTypes(accountRow);
 
-  if (action === 'grant_templates') updates.access_templates = true;
-  if (action === 'revoke_templates') updates.access_templates = false;
-  if (action === 'grant_packaging') updates.access_packaging = true;
-  if (action === 'revoke_packaging') updates.access_packaging = false;
-  if (action === 'grant_brokering') {
-    updates.access_packaging = true;
-    updates.service_level = 'brokering';
+  if (action !== 'grant_template' && action !== 'revoke_template') {
+    Object.assign(updates, updateServiceGrants(accountRow, action));
   }
-  if (action === 'revoke_brokering') {
-    updates.access_packaging = false;
-    updates.service_level = 'none';
-  }
-  if (action === 'grant_comprehensive') updates.access_comprehensive = true;
-  if (action === 'revoke_comprehensive') updates.access_comprehensive = false;
-  if (action === 'grant_comprehensive') updates.service_level = 'comprehensive';
-  if (action === 'revoke_comprehensive' && String(accountRow.service_level ?? '') === 'comprehensive') updates.service_level = 'none';
   if (action === 'grant_template' && templateType) {
     updates.granted_template_types = Array.from(new Set([...grantedTemplateTypes, templateType]));
   }

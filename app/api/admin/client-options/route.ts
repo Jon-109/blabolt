@@ -106,8 +106,16 @@ export async function GET(req: NextRequest) {
         loanAmount,
         label: [businessName || fullName || email, businessName && fullName ? fullName : null].filter(Boolean).join(' · '),
       };
-    })
-    .sort((left, right) => left.label.localeCompare(right.label));
+    });
 
-  return NextResponse.json({ clients: options });
+  const linkedEmails = new Set(options.map((option) => option.email));
+  for (const row of accountRows) {
+    if (row.user_id || !row.id) continue;
+    const fullName = String(row.full_name || '');
+    const businessName = String(row.business_name || '');
+    const email = String(row.email || '');
+    if (email && linkedEmails.has(email.toLowerCase())) continue;
+    options.push({ id: String(row.id), fullName, businessName, email, loanPurpose: null, loanAmount: null, label: businessName || fullName || email });
+  }
+  return NextResponse.json({ clients: options.sort((a, b) => a.label.localeCompare(b.label)) });
 }

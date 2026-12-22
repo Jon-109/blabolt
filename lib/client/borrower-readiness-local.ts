@@ -84,13 +84,6 @@ export function mergeAccountReadinessIntoLocalDraft(args: {
     ? mergeBorrowerReadinessInputs(localInput, args.accountInput)
     : mergeBorrowerReadinessInputs(args.accountInput, localInput);
 
-  if (args.accountInput.validatedDscr != null) {
-    mergedInput.validatedDscr = args.accountInput.validatedDscr;
-  }
-  if (args.accountInput.validatedEbitda != null) {
-    mergedInput.validatedEbitda = args.accountInput.validatedEbitda;
-  }
-
   const mergedTimestamp = Math.max(localTimestamp, accountTimestamp) || Date.now();
   if (sameReadinessInput(localInput, mergedInput) && localTimestamp === mergedTimestamp) {
     return mergedInput;

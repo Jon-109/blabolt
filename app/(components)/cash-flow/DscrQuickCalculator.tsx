@@ -69,6 +69,7 @@ export interface DscrFormValues {
 }
 
 interface DscrQuickCalculatorProps {
+  demoInput?: BorrowerReadinessInput;
   initialValues?: DscrFormValues;
   onValuesChange?: (values: DscrFormValues) => void;
   embedded?: boolean;
@@ -523,6 +524,7 @@ const InputField: React.FC<{
 };
 
 const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
+  demoInput,
   initialValues,
   onValuesChange,
   embedded = false,
@@ -532,7 +534,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
 }) => {
   const [, setError] = React.useState<string>('');
   const router = useRouter();
-  const comprehensiveAnalysisPath = '/loan-packaging?phase=validate';
+  const comprehensiveAnalysisPath = '/loan-packaging?phase=validate&analysis=bank';
   
   const [values, setValues] = useState<DscrFormValues>(() => ({
     monthlyNetIncome: 0,
@@ -558,15 +560,15 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
     readinessHydratedRef.current = true;
 
     try {
-      const raw = window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
-      const readinessInput = raw ? ((JSON.parse(raw) as { input?: BorrowerReadinessInput }).input ?? null) : null;
+      const raw = demoInput ? null : window.localStorage.getItem(BORROWER_READINESS_STORAGE_KEY);
+      const readinessInput = demoInput ?? (raw ? ((JSON.parse(raw) as { input?: BorrowerReadinessInput }).input ?? null) : null);
       if (!readinessInput) return;
 
       if (readinessInput.loanPurpose) {
         setLoanPurpose(getCalculatorLoanPurposeKey(readinessInput.loanPurpose));
       }
       if (readinessInput.loanAmount != null && readinessInput.loanAmount > 0) {
-        setLoanAmount(`$${Math.round(readinessInput.loanAmount).toLocaleString('en-US')}`);
+        setLoanAmount(`$${formatSharedCurrencyInput(String(readinessInput.loanAmount))}`);
       }
 
       const breakdown = readinessInput.currentMonthlyDebtBreakdown;
@@ -599,7 +601,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
     } catch {
       // A malformed local readiness draft should not block the calculator.
     }
-  }, []);
+  }, [demoInput]);
 
   // Use a type-safe array of loan purpose keys for the dropdown
   const loanPurposeKeys = Object.keys(loanPurposes) as (keyof typeof loanPurposes)[];
@@ -898,6 +900,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
   };
 
   const persistReadinessDraftForWorkspace = () => {
+    if (demoInput) return;
     if (typeof window === 'undefined') return;
     if (!loanPurpose && !principal && !values.monthlyNetIncome) return;
 
@@ -914,7 +917,10 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
     const sameCoreRequest = existingLoanPurpose === nextLoanPurpose &&
       (existing.loanAmount ?? null) === (principal || null) &&
       (existing.monthlyNetIncome ?? null) === (values.monthlyNetIncome || null) &&
-      (existing.currentMonthlyDebtService ?? null) === totalMonthlyDebtPayments;
+      (existing.currentMonthlyDebtService ?? null) === totalMonthlyDebtPayments &&
+      existing.termMonths === selectedTerm &&
+      existing.interestRatePct === customRatePercent &&
+      existing.downPaymentPct === customDownPaymentPercent;
 
     const input: BorrowerReadinessInput = {
       ...existing,
@@ -930,9 +936,10 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
         otherDebt: values.otherDebt,
       },
       termMonths: selectedTerm,
-      interestRatePct: selectedRate * 100,
-      downPaymentPct: selectedDownPaymentPct * 100,
+      interestRatePct: customRatePercent,
+      downPaymentPct: customDownPaymentPercent,
       validatedDscr: sameCoreRequest ? existing.validatedDscr ?? null : null,
+      validatedEbitda: sameCoreRequest ? existing.validatedEbitda ?? null : null,
     };
 
     window.localStorage.setItem(
@@ -977,10 +984,9 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
       section_id: sectionId,
       cta_id: 'explore_cash_flow_analysis',
       cta_label: ctaLabel,
-      destination_url: '/loan-packaging?phase=validate',
+      destination_url: comprehensiveAnalysisPath,
     });
-    persistReadinessDraftForWorkspace();
-    router.push('/loan-packaging?phase=validate');
+    openBankAnalysis();
   };
 
   const handleStartComprehensiveAnalysis = (sectionId: string) => {
@@ -991,10 +997,13 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
       cta_label: 'Start Free Bank-Level Analysis',
       destination_url: comprehensiveAnalysisPath,
     });
+    openBankAnalysis();
+  };
+
+  const openBankAnalysis = () => {
     persistReadinessDraftForWorkspace();
     if (window.location.pathname === '/loan-packaging') {
       window.dispatchEvent(new CustomEvent('cashflow:set-mode', { detail: 'bank' }));
-      document.getElementById('loan-readiness-check')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     router.push(comprehensiveAnalysisPath);
@@ -1804,7 +1813,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                   </div>
                 </section>
 
-                <DscrEmailCapture
+                {!demoInput && <DscrEmailCapture
                   result={{
                     dscr,
                     dscrBand: dscrBand?.id ?? getDscrBand(dscr).id,
@@ -1821,7 +1830,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                   }}
                   pageTemplate={analyticsPageTemplate}
                   placement={analyticsPlacement}
-                />
+                />}
 
                 {dscr >= DSCR_BENCHMARK && additionalCapacity > 0 && (
                   <section className="rounded-[1.5rem] border border-emerald-200 bg-[linear-gradient(135deg,rgba(236,253,245,0.96)_0%,rgba(255,255,255,1)_52%,rgba(240,253,250,0.98)_100%)] p-3 shadow-[0_24px_60px_-42px_rgba(16,185,129,0.35)] sm:rounded-[2rem] sm:p-5">

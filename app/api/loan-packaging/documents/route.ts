@@ -1,3 +1,4 @@
+import { resolveDraftOwner } from '@/lib/server/admin-client-preview';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { buildPackagingProgress } from '@/lib/admin/client-dashboard';
@@ -45,6 +46,9 @@ export async function PATCH(req: NextRequest) {
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
   }
+  const scope = await resolveDraftOwner(req, auth.user.id);
+  if (!scope.ok) return scope.response;
+
 
   const parsed = patchDocumentSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -56,7 +60,7 @@ export async function PATCH(req: NextRequest) {
 
   const { loanRequestId, requirementKey, excludedFromPackage } = parsed.data;
   const admin = getSupabaseAdmin();
-  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, scope.userId);
   if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
     return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
@@ -65,7 +69,7 @@ export async function PATCH(req: NextRequest) {
     .from('loan_requests')
     .select('id,user_id,service_type,loan_purpose')
     .eq('id', loanRequestId)
-    .eq('user_id', auth.user.id)
+    .eq('user_id', scope.userId)
     .maybeSingle();
 
   const loanRequest = (loanRequestResult.data as AnyRow | null) ?? null;
@@ -115,7 +119,7 @@ export async function PATCH(req: NextRequest) {
     .from('loan_request_documents')
     .select('*')
     .eq('loan_request_id', loanRequestId)
-    .eq('user_id', auth.user.id)
+    .eq('user_id', scope.userId)
     .eq('requirement_key', requirementKey)
     .maybeSingle();
 
@@ -136,7 +140,7 @@ export async function PATCH(req: NextRequest) {
       }
     : {
         loan_request_id: loanRequestId,
-        user_id: auth.user.id,
+        user_id: scope.userId,
         requirement_key: requirementKey,
         status: 'not_started',
         source: getDocumentSource(requirementKey, requirement.template_key),
@@ -150,7 +154,7 @@ export async function PATCH(req: NextRequest) {
         .update(nextRow)
         .eq('id', String(existingDocument.id))
         .eq('loan_request_id', loanRequestId)
-        .eq('user_id', auth.user.id)
+        .eq('user_id', scope.userId)
     : admin
         .from('loan_request_documents')
         .insert(nextRow);
@@ -172,13 +176,13 @@ export async function PATCH(req: NextRequest) {
       package_zip_generated_at: null,
     })
     .eq('id', loanRequestId)
-    .eq('user_id', auth.user.id);
+    .eq('user_id', scope.userId);
 
   const documentsResult = await admin
     .from('loan_request_documents')
     .select('*')
     .eq('loan_request_id', loanRequestId)
-    .eq('user_id', auth.user.id);
+    .eq('user_id', scope.userId);
 
   if (documentsResult.error) {
     return NextResponse.json(

@@ -152,7 +152,7 @@ describe('mergeAccountReadinessIntoLocalDraft', () => {
         loanPurpose: 'Working Capital',
         validatedDscr: 1.05,
       },
-      updatedAt: '2026-02-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
     }));
 
     mergeAccountReadinessIntoLocalDraft({
@@ -160,9 +160,24 @@ describe('mergeAccountReadinessIntoLocalDraft', () => {
         loanPurpose: 'Equipment Purchase',
         validatedDscr: 1.42,
       },
-      accountUpdatedAt: '2026-01-01T00:00:00.000Z',
+      accountUpdatedAt: '2026-02-01T00:00:00.000Z',
     });
 
     expect(readDraft(store)?.input.validatedDscr).toBe(1.42);
+  });
+
+  it('does not mark a revised request validated using an older account report', () => {
+    const { store } = installWindowMock();
+    store.set(BORROWER_READINESS_STORAGE_KEY, JSON.stringify({
+      input: { loanAmount: 250000 },
+      updatedAt: '2026-02-01T00:00:00.000Z',
+    }));
+    mergeAccountReadinessIntoLocalDraft({
+      accountInput: { loanAmount: 100000, validatedDscr: 1.42, validatedEbitda: 50000 },
+      accountUpdatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    expect(readDraft(store)?.input).toMatchObject({
+      loanAmount: 250000, validatedDscr: null, validatedEbitda: null,
+    });
   });
 });

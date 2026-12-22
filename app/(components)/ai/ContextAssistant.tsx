@@ -78,7 +78,7 @@ const BASE_DASHBOARD_GUIDANCE: GuidanceBlock[] = [
   },
   {
     title: 'Good workflow order',
-    body: 'Complete the loan profile first, finish every required template or upload, review the cover letter, then build the package ZIP and create lender access links.',
+    body: 'Complete the loan profile first, finish every required template or upload, review the cover letter, then build and download the package ZIP.',
   },
   {
     title: 'What lenders care about most',
@@ -210,7 +210,7 @@ function buildFallbackMessage(
       '1. Finish the loan profile so the package has a clear business name, purpose, and amount.',
       '2. Complete or upload every required checklist item before building the final ZIP.',
       '3. Review the cover letter carefully so the narrative matches the financial documents.',
-      '4. Build the package and create lender links only after the checklist looks clean.',
+      '4. Build and download the package ZIP only after the checklist looks clean.',
     ].join('\n');
   }
 

@@ -9,13 +9,33 @@ export type AdminClientPreviewTarget = {
   userId: string;
   label: string;
   email: string | null;
+  fullName: string;
+  businessName: string;
 };
 
 export async function resolveAdminClientPreviewTarget(
   req: NextRequest,
   previewClientId: string,
-): Promise<
-  | { ok: true; target: AdminClientPreviewTarget }
+) {
+  const result = await resolveAdminWorkspace(req, previewClientId);
+  if (!result.ok) return result;
+  if (result.pending) {
+    return { ok: false as const, response: NextResponse.json({ error: 'Link a borrower account before working on this step.' }, { status: 409 }) };
+  }
+  return result;
+}
+
+export async function resolveDraftOwner(req: NextRequest, actorId: string) {
+  const clientId = req.nextUrl.searchParams.get('adminClientId');
+  if (clientId === null) return { ok: true as const, userId: actorId, delegated: false };
+  const result = await resolveAdminClientPreviewTarget(req, clientId);
+  if (!result.ok) return result;
+  return { ok: true as const, userId: result.target.userId, delegated: true };
+}
+
+export async function resolveAdminWorkspace(req: NextRequest, previewClientId: string): Promise<
+  | { ok: true; pending: false; target: AdminClientPreviewTarget }
+  | { ok: true; pending: true; account: Record<string, unknown> }
   | { ok: false; response: NextResponse }
 > {
   const adminIdentity = await requireAdminApiIdentity(req);
@@ -29,7 +49,7 @@ export async function resolveAdminClientPreviewTarget(
   const accountResult = await findClientAccountByIdOrUserId(
     admin,
     previewClientId,
-    'id,user_id,email,full_name,business_name',
+    'id,user_id,email,full_name,business_name,pending_shared_profile',
   );
 
   if (accountResult.error) {
@@ -37,13 +57,8 @@ export async function resolveAdminClientPreviewTarget(
   }
 
   const account = accountResult.data;
-  const targetUserId = account?.user_id ? String(account.user_id) : account ? null : previewClientId;
-  if (!targetUserId) {
-    return {
-      ok: false,
-      response: NextResponse.json({ error: 'This client does not have a signed-in user account to preview yet.' }, { status: 404 }),
-    };
-  }
+  if (account && !account.user_id) return { ok: true, pending: true, account };
+  const targetUserId = account?.user_id ? String(account.user_id) : previewClientId;
 
   const { data: authUserData, error: authUserError } = await admin.auth.admin.getUserById(targetUserId);
   if (authUserError || !authUserData.user?.id) {
@@ -63,7 +78,10 @@ export async function resolveAdminClientPreviewTarget(
 
   return {
     ok: true,
+    pending: false,
     target: {
+      fullName,
+      businessName,
       clientId: previewClientId,
       userId: targetUserId,
       label,

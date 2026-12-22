@@ -1,18 +1,6 @@
 import type { Metadata } from 'next';
-import { Merriweather, Public_Sans } from 'next/font/google';
+import { headingFont, bodyFont } from './fonts';
 import LoanPackagingEntryClient from './LoanPackagingEntryClient';
-
-const headingFont = Merriweather({
-  subsets: ['latin'],
-  weight: ['700', '900'],
-  variable: '--font-bla-heading',
-});
-
-const bodyFont = Public_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-bla-body',
-});
 
 export const metadata: Metadata = {
   title: 'Loan Readiness Workspace',
@@ -28,15 +16,12 @@ export default async function LoanPackagingPage({ searchParams }: LoanPackagingP
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const pendingCheckoutSessionId =
     typeof resolvedSearchParams?.session_id === 'string' ? resolvedSearchParams.session_id : null;
-  const adminClientId =
-    typeof resolvedSearchParams?.adminClientId === 'string' ? resolvedSearchParams.adminClientId : null;
 
   return (
     <LoanPackagingEntryClient
       headingClassName={headingFont.className}
       bodyClassName={bodyFont.className}
       pendingCheckoutSessionId={pendingCheckoutSessionId}
-      adminClientId={adminClientId}
     />
   );
 }

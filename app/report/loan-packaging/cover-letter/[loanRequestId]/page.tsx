@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { renderCoverLetterSvg } from '@/lib/loan-packaging/cover-letter-svg';
+import LenderLetter from '@/app/loan-packaging/components/LenderLetter';
 import { verifyScopedRenderToken } from '@/lib/server/pdf-render-token';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 
@@ -13,7 +13,7 @@ async function getLoanRequest(loanRequestId: string, renderToken?: string) {
   const admin = getSupabaseAdmin();
   const { data } = await admin
     .from('loan_requests')
-    .select('id,user_id,business_name,loan_purpose,loan_amount,cover_letter_content')
+    .select('id,user_id,business_name,loan_purpose,loan_amount,cover_letter_inputs,cover_letter_content')
     .eq('id', loanRequestId)
     .maybeSingle();
 
@@ -35,32 +35,15 @@ export default async function CoverLetterPrintPage({
     return notFound();
   }
 
-  const svg = renderCoverLetterSvg({
-    businessName:
-      typeof loanRequest.business_name === 'string' && loanRequest.business_name.trim().length > 0
-        ? loanRequest.business_name
-        : 'Business Applicant',
-    loanPurpose:
-      typeof loanRequest.loan_purpose === 'string' && loanRequest.loan_purpose.trim().length > 0
-        ? loanRequest.loan_purpose
-        : 'Business Financing',
-    loanAmount: typeof loanRequest.loan_amount === 'number' ? loanRequest.loan_amount : null,
-    content: loanRequest.cover_letter_content,
-  });
-
+  const inputs = (loanRequest.cover_letter_inputs ?? {}) as Record<string, unknown>;
   return (
-    <main style={{ margin: 0, background: '#f8fafc', padding: '24px 0' }}>
-      <div style={{ display: 'flex', justifyContent: 'center' }}>
-        <div
-          dangerouslySetInnerHTML={{ __html: svg }}
-          style={{
-            width: '816px',
-            maxWidth: '100%',
-            boxShadow: '0 18px 50px rgba(15, 23, 42, 0.12)',
-            background: '#fff',
-          }}
-        />
-      </div>
+    <main className="mx-auto max-w-[816px] bg-white px-14 py-10">
+      <LenderLetter
+        name={String(inputs.businessName || loanRequest.business_name || 'Business Applicant')}
+        address={typeof inputs.letterAddress === 'string' ? inputs.letterAddress : ''}
+        content={loanRequest.cover_letter_content}
+        summary={inputs.cashFlowSummary}
+      />
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { resolveDraftOwner } from '@/lib/server/admin-client-preview';
 import { randomUUID } from 'crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import {
@@ -165,6 +166,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
   }
 
+  const scope = await resolveDraftOwner(req, auth.user.id);
+  if (!scope.ok) return scope.response;
   const formData = await req.formData();
 
   const loanRequestId = String(formData.get('loanRequestId') || '');
@@ -189,9 +192,9 @@ export async function POST(req: NextRequest) {
 
   const loanRequestResult = await admin
     .from('loan_requests')
-    .select('id,user_id,service_type,loan_purpose')
+    .select('id,user_id,service_type,loan_purpose,status')
     .eq('id', loanRequestId)
-    .eq('user_id', auth.user.id)
+    .eq('user_id', scope.userId)
     .maybeSingle();
 
   const loanRequest = (loanRequestResult.data as AnyRow | null) ?? null;
@@ -206,7 +209,7 @@ export async function POST(req: NextRequest) {
       .from('loan_request_document_customizations')
       .select('display_name')
       .eq('loan_request_id', loanRequestId)
-      .eq('user_id', auth.user.id)
+      .eq('user_id', scope.userId)
       .eq('is_active', true);
 
     if (existingCustomError) {
@@ -227,7 +230,7 @@ export async function POST(req: NextRequest) {
   const { data: partnerAccount } = await admin
     .from('client_accounts')
     .select('id,organization_id')
-    .eq('user_id', auth.user.id)
+    .eq('user_id', scope.userId)
     .not('organization_id', 'is', null)
     .order('updated_at', { ascending: false })
     .limit(1)
@@ -243,7 +246,7 @@ export async function POST(req: NextRequest) {
     workspaceSettings = (data as AnyRow | null) ?? null;
   }
 
-  const borrowerWorkspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  const borrowerWorkspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, scope.userId);
   if ((borrowerWorkspaceSettings && !borrowerWorkspaceSettings.loanPackagingEnabled) || workspaceSettings?.loan_packaging_enabled === false) {
     return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
@@ -288,7 +291,7 @@ export async function POST(req: NextRequest) {
       .from('loan_request_document_customizations')
       .select('*')
       .eq('loan_request_id', loanRequestId)
-      .eq('user_id', auth.user.id)
+      .eq('user_id', scope.userId)
       .eq('requirement_key', requestedRequirementKey)
       .eq('is_active', true)
       .maybeSingle();
@@ -333,7 +336,7 @@ export async function POST(req: NextRequest) {
     .from('loan_request_documents')
     .select('file_path')
     .eq('loan_request_id', loanRequestId)
-    .eq('user_id', auth.user.id)
+    .eq('user_id', scope.userId)
     .eq('requirement_key', requirementKey)
     .maybeSingle();
 
@@ -371,7 +374,7 @@ export async function POST(req: NextRequest) {
   }
 
   const fileName = sanitizeFileName(file.name || 'upload.bin');
-  const objectPath = `${auth.user.id}/${loanRequestId}/${requirementKey}/${Date.now()}-${randomUUID()}-${fileName}`;
+  const objectPath = `${scope.userId}/${loanRequestId}/${requirementKey}/${Date.now()}-${randomUUID()}-${fileName}`;
   const fileBuffer = Buffer.from(await file.arrayBuffer());
   const contentValidationError = validateUploadFileContent(fileBuffer, effectiveMimeType);
   if (contentValidationError) {
@@ -395,7 +398,7 @@ export async function POST(req: NextRequest) {
       .from('loan_request_document_customizations')
       .insert({
         loan_request_id: loanRequestId,
-        user_id: auth.user.id,
+        user_id: scope.userId,
         requirement_key: requirementKey,
         display_name: customDisplayName,
         description: 'Borrower-added supporting document.',
@@ -420,7 +423,7 @@ export async function POST(req: NextRequest) {
     .upsert(
       {
         loan_request_id: loanRequestId,
-        user_id: auth.user.id,
+        user_id: scope.userId,
         requirement_key: requirementKey,
         status: 'uploaded',
         source: 'upload',
@@ -431,6 +434,7 @@ export async function POST(req: NextRequest) {
         excluded_from_package: false,
         excluded_at: null,
         metadata: {
+          uploaded_by: auth.user.id,
           bucket: 'loan-package-documents',
           original_file_name: file.name,
           sha256: fileSha256,
@@ -452,7 +456,7 @@ export async function POST(req: NextRequest) {
         .from('loan_request_document_customizations')
         .delete()
         .eq('loan_request_id', loanRequestId)
-        .eq('user_id', auth.user.id)
+        .eq('user_id', scope.userId)
         .eq('requirement_key', requirementKey);
     }
     return NextResponse.json({ error: documentResult.error?.message || 'Failed to persist document metadata' }, { status: 500 });
@@ -473,7 +477,7 @@ export async function POST(req: NextRequest) {
       package_zip_generated_at: null,
     })
     .eq('id', loanRequestId)
-    .eq('user_id', auth.user.id);
+    .eq('user_id', scope.userId);
 
   if (loanRequestUpdate.error) {
     console.error('[loan-document-upload] Failed to invalidate existing package:', loanRequestUpdate.error);
@@ -482,7 +486,7 @@ export async function POST(req: NextRequest) {
   try {
     const syncedRequests = await syncPartnerDocumentRequestsForUploadedDocument({
       admin,
-      userId: auth.user.id,
+      userId: scope.userId,
       loanRequestId,
       requirementKey,
       evidenceDocumentId: String((documentResult.data as AnyRow).id ?? ''),
@@ -518,7 +522,7 @@ export async function POST(req: NextRequest) {
         await runPartnerFinancialExtraction({
           organizationId,
           clientAccountId,
-          borrowerUserId: auth.user.id,
+          borrowerUserId: scope.userId,
           actorUserId: auth.user.id,
           actorRole: 'borrower',
           overwriteManual: false,

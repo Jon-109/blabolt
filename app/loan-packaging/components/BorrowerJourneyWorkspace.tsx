@@ -12,7 +12,6 @@ import {
   Lock,
   Package,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 
 import CashFlowAnalysisWorkspace from '@/app/(components)/cash-flow/CashFlowAnalysisWorkspace';
@@ -75,7 +74,7 @@ function ServiceChoiceCards({ recommendedAction }: { recommendedAction?: Borrowe
           <div className="text-right"><p className="text-3xl font-black text-slate-950">$499</p><p className="text-xs font-semibold text-slate-500">one-time</p></div>
         </div>
         <ul className="mt-4 space-y-2 text-sm text-slate-700">
-          {['Purpose-specific document checklist', 'Five guided financial templates', 'Lender cover-letter workflow', 'Package ZIP and secure lender links'].map((item) => <li key={item} className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{item}</li>)}
+          {['Purpose-specific document checklist', 'Five guided financial templates', 'Lender cover-letter workflow', 'Downloadable package ZIP'].map((item) => <li key={item} className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{item}</li>)}
         </ul>
         <AuthAwareCheckoutButton productType="loan_packaging" className="mt-5 h-12 w-full rounded-xl bg-slate-950 text-sm font-black text-white hover:bg-slate-800">
           Unlock Packaging Workspace <ArrowRight className="ml-2 h-4 w-4" />
@@ -170,7 +169,7 @@ function LockedDocumentsPreview({ loanPurpose, canAccessTemplates = false }: { l
           </p>
         </div>
         <div className="rounded-[1.5rem] border border-cyan-200 bg-cyan-50 p-5">
-          <Sparkles className="h-6 w-6 text-cyan-800" />
+          <FileCheck2 className="h-6 w-6 text-cyan-800" />
           <h3 className="mt-3 text-lg font-black text-cyan-950">Templates are connected to the package here</h3>
           <p className="mt-2 text-sm leading-6 text-cyan-900">
             The balance sheet, profit and loss, debt summaries, and personal financial statement are built into the same checklist. Completed templates feed the package instead of becoming disconnected PDFs.
@@ -249,11 +248,11 @@ function DeliverPreview({ recommendedAction }: { recommendedAction?: BorrowerRea
         <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 5 preview · Deliver + Find A Deal</p>
         <h2 className="mt-2 text-2xl font-black text-slate-950">Choose how you want lender outreach to work.</h2>
         <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
-          Once the package is complete, you can download it and create secure lender access links yourself, or use the brokered path where BLA helps match lenders, send outreach, and manage follow-up. Both paths use the same organized borrower file.
+          Once the package is complete, you can download the ZIP and share it through a lender’s secure portal, or use the brokered path where BLA helps match lenders, send outreach, and manage follow-up. Both paths use the same organized borrower file.
         </p>
         <div className="mt-5 grid gap-3 md:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><Package className="h-5 w-5 text-cyan-800" /><p className="mt-2 font-black text-slate-950">Complete package</p><p className="mt-1 text-sm leading-5 text-slate-600">A coherent ZIP with documents, templates, cover letter, and supporting evidence.</p></div>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><ShieldCheck className="h-5 w-5 text-cyan-800" /><p className="mt-2 font-black text-slate-950">Secure sharing</p><p className="mt-1 text-sm leading-5 text-slate-600">Password-protected lender access links instead of scattered email attachments.</p></div>
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><ShieldCheck className="h-5 w-5 text-cyan-800" /><p className="mt-2 font-black text-slate-950">Secure sharing</p><p className="mt-1 text-sm leading-5 text-slate-600">Ask each lender for its secure upload instructions before sending financial records.</p></div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><Handshake className="h-5 w-5 text-cyan-800" /><p className="mt-2 font-black text-slate-950">Optional outreach</p><p className="mt-1 text-sm leading-5 text-slate-600">Brokered matching, feelers, follow-up, and borrower-safe status visibility.</p></div>
         </div>
       </section>
@@ -278,6 +277,7 @@ export default function BorrowerJourneyWorkspace({
   const [readinessInput, setReadinessInput] = useState<BorrowerReadinessInput | null>(null);
   const [readinessResult, setReadinessResult] = useState<BorrowerReadinessResult | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [pendingSaveFailed, setPendingSaveFailed] = useState(false);
   const [checkoutCancelled, setCheckoutCancelled] = useState(false);
   const [accountReadinessSynced, setAccountReadinessSynced] = useState(() => !isAuthenticated || !accessToken);
   const [validationMethodSelected, setValidationMethodSelected] = useState(false);
@@ -376,7 +376,10 @@ export default function BorrowerJourneyWorkspace({
           cache: 'no-store',
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        const profilePayload = profileResponse.ok ? await profileResponse.json().catch(() => null) : null;
+        if (cancelled) return;
+        if (!profileResponse.ok) throw new Error('Could not load the account profile');
+        const profilePayload = await profileResponse.json();
+        if (cancelled) return;
         const mergedInput = mergeBorrowerReadinessInputs(profilePayload?.profile?.input ?? null, localDraft.input);
 
         const saveResponse = await fetch('/api/borrower-readiness', {
@@ -388,7 +391,7 @@ export default function BorrowerJourneyWorkspace({
           body: JSON.stringify(mergedInput),
         });
         const savePayload = await saveResponse.json().catch(() => null);
-        if (!saveResponse.ok) return;
+        if (!saveResponse.ok) throw new Error('Could not save the readiness draft');
 
         window.localStorage.removeItem(BORROWER_READINESS_PENDING_SAVE_STORAGE_KEY);
         if (!cancelled) {
@@ -401,6 +404,7 @@ export default function BorrowerJourneyWorkspace({
         }
       } catch {
         // Keep the pending-save marker so a later workspace load can retry.
+        if (!cancelled) setPendingSaveFailed(true);
       }
     }
 
@@ -429,6 +433,7 @@ export default function BorrowerJourneyWorkspace({
   }, []);
 
   const handleResultChange = useCallback((input: BorrowerReadinessInput, result: BorrowerReadinessResult) => {
+    setProfileSaved(false);
     setReadinessInput(input);
     setReadinessResult(result);
   }, []);
@@ -445,7 +450,7 @@ export default function BorrowerJourneyWorkspace({
     <div className={`${bodyClassName} min-h-screen bg-[radial-gradient(circle_at_top,_#dbeafe_0%,_#f8fafc_34%,_#f5f5f4_100%)] text-slate-900`}>
       <BorrowerRequestSnapshot
         items={[
-          { label: 'Borrower', value: readinessInput?.firstName || 'Not set' },
+          { label: 'Borrower', value: readinessInput?.fullName || readinessInput?.firstName || 'Not set' },
           { label: 'Business', value: readinessInput?.businessName || 'Not set' },
           { label: 'Purpose', value: normalizeLoanPurpose(readinessInput?.loanPurpose) ?? readinessInput?.loanPurpose ?? 'Not set' },
           { label: 'Amount', value: formatCurrency(readinessInput?.loanAmount) },
@@ -533,6 +538,11 @@ export default function BorrowerJourneyWorkspace({
             Checkout was cancelled. Your free readiness progress is still here whenever you are ready to continue.
           </div>
         ) : null}
+        {pendingSaveFailed ? (
+          <p role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+            We could not confirm your draft was saved to your account. Refresh to retry, or review and save your details in Pre-Qualify.
+          </p>
+        ) : null}
         {profileSaved ? (
           <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-900">
             Your readiness profile is saved and connected to your workspace.
@@ -546,7 +556,10 @@ export default function BorrowerJourneyWorkspace({
                 accessToken={accessToken}
                 isAuthenticated={isAuthenticated}
                 onResultChange={handleResultChange}
-                onSaved={() => setProfileSaved(true)}
+                onSaved={() => {
+                  window.localStorage.removeItem(BORROWER_READINESS_PENDING_SAVE_STORAGE_KEY);
+                  setPendingSaveFailed(false);
+                }}
                 onPhaseRequest={selectPhase}
               />
             ) : null}

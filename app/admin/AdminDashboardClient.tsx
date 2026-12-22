@@ -1,6 +1,9 @@
 'use client';
 
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import AddClientButton from '@/app/(components)/shared/AddClientButton';
 import { Manrope, Space_Grotesk } from 'next/font/google';
 import { supabase } from '@/supabase/helpers/client';
 import {
@@ -319,13 +322,6 @@ const termOptions = [
 ];
 
 const amortizationOptions = termOptions;
-const newClientServiceOptions = [
-  ['comprehensive', 'Comprehensive'],
-  ['packaging', 'Loan Packaging'],
-  ['brokering', 'Loan Brokering'],
-  ['templates', 'Templates'],
-] as const;
-
 const dealStageOptions: Array<[DealStage, string]> = [
   ['new_lead', 'New Lead'],
   ['analysis_purchased', 'Analysis Purchased'],
@@ -475,16 +471,8 @@ export default function AdminDashboardClient() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savingTarget, setSavingTarget] = useState<string | null>(null);
-  const [newClientName, setNewClientName] = useState('');
-  const [newClientBusinessName, setNewClientBusinessName] = useState('');
-  const [newClientEmail, setNewClientEmail] = useState('');
-  const [newClientAccess, setNewClientAccess] = useState({
-    comprehensive: false,
-    packaging: false,
-    brokering: false,
-    templates: false,
-  });
-  const [showAddClientModal, setShowAddClientModal] = useState(false);
+  const router = useRouter();
+  const accessDialog = useRef<HTMLDialogElement>(null);
   const [expandedClientId, setExpandedClientId] = useState<string | null>(null);
   const [serviceMenuClientId, setServiceMenuClientId] = useState<string | null>(null);
   const [clientSearch, setClientSearch] = useState('');
@@ -501,13 +489,13 @@ export default function AdminDashboardClient() {
   const [loadingDetailId, setLoadingDetailId] = useState<string | null>(null);
   const [draftsByClientId, setDraftsByClientId] = useState<Record<string, ClientDetailDraft>>({});
 
-  const getAuthHeaders = async (): Promise<Record<string, string>> => {
+  const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     return token ? { Authorization: `Bearer ${token}` } : {};
-  };
+  }, []);
 
-  const loadEverything = async () => {
+  const loadEverything = useCallback(async () => {
     setLoading(true);
     setErrorMessage(null);
 
@@ -535,11 +523,11 @@ export default function AdminDashboardClient() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [getAuthHeaders]);
 
   useEffect(() => {
     void loadEverything();
-  }, []);
+  }, [loadEverything]);
 
   useEffect(() => {
     if (!showClientFilters) return;
@@ -654,73 +642,9 @@ export default function AdminDashboardClient() {
     }
   };
 
-  const createClient = async () => {
-    const trimmedName = newClientName.trim();
-    const trimmedBusinessName = newClientBusinessName.trim();
-    const trimmedEmail = newClientEmail.trim().toLowerCase();
-
-    if (!trimmedName && !trimmedBusinessName && !trimmedEmail) {
-      setErrorMessage('Enter at least a client name, business name, or email.');
-      return;
-    }
-
-    setSavingTarget('create_client');
-    setErrorMessage(null);
-
-    try {
-      const authHeaders = await getAuthHeaders();
-      const res = await fetch('/api/admin/clients', {
-        method: 'POST',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: trimmedName,
-          businessName: trimmedBusinessName,
-          email: trimmedEmail,
-          accessComprehensive: newClientAccess.comprehensive,
-          accessPackaging: newClientAccess.packaging || newClientAccess.brokering,
-          accessTemplates: newClientAccess.templates,
-          grantedTemplateTypes: newClientAccess.templates ? [...TEMPLATE_TYPES] : [],
-          serviceLevel: newClientAccess.brokering
-            ? 'brokering'
-            : newClientAccess.packaging
-              ? 'packaging'
-              : newClientAccess.comprehensive
-                ? 'comprehensive'
-                : newClientAccess.templates
-                  ? 'templates'
-                  : 'none',
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(json.error || 'Failed to create client');
-      }
-
-      const createdClientId = typeof json.client?.user_id === 'string'
-        ? json.client.user_id
-        : typeof json.client?.id === 'string'
-          ? json.client.id
-          : '';
-
-      setNewClientName('');
-      setNewClientBusinessName('');
-      setNewClientEmail('');
-      setNewClientAccess({ comprehensive: false, packaging: false, brokering: false, templates: false });
-      setShowAddClientModal(false);
-      await loadEverything();
-      if (createdClientId) {
-        setExpandedClientId(createdClientId);
-        await loadClientDetail(createdClientId, true);
-      }
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to create client');
-    } finally {
-      setSavingTarget(null);
-    }
-  };
-
   const runClientAction = async (clientId: string, action: string, templateType?: TemplateType) => {
+    if (savingTarget) return;
+    if (action.startsWith('revoke_') && !window.confirm('Remove this manual grant? Purchases and other included access will not change.')) return;
     setSavingTarget(`action:${clientId}`);
     setErrorMessage(null);
 
@@ -737,15 +661,34 @@ export default function AdminDashboardClient() {
         throw new Error(json.error || 'Failed client action');
       }
 
+      const { client } = await res.json();
+      setDraftsByClientId((current) => {
+        const draft = current[clientId];
+        if (!draft || !client) return current;
+        return { ...current, [clientId]: { ...draft, account: {
+          ...draft.account,
+          serviceLevel: client.service_level,
+          accessTemplates: client.access_templates,
+          accessPackaging: client.access_packaging,
+          accessComprehensive: client.access_comprehensive,
+          grantedTemplateTypes: client.granted_template_types ?? [],
+        } } };
+      });
       await Promise.all([
         loadEverything(),
-        expandedClientId === clientId ? loadClientDetail(clientId, true) : Promise.resolve(null),
+        detailsByClientId[clientId] ? loadClientDetail(clientId, true) : Promise.resolve(null),
       ]);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed client action');
     } finally {
       setSavingTarget(null);
     }
+  };
+
+  const selectedClient = clients.find((client) => client.id === serviceMenuClientId);
+  const showAccess = (clientId: string) => {
+    setServiceMenuClientId(clientId);
+    accessDialog.current?.showModal();
   };
 
   const toggleClient = async (clientId: string) => {
@@ -847,14 +790,14 @@ export default function AdminDashboardClient() {
   };
 
   return (
-    <div className={`${bodyFont.className} h-[calc(100vh-56px)] overflow-hidden bg-[radial-gradient(circle_at_top_left,_#dbeafe_0,_#f8fafc_35%,_#e2e8f0_100%)]`}>
+    <div className={`${bodyFont.className} h-[calc(100dvh-64px)] overflow-hidden bg-[radial-gradient(circle_at_top_left,_#dbeafe_0,_#f8fafc_35%,_#e2e8f0_100%)]`}>
       <div className="mx-auto flex h-full max-w-[1500px] flex-col overflow-hidden px-4 pb-3 pt-2 md:px-5">
-        <section className="sticky top-2 z-20 flex-none overflow-hidden rounded-[2rem] border border-white/70 bg-slate-950 px-6 py-6 shadow-2xl shadow-slate-300/50">
+        <section className="sticky top-2 z-20 flex-none overflow-hidden rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 px-5 py-3 shadow-lg">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-sky-300">Admin Operations</p>
-              <h1 className={`${headingFont.className} mt-1 text-3xl font-bold tracking-tight text-white md:text-4xl`}>Client Command Center</h1>
-              <p className="mt-2 max-w-2xl text-sm text-slate-300">Manage borrower relationships, package readiness, lender workflow, and service access from one professional workspace.</p>
+              <h1 className={`${headingFont.className} mt-1 text-2xl font-bold tracking-tight text-white md:text-3xl`}>Client Operations Center</h1>
+              <p className="mt-2 max-w-2xl text-sm text-slate-300">Select a client to open their loan workspace. Use More for access, contact details and pipeline notes.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3">
@@ -866,7 +809,7 @@ export default function AdminDashboardClient() {
                 <p className="text-xl font-bold text-white">{dashboard ? dashboard.kpis.financingLeads : loading ? '...' : '0'}</p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300">Pipeline Value</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300">Yearly revenue</p>
                 <p className="text-xl font-bold text-white">{dashboard ? money.format(dashboard.kpis.yearlyRevenue) : loading ? '...' : '$0'}</p>
               </div>
               <a
@@ -949,13 +892,7 @@ export default function AdminDashboardClient() {
                   </div>
                 ) : null}
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddClientModal(true)}
-                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
-              >
-                Add Client
-              </button>
+              <AddClientButton />
             </div>
           </div>
 
@@ -986,29 +923,20 @@ export default function AdminDashboardClient() {
                 {paginatedClients.map((client) => {
                   const isExpanded = expandedClientId === client.id;
 
-                  const hasManualTemplateGrant = (templateType: TemplateType) => client.grantedTemplateTypes.includes(templateType);
-                  const hasBrokeringService = client.services.some((service) => service.key === 'loan_brokering');
-                  const hasHigherTierService = client.services.some(
-                    (service) => service.key === 'loan_packaging' || service.key === 'loan_brokering',
-                  );
-                  const showComprehensiveAction = !hasHigherTierService;
-                  const showTemplateActions = !hasHigherTierService;
-
+                  const workspaceHref = `/loan-packaging?adminClientId=${encodeURIComponent(client.id)}&phase=prequalify`;
                   return (
                     <Fragment key={client.id}>
                       <tr
-                        onClick={() => void toggleClient(client.id)}
+                        onClick={() => router.push(workspaceHref)}
                         className={`cursor-pointer border-b border-slate-100 align-top text-slate-700 transition hover:bg-slate-50 ${
                           isExpanded ? 'bg-slate-50/60' : ''
                         }`}
                       >
                         <td className="px-2 py-2 font-semibold text-slate-900">
-                          <div className="flex items-center gap-2">
-                            <span>{client.businessName || '-'}</span>
-                            <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400">
-                              {isExpanded ? 'Open' : 'View'}
-                            </span>
-                          </div>
+                          <Link href={workspaceHref} onClick={(event) => event.stopPropagation()} className="font-bold text-cyan-900 hover:underline">
+                            {client.businessName || client.fullName || client.email || 'Open workspace'}
+                          </Link>
+                          {!client.hasAccount && <p className="text-[10px] font-semibold text-amber-800">Pending account</p>}
                         </td>
                         <td className="px-2 py-2 font-medium text-slate-800">{client.fullName || '-'}</td>
                         <td className="px-2 py-2">{client.email || '-'}</td>
@@ -1019,23 +947,7 @@ export default function AdminDashboardClient() {
                                 <ServiceBadge key={`${client.id}:${service.key}`} label={service.label} />
                               ))
                             ) : (
-                              <div className="relative" onClick={(event) => event.stopPropagation()}>
-                                <button
-                                  type="button"
-                                  onClick={() => setServiceMenuClientId(serviceMenuClientId === client.id ? null : client.id)}
-                                  className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"
-                                >
-                                  Add Service
-                                </button>
-                                {serviceMenuClientId === client.id ? (
-                                  <div className="absolute left-0 z-30 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-2xl">
-                                    <ActionButton label="Comprehensive Analysis" onClick={() => void runClientAction(client.id, 'grant_comprehensive')} />
-                                    <ActionButton label="Templates" onClick={() => void runClientAction(client.id, 'grant_templates')} />
-                                    <ActionButton label="Loan Packaging" onClick={() => void runClientAction(client.id, 'grant_packaging')} />
-                                    <ActionButton label="Loan Brokering" onClick={() => void runClientAction(client.id, 'grant_brokering')} />
-                                  </div>
-                                ) : null}
-                              </div>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); showAccess(client.id); }} className="rounded-full bg-emerald-50 px-3 py-1 font-bold text-emerald-800">Add service</button>
                             )}
                           </div>
                         </td>
@@ -1064,102 +976,7 @@ export default function AdminDashboardClient() {
                         </td>
                         <td className="px-2 py-2">{formatDate(client.lastUpdate)}</td>
                         <td className="px-2 py-2" onClick={(event) => event.stopPropagation()}>
-                          <div className="group relative inline-block">
-                            <button type="button" className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700">
-                              MORE
-                            </button>
-                            <div className="invisible absolute right-0 z-20 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-2 opacity-0 shadow-xl transition group-hover:visible group-hover:opacity-100">
-                              <ActionButton
-                                label="Preview Customer Dashboard"
-                                onClick={() => window.open(`/customer-dashboard?clientId=${encodeURIComponent(client.id)}`, '_blank', 'noopener,noreferrer')}
-                              />
-                              {client.hasComprehensiveAccess ? (
-                                <ActionButton
-                                  label="View Comprehensive"
-                                  onClick={() => window.open(`/comprehensive-cash-flow-analysis?adminClientId=${encodeURIComponent(client.id)}`, '_blank', 'noopener,noreferrer')}
-                                />
-                              ) : null}
-                              <ActionButton
-                                label={hasBrokeringService ? 'Remove Brokering Access' : 'Give Brokering Access'}
-                                onClick={() => void runClientAction(client.id, hasBrokeringService ? 'revoke_brokering' : 'grant_brokering')}
-                              />
-                              {!hasBrokeringService ? (
-                                <ActionButton
-                                  label={client.hasPackagingAccess ? 'Remove Packaging Access' : 'Give Packaging Access'}
-                                  onClick={() => void runClientAction(client.id, client.hasPackagingAccess ? 'revoke_packaging' : 'grant_packaging')}
-                                />
-                              ) : null}
-                              {showTemplateActions ? (
-                                <div className="group/templates relative">
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                                  >
-                                    <span>Template Access</span>
-                                    <span>›</span>
-                                  </button>
-                                  <div className="invisible absolute right-full top-0 z-30 mr-1 w-64 rounded-lg border border-slate-200 bg-white p-2 opacity-0 shadow-xl transition group-hover/templates:visible group-hover/templates:opacity-100">
-                                    <ActionButton
-                                      label={`${client.hasTemplateBundleGrant ? '✓ ' : ''}All Templates`}
-                                      onClick={() => void runClientAction(client.id, client.hasTemplateBundleGrant ? 'revoke_templates' : 'grant_templates')}
-                                    />
-                                    {TEMPLATE_TYPES.map((templateType) => (
-                                      <ActionButton
-                                        key={`${client.id}:${templateType}`}
-                                        label={`${hasManualTemplateGrant(templateType) ? '✓ ' : ''}${formatTemplateTypeLabel(templateType)}`}
-                                        onClick={() =>
-                                          void runClientAction(
-                                            client.id,
-                                            hasManualTemplateGrant(templateType) ? 'revoke_template' : 'grant_template',
-                                            templateType,
-                                          )
-                                        }
-                                      />
-                                    ))}
-                                  </div>
-                                </div>
-                              ) : null}
-                              {showComprehensiveAction ? (
-                                <>
-                                  <ActionButton
-                                    label={client.hasComprehensiveAccess ? 'Remove Comprehensive Access' : 'Give Comprehensive Access'}
-                                    onClick={() => void runClientAction(client.id, client.hasComprehensiveAccess ? 'revoke_comprehensive' : 'grant_comprehensive')}
-                                  />
-                                  {!client.hasComprehensiveAccess && !client.hasCashFlowAnalysis ? (
-                                    <ActionButton
-                                      label={savingTarget?.startsWith('create_cashflow:') ? 'Creating...' : 'Create Cash Flow Analysis'}
-                                      onClick={async () => {
-                                        if (savingTarget?.startsWith('create_cashflow:')) return;
-                                        const createKey = `create_cashflow:${client.id}`;
-                                        setSavingTarget(createKey);
-                                        setErrorMessage(null);
-                                        try {
-                                          const authHeaders = await getAuthHeaders();
-                                          const res = await fetch('/api/admin/clients/create-cash-flow-analysis', {
-                                            method: 'POST',
-                                            headers: { ...authHeaders, 'Content-Type': 'application/json' },
-                                            body: JSON.stringify({ clientId: client.id }),
-                                          });
-                                          const json = await res.json().catch(() => ({}));
-                                          if (!res.ok) {
-                                            throw new Error(json.error || 'Failed to create cash flow analysis');
-                                          }
-                                          await loadEverything();
-                                          if (expandedClientId === client.id) {
-                                            await loadClientDetail(client.id, true);
-                                          }
-                                        } catch (error) {
-                                          setErrorMessage(error instanceof Error ? error.message : 'Failed to create cash flow analysis');
-                                        } finally {
-                                          setSavingTarget(null);
-                                        }
-                                      }}
-                                    />
-                                  ) : null}
-                                </>
-                              ) : null}
-                            </div>
-                          </div>
+                          <button type="button" aria-haspopup="dialog" onClick={() => showAccess(client.id)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-bold text-slate-800 hover:bg-cyan-50">More</button>
                         </td>
                       </tr>
                     </Fragment>
@@ -1241,68 +1058,44 @@ export default function AdminDashboardClient() {
         </div>
       ) : null}
 
-      {showAddClientModal ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Add New Client</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddClientModal(false)}
-                className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600"
-              >
-                Close
-              </button>
-            </div>
-            <div className="grid gap-2 md:grid-cols-2">
-              <input
-                value={newClientName}
-                onChange={(event) => setNewClientName(event.target.value)}
-                placeholder="Client full name"
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-              <input
-                value={newClientBusinessName}
-                onChange={(event) => setNewClientBusinessName(event.target.value)}
-                placeholder="Business name"
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-              <input
-                value={newClientEmail}
-                onChange={(event) => setNewClientEmail(event.target.value.toLowerCase())}
-                placeholder="client@email.com"
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm md:col-span-2"
-              />
-            </div>
-            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Services</p>
-              <div className="mt-2 grid gap-2 md:grid-cols-2">
-                {newClientServiceOptions.map(([key, label]) => (
-                  <label key={key} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={newClientAccess[key as keyof typeof newClientAccess]}
-                      onChange={(event) => setNewClientAccess((current) => ({ ...current, [key]: event.target.checked }))}
-                    />
-                    {label}
-                  </label>
-                ))}
+      <dialog ref={accessDialog} onClose={() => setServiceMenuClientId(null)} aria-label="Client actions" className="m-auto max-h-[88dvh] w-[min(94vw,30rem)] overflow-y-auto rounded-2xl p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/50">
+        {selectedClient && (
+          <>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-black">{selectedClient.businessName || selectedClient.fullName || 'Client actions'}</h2>
+                <p className="truncate text-xs text-slate-600">{selectedClient.email || 'Pending account'}</p>
               </div>
+              <button type="button" className="text-sm font-bold" onClick={() => accessDialog.current?.close()}>Close</button>
             </div>
-            <p className="mt-2 text-[11px] text-slate-500">Only one identity field is required. Add an email whenever you want this row to auto-link on the client&apos;s first login.</p>
-            <div className="mt-3 flex justify-end">
-              <button
-                type="button"
-                disabled={savingTarget === 'create_client'}
-                onClick={() => void createClient()}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-              >
-                Add Client
-              </button>
+            <div className="my-4 flex flex-wrap gap-3 text-sm font-bold text-cyan-800 underline underline-offset-4">
+              <Link href={`/loan-packaging?adminClientId=${encodeURIComponent(selectedClient.id)}&phase=prequalify`}>Loan workspace</Link>
+              {selectedClient.hasAccount && <Link href={`/customer-dashboard?clientId=${encodeURIComponent(selectedClient.id)}`}>Customer portal</Link>}
+              <button type="button" onClick={() => { accessDialog.current?.close(); void toggleClient(selectedClient.id); }}>Profile &amp; pipeline</button>
+              {selectedClient.hasAccount && <Link href={`/loan-packaging?adminClientId=${encodeURIComponent(selectedClient.id)}&phase=validate`}>Cash flow</Link>}
             </div>
-          </div>
-        </div>
-      ) : null}
+            <h3 className="font-bold">Manual access grants</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-600">Removing a grant does not revoke purchases, signed agreements or access included in another service. The free cash-flow tools stay available.</p>
+            {errorMessage && <p role="alert" className="text-sm text-rose-800">{errorMessage}</p>}
+            <fieldset disabled={Boolean(savingTarget)} className="mt-3 divide-y divide-slate-200 disabled:opacity-60">
+              {([
+                ['Brokering', 'brokering', selectedClient.hasBrokeringGrant],
+                ['Packaging', 'packaging', selectedClient.hasPackagingGrant],
+                ['Comprehensive analysis', 'comprehensive', selectedClient.hasComprehensiveGrant],
+                ['All templates', 'templates', selectedClient.hasTemplateBundleGrant],
+                ...TEMPLATE_TYPES.map((type) => [formatTemplateTypeLabel(type), 'template', selectedClient.grantedTemplateTypes.includes(type), type] as const),
+              ] as const).map(([label, service, granted, type]) => (
+                <div key={type ?? service} className="flex items-center justify-between gap-3 py-2 text-sm font-semibold">
+                  {label}
+                  <button type="button" aria-label={`${granted ? 'Remove' : 'Grant'} ${label}`} onClick={() => void runClientAction(selectedClient.id, `${granted ? 'revoke' : 'grant'}_${service}`, type)} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${granted ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>
+                    {granted ? 'Remove' : 'Grant'}
+                  </button>
+                </div>
+              ))}
+            </fieldset>
+          </>
+        )}
+      </dialog>
     </div>
   );
 }
@@ -2891,18 +2684,6 @@ function SortableHeader({
         <span className="text-[10px]">{active ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
       </button>
     </th>
-  );
-}
-
-function ActionButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="mb-1 block w-full rounded px-2 py-1 text-left text-[11px] text-slate-700 hover:bg-slate-100"
-    >
-      {label}
-    </button>
   );
 }
 

@@ -260,7 +260,7 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
           entry.monthlyPayment === '' &&
           entry.originalLoanAmount === '' &&
           entry.outstandingBalance === '';
-        if (allFieldsEmpty) continue;
+        if (allFieldsEmpty && index > 0) continue;
 
         // --- Universal Validation: Description and Payment are required for all entered debts --- 
         const descFilled = entry.description.trim() !== '';
@@ -419,21 +419,19 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
       .filter(d => d.description || d.monthlyPayment || d.originalLoanAmount || d.outstandingBalance); // Exclude empty placeholders
   }
 
-  // --- Call onFormDataChange with flat debts array whenever debts change ---
+  const onDebtChange = useRef(onFormDataChange);
+  useEffect(() => { onDebtChange.current = onFormDataChange; }, [onFormDataChange]);
   useEffect(() => {
     const flatDebts = getFlatDebts(debts);
-    onFormDataChange(flatDebts);
-  }, [debts]); // Remove onFormDataChange from deps to keep effect signature stable
+    onDebtChange.current(flatDebts);
+  }, [debts]);
 
   // --- Sync debts state with initialData if it changes (e.g., after async draft restore) ---
   useEffect(() => {
-    // Flatten debts state for comparison
-    const flattenDebts = (debtsObj: Record<DebtCategory, ReadonlyArray<Debt>>): Debt[] => {
-      return Object.values(debtsObj).flat();
-    };
+    // Empty UI rows are not persisted and should not trigger a reinitialization.
     if (
       initialData &&
-      JSON.stringify(initialData) !== JSON.stringify(flattenDebts(debts))
+      JSON.stringify(initialData) !== JSON.stringify(getFlatDebts(debts))
     ) {
       // Re-initialize debts state from new initialData
       const initialDebts: Record<DebtCategory, Debt[]> = {
@@ -585,7 +583,7 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
           </div>
         )}
 
-        <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-start gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {categories.map((category) => {
             const categoryDebts = debts[category.id] || [];
             const categoryCount = getCategoryEntryCount(category.id);
@@ -593,6 +591,18 @@ const BusinessDebtsStep = forwardRef<BusinessDebtsStepHandle, BusinessDebtsStepP
             const labels = categoryFieldLabels[category.id];
             const guidance = categoryGuidance[category.id];
             const categoryComplete = isCategoryComplete(category.id);
+
+            if (!visibleDebts.length && noDebtCategories[category.id]) {
+              return (
+                <div key={category.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                  <h3 className="text-sm font-bold text-emerald-950">{category.name}</h3>
+                  <label className="flex cursor-pointer items-center gap-2 py-1 text-xs font-semibold text-emerald-900">
+                    <input type="checkbox" checked onChange={() => handleNoDebtChange(category.id, false)} className="h-4 w-4 accent-emerald-800" />
+                    No {category.name.toLowerCase()} debt
+                  </label>
+                </div>
+              );
+            }
 
             return (
               <div key={category.id} className={`rounded-xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 ${visibleDebts.length > 0 ? 'md:col-span-2 xl:col-span-3' : ''}`}>

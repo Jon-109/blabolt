@@ -267,7 +267,7 @@ export async function upsertSharedProfileAndSync(
       .from('loan_requests')
       .update(loanRequestUpdates)
       .eq('user_id', userId)
-      .in('status', ['draft', 'in_progress', 'submitted', 'completed']);
+      .in('status', ['draft', 'in_progress']);
   }
 
   if ('annual_revenue' in normalized) {
@@ -275,6 +275,7 @@ export async function upsertSharedProfileAndSync(
       .from('cash_flow_analyses')
       .select('id,financials')
       .eq('user_id', userId)
+      .eq('status', 'inprogress')
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle();

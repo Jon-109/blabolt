@@ -14,7 +14,32 @@ body:has([data-pdf-render-root]) main {
   padding-top: 0 !important;
 }
 
+@media screen and (max-width: 639px) {
+  #cash-flow-print #cash-flow-report-root {
+    padding-inline: 5px;
+  }
+  #cash-flow-print :is(th, td) {
+    font-size: 10px;
+    line-height: 1.35;
+    letter-spacing: normal;
+    padding-inline: 2px;
+    overflow-wrap: anywhere;
+  }
+}
+
 @media print {
+  body:has(#cash-flow-print) *:has(#cash-flow-print) > :not(#cash-flow-print):not(:has(#cash-flow-print)),
+  body:has(#cash-flow-print) > :not(:has(#cash-flow-print)) {
+    display: none !important;
+  }
+  body:has(#cash-flow-print) *:has(#cash-flow-print) {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    background: white !important;
+    overflow: visible !important;
+  }
   @page { margin-top: 0.3in; }
   header.fixed.top-0,
   header.z-50 {

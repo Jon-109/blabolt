@@ -15,8 +15,8 @@ export default function BorrowerRequestSnapshot({ items, action, trailing }: Pro
   return (
     <section className="border-b border-slate-200 bg-white/95 text-slate-900 shadow-sm" aria-label="Borrower request snapshot">
       <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-5 xl:px-7">
-        <div className="flex min-h-12 items-center gap-2 py-1.5">
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex min-h-12 items-center justify-center gap-2 py-1.5">
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div className="flex shrink-0 items-center gap-2 pr-1">
               <span className="h-2 w-2 rounded-full bg-cyan-600" aria-hidden="true" />
               <span className="hidden whitespace-nowrap text-[11px] font-black uppercase tracking-[0.13em] text-slate-500 sm:inline">

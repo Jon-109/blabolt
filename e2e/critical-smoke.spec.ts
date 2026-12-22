@@ -5,6 +5,57 @@ test('homepage renders the acquisition surface', async ({ page }) => {
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/Business Lending Advocate/);
   await expect(page.locator('body')).toContainText(/Get lender-ready faster/i);
+  await page.getByText('What is cash flow, and what does a DSCR of 1.25 mean?').click();
+  await expect(page.getByText(/If you have \$5,000 available/)).toBeVisible();
+  await page.getByRole('link', { name: /Step 3 .*Documents/ }).click();
+  await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible({ timeout: 15000 });
+});
+
+test('sample workspace is interactive without modifying borrower drafts', async ({ page }) => {
+  await page.goto('/');
+  const tabs = page.getByRole('tablist', { name: 'Loan readiness workflow phases' });
+  await expect(tabs.getByRole('tab')).toHaveCount(5);
+  await expect(tabs.getByRole('tab', { name: /Documents/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('5 of 10 required documents complete').first()).toBeVisible();
+  await tabs.getByRole('tab', { name: /Pre-Qualify/ }).click();
+  await page.getByLabel('Business Name', { exact: true }).first().fill('Fictional Equipment');
+  await tabs.getByRole('tab', { name: /Validate Cash Flow/ }).click();
+  await expect(page.getByLabel('2025 Revenue', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('2025 Operating expenses', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('2025 Depreciation', { exact: true })).toHaveCount(0);
+  await tabs.getByRole('tab', { name: /Cover Letter/ }).click();
+  await expect(page.getByText('Editable lender-facing draft')).toBeVisible();
+  await tabs.getByRole('tab', { name: /Deliver/ }).click();
+  await expect(page.getByText('Demo next step:')).toBeVisible();
+  expect(await page.evaluate(() => window.localStorage.getItem('bla-borrower-readiness-draft-v1'))).toBeNull();
+});
+
+test('full demo uses the borrower workspace without reading or saving an account', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', request => {
+    if (/\/api\/(borrower-readiness|loan-packaging)\b/.test(request.url())) requests.push(request.url());
+  });
+  await page.goto('/loan-packaging-demo?phase=validate');
+  const tabs = page.getByRole('tablist', { name: 'Loan readiness workflow phases' });
+  await expect(page.getByLabel('2025 Depreciation', { exact: true })).toBeVisible();
+  await page.getByLabel('2025 Revenue', { exact: true }).fill('1300000');
+  await expect(page.getByText('Use-of-funds breakdown')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Generate My Analysis' }).click();
+  await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
+  await tabs.getByRole('tab', { name: /Cover Letter/ }).click();
+  await expect(page.getByRole('cell', { name: '$1,300,000' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '1.70×' })).toBeVisible();
+  await page.getByRole('button', { name: /Loan plan/ }).first().click();
+  await expect(page.getByText('Use-of-funds breakdown', { exact: true })).toBeVisible();
+  await tabs.getByRole('tab', { name: /Pre-Qualify/ }).click();
+  await expect(page.locator('input[value="Mesa Verde Equipment Co."]').first()).toBeVisible();
+  await tabs.getByRole('tab', { name: /Documents/ }).click();
+  await page.getByRole('button', { name: 'Simulate bulk upload' }).click();
+  await expect(page.getByText(/Sample checklist updated/)).toBeVisible();
+  await tabs.getByRole('tab', { name: /Cover Letter/ }).click();
+  await tabs.getByRole('tab', { name: /Deliver/ }).click();
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => /readiness|cash-flow/.test(key)))).toEqual([]);
 });
 
 test('quick DSCR calculator completes a real calculation', async ({ page }) => {
@@ -25,6 +76,12 @@ test('quick DSCR calculator completes a real calculation', async ({ page }) => {
 
   await expect(page.getByText('DSCR Result').first()).toBeVisible();
   await expect(page.getByText('DSCR Score').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Start Free Bank-Level Analysis' }).first().click();
+  await expect(page.getByRole('tab', { name: 'Bank-Level Analysis' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Quick Check' }).click();
+  await expect(page.locator('input[name="loanAmount"]:visible').first()).toHaveValue('100,000.56');
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Quick Check' })).toHaveAttribute('aria-selected', 'true');
 });
 
 
@@ -32,7 +89,7 @@ test('unified borrower workspace carries pre-qualification into validation and p
   const response = await page.goto('/loan-packaging');
   expect(response?.status()).toBe(200);
 
-  await page.getByPlaceholder('Alex').fill('Jordan');
+  await page.getByLabel('Your full name').fill('Jordan Smith');
   await page.getByPlaceholder('Acme Services LLC').fill('Summit Services LLC');
   await page.locator('#readiness-loan-purpose').selectOption('Equipment Purchase');
   await page.locator('#readiness-loan-amount').fill('150000.56');
@@ -43,7 +100,11 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await page.getByRole('button', { name: 'No', exact: true }).click();
 
   await expect(page.getByRole('tab', { name: /Step 2 Validate Cash Flow/ })).toBeVisible();
-  await expect(page.getByText('Estimated DSCR')).toBeVisible();
+  await expect(page.getByText('Estimated DSCR')).toHaveCount(0);
+  await expect(page.getByText('Estimated monthly payment', { exact: true })).toBeVisible();
+  await expect(page.getByText('7%', { exact: true })).toBeVisible();
+  await expect(page.getByText('60 months')).toBeVisible();
+  await expect(page.getByText('Jordan Smith', { exact: true })).toBeVisible();
   await expect(page.getByText(/Recommended next step:/)).toBeVisible();
 
   await page.getByRole('tab', { name: /Step 2 Validate Cash Flow/ }).click();
@@ -54,18 +115,21 @@ test('unified borrower workspace carries pre-qualification into validation and p
   await expect(page.getByText('Unlock the full package workflow only after the free steps make sense.')).toBeVisible();
   await page.locator("[id='2024-revenue-bank']").fill('1234567.89');
   await expect(page.locator("[id='2024-revenue-bank']")).toHaveValue('$1,234,567.89');
-  await page.getByRole('tab', { name: /Debts/ }).click();
+  await expect(page.getByRole('tablist', { name: 'Bank-level analysis steps' })).toHaveCount(0);
   await page.getByLabel('No real estate debt').check();
   await page.getByLabel('No vehicle/equipment debt').check();
   await page.getByLabel('No credit card debt').check();
   await page.getByLabel('No line of credit debt').check();
   await page.getByLabel('No other debt').check();
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.locator('#bank-requested-amount')).toHaveValue('$150,000.56');
-  await expect(page).toHaveURL(/phase=validate/);
-  await expect(page.locator('#bank-down-payment-amount')).toBeVisible();
-  await page.locator('#bank-down-payment-amount').fill('12345.67');
-  await expect(page.locator('#bank-down-payment-amount')).toHaveValue('$12,345.67');
+  await expect(page.getByRole('button', { name: 'Add Real Estate', exact: true })).toHaveCount(0);
+  await page.getByLabel('No real estate debt').uncheck();
+  await expect(page.getByRole('button', { name: 'Add Real Estate', exact: true })).toBeVisible();
+  await page.getByLabel('No real estate debt').check();
+  await expect(page.locator('#bank-requested-amount')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Generate My Analysis' }).click();
+  await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
+  await expect(page.getByText('Where to find it:')).toHaveCount(0);
+  await expect(page.getByText('$1,234,567.89').first()).toBeVisible();
 
   const bankDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bank-level-cash-flow-draft-v1') ?? '{}'));
   expect(bankDraft.loanInfo?.requestedAmount).toBe('150000.56');
@@ -73,7 +137,7 @@ test('unified borrower workspace carries pre-qualification into validation and p
   expect(Object.values(bankDraft.noDebtCategories ?? {}).every(Boolean)).toBe(true);
 
   await page.locator('button').filter({ hasText: 'Documents' }).first().click();
-  await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible();
+  await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible({ timeout: 15000 });
   await expect(page.getByText('Unlock the complete adaptive checklist')).toBeVisible();
 
   await page.locator('button').filter({ hasText: 'Deliver' }).first().click();
@@ -82,13 +146,13 @@ test('unified borrower workspace carries pre-qualification into validation and p
 
   await page.getByRole('tab', { name: /Pre-Qualify/ }).first().click();
   await page.getByRole('button', { name: /I already know I qualify/ }).click();
-  await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible();
+  await expect(page.getByText('Know what lenders will ask for before you pay.')).toBeVisible({ timeout: 15000 });
   const readinessDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bla-borrower-readiness-draft-v1') ?? '{}'));
   expect(readinessDraft.input?.skipped).toBe(true);
 });
 
 
-test('anonymous readiness save redirects to login and preserves the save intent', async ({ page }) => {
+test('anonymous continue keeps the draft and opens cash flow without requiring login', async ({ page }) => {
   const response = await page.goto('/loan-packaging');
   expect(response?.status()).toBe(200);
 
@@ -97,17 +161,13 @@ test('anonymous readiness save redirects to login and preserves the save intent'
   await page.locator('#readiness-business-start-date').fill('2021-01');
   await page.getByRole('button', { name: 'No', exact: true }).click();
 
-  await expect(page.getByText('Credit is still a major lender factor.')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Find a free score safely/ })).toHaveAttribute('href', /consumerfinance\.gov/);
-  await expect(page.getByRole('link', { name: /Review free credit reports/ })).toHaveAttribute('href', /annualcreditreport\.com/);
+  await expect(page.getByRole('link', { name: /Check my free score at Experian/ })).toHaveAttribute('href', 'https://www.experian.com/credit/credit-score/');
 
-  await page.getByRole('button', { name: 'Create Free Workspace + Save' }).click();
-  await page.waitForURL(/\/login\?redirectTo=/);
-  expect(page.url()).toContain(encodeURIComponent('/loan-packaging?phase=prequalify'));
-
-  const pendingSave = await page.evaluate(() => window.localStorage.getItem('bla-borrower-readiness-pending-save-v1'));
-  expect(pendingSave).toBe('true');
+  await page.getByLabel('Business street address (optional)').fill('12 Main Street');
+  await page.getByRole('button', { name: 'Continue to Cash Flow' }).click();
+  await expect(page).toHaveURL(/phase=validate/);
   const readinessDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem('bla-borrower-readiness-draft-v1') ?? '{}'));
+  expect(readinessDraft.input?.businessAddress).toBe('12 Main Street');
   expect(readinessDraft.input?.loanPurpose).toBe('Working Capital');
   expect(readinessDraft.input?.loanAmount).toBe(75000);
   expect(readinessDraft.input?.businessStartDate).toBe('2021-01');

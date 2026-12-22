@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 
 import { supabase } from '@/supabase/helpers/client';
@@ -11,7 +12,6 @@ type Props = {
   headingClassName: string;
   bodyClassName: string;
   pendingCheckoutSessionId?: string | null;
-  adminClientId?: string | null;
 };
 
 type EntryState =
@@ -30,8 +30,8 @@ export default function LoanPackagingEntryClient({
   headingClassName,
   bodyClassName,
   pendingCheckoutSessionId = null,
-  adminClientId = null,
 }: Props) {
+  const adminClientId = useSearchParams().get('adminClientId');
   const [entryState, setEntryState] = useState<EntryState>({ status: 'loading' });
   const [checkoutActivationTimedOut, setCheckoutActivationTimedOut] = useState(false);
 
@@ -148,10 +148,14 @@ export default function LoanPackagingEntryClient({
   }
 
   const adminPreviewMode = Boolean(adminClientId && entryState.isAdmin);
+  if (adminClientId && !adminPreviewMode) {
+    return <p role="alert" className="mx-auto max-w-xl p-8">This client workspace requires administrator access. Sign in as an administrator or exit client preview.</p>;
+  }
 
   if (entryState.canAccessLoanPackaging || adminPreviewMode) {
     return (
       <LoanPackagingDashboardClient
+        key={adminPreviewMode ? adminClientId : 'self'}
         headingClassName={headingClassName}
         bodyClassName={bodyClassName}
         pendingCheckoutSessionId={pendingCheckoutSessionId}

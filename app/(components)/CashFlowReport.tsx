@@ -133,13 +133,13 @@ const ReportDscrGauge: React.FC<{ value: number }> = ({ value }) => {
   const benchmarkPosition = (DSCR_BENCHMARK / DSCR_GAUGE_MAX) * 100;
 
   return (
-    <div>
+    <div className="w-full min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">DSCR Score</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Debt coverage</p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <div className={`text-5xl font-black tracking-[-0.05em] ${status.valueClassName}`}>
-              {safeValue.toFixed(2)}
+              {safeValue.toFixed(2)}x
             </div>
             <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${status.badgeClassName}`}>
               {status.label}
@@ -148,8 +148,8 @@ const ReportDscrGauge: React.FC<{ value: number }> = ({ value }) => {
         </div>
       </div>
 
-      <div className="mt-6">
-        <div className="relative pt-8">
+      <div className="mt-3">
+        <div className="relative pt-9">
           <div className="h-4 overflow-hidden rounded-full border border-slate-200 bg-slate-100">
             <div className="h-full w-full bg-[linear-gradient(90deg,#ef4444_0%,#f59e0b_50%,#10b981_100%)]" />
           </div>
@@ -160,11 +160,11 @@ const ReportDscrGauge: React.FC<{ value: number }> = ({ value }) => {
             <div className="rounded-full bg-slate-900 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
               {DSCR_BENCHMARK.toFixed(2)}x
             </div>
-            <div className="mt-1 h-5 w-px bg-slate-900" />
+            <div className="mt-1 h-6 w-px bg-slate-900" />
           </div>
           <div
-            className="absolute top-5 flex -translate-x-1/2 flex-col items-center"
-            style={{ left: `${pointerPosition}%` }}
+            className="absolute top-7 flex -translate-x-1/2 flex-col items-center"
+            style={{ left: `clamp(12px, ${pointerPosition}%, calc(100% - 12px))` }}
           >
             <div className={`flex h-8 w-8 items-center justify-center rounded-full border-4 border-white shadow-lg ${status.panelClassName}`}>
               <div className={`h-2.5 w-2.5 rounded-full ${status.valueClassName.replace('text', 'bg')}`} />
@@ -172,12 +172,12 @@ const ReportDscrGauge: React.FC<{ value: number }> = ({ value }) => {
           </div>
         </div>
 
-        <div className="mt-4 flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
-          <span>0.00</span>
-          <span>1.00</span>
-          <span>{DSCR_BENCHMARK.toFixed(2)} Standard</span>
-          <span>{DSCR_GAUGE_MAX.toFixed(2)}+</span>
+        <div className="relative mt-2 flex w-full justify-between text-xs font-semibold tabular-nums text-slate-600">
+          <span>0×</span>
+          <span className="absolute -translate-x-1/2" style={{ left: `${100 / DSCR_GAUGE_MAX}%` }}>1×</span>
+          <span>{DSCR_GAUGE_MAX.toFixed(2)}×+</span>
         </div>
+        <p className="mt-2 text-xs leading-5 text-slate-600">1× covers payments exactly. The black line marks a common lender target of {DSCR_BENCHMARK}×.</p>
       </div>
     </div>
   );
@@ -391,22 +391,12 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
         : '';
 
   const primaryBand = primaryDscr != null ? getDscrBand(primaryDscr) : null;
-  const debtNeededPerDollarEarned = primaryDscr != null && primaryDscr > 0 ? 1 / primaryDscr : null;
-  const debtLeftoverPerDollarEarned = primaryDscr != null && primaryDscr > 0 ? Math.max(1 - (1 / primaryDscr), 0) : null;
-  const primaryDollarTranslation = primaryDscr == null
-    ? ''
-    : primaryDscr <= 0
-      ? 'Adjusted EBITDA is zero or negative in this period, so the business is not showing positive cash flow available to support the modeled debt load.'
-      : debtNeededPerDollarEarned == null
-        ? ''
-        : primaryDscr < 1
-      ? `For every $1.00 of adjusted EBITDA, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} is needed for debt payments. The modeled debt load is running ahead of the cash flow supporting it.`
-      : `For every $1.00 of adjusted EBITDA, about ${formatRatioDollarAmount(debtNeededPerDollarEarned)} goes toward debt payments, leaving about ${formatRatioDollarAmount(debtLeftoverPerDollarEarned ?? 0)} after debt.`;
-  const benchmarkActionMessage = primaryDscr == null
-    ? ''
-    : primaryDscr < DSCR_BENCHMARK
-      ? `To reach ${DSCR_BENCHMARK.toFixed(2)}x in this period, either reduce debt service in this period by about ${formatCurrency(primaryBenchmarkMath.debtServiceReductionNeeded)} or document about ${formatCurrency(primaryBenchmarkMath.cashFlowIncreaseNeeded)} more cash flow in this period. These are alternatives, not additive.`
-      : `At ${DSCR_BENCHMARK.toFixed(2)}x, the model shows about ${formatCurrency(primaryBenchmarkMath.additionalDebtServiceCapacity)} of debt-service capacity beyond the current payments in this period. Treat that as a sizing ceiling, not a recommendation to borrow more.`;
+  const primaryDollarTranslation = primaryDscr == null ? '' : primaryDscr <= 0
+    ? 'The business did not show positive earnings available for payments in this period.'
+    : `For each $1 due, your business had about ${formatRatioDollarAmount(primaryDscr)} available. ${primaryDscr < 1 ? 'That falls short of the payments.' : `That leaves about ${formatRatioDollarAmount(primaryDscr - 1)} per dollar after payments.`}`;
+  const benchmarkActionMessage = primaryDscr == null ? '' : primaryDscr < DSCR_BENCHMARK
+    ? `To reach ${DSCR_BENCHMARK}× for this period, document about ${formatCurrency(primaryBenchmarkMath.cashFlowIncreaseNeeded)} more in earnings${primaryDscr > 0 ? ` or lower total payments by about ${formatCurrency(primaryBenchmarkMath.debtServiceReductionNeeded)}. You don’t need to do both` : ''}.`
+    : `The estimate meets the ${DSCR_BENCHMARK}× target. Check that you can still make payments during slower months.`;
 
   const loanPurposeDetailItems = [
     {
@@ -484,7 +474,7 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                 </div>
                 <div className="grid grid-cols-2 gap-2 border-t border-slate-200 pt-2 print:gap-2 print:pt-2">
                   <div>
-                    <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">Requested Amount</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Amount financed</p>
                     <p className="mt-0.5 text-[13px] font-semibold tabular-nums text-slate-950 print:text-[12px]">
                       {formatCurrency(safeLoanInfo.proposedLoanAmount ?? safeLoanInfo.desiredAmount ?? 0)}
                     </p>
@@ -513,7 +503,7 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-sm print:gap-x-6 print:gap-y-0.5">
+              <div className="grid sm:grid-cols-2 print:grid-cols-2 gap-x-8 gap-y-1 text-sm print:gap-x-6 print:gap-y-0.5">
                 {loanPurposeDetailItems.map((item, index) => (
                   <div
                     key={item.label}
@@ -566,7 +556,7 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                   {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualDebtService[ytdKey] ?? dscr2026?.debtService ?? 0)}</td>}
                 </tr>
                 <tr className="bg-orange-200/80">
-                  <td className="border border-slate-200 p-1 text-center font-medium text-slate-700">Pro Forma New Loan Payment (-)</td>
+                  <td className="border border-slate-200 p-1 text-center font-medium text-slate-700">Estimated new loan payments (−)</td>
                   {show2024 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualizedLoanPayments['2024'] ?? 0)}</td>}
                   {show2025 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualizedLoanPayments['2025'] ?? 0)}</td>}
                   {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-900">{formatCurrency(annualizedLoanPayments[ytdKey] ?? 0)}</td>}
@@ -578,7 +568,7 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                   {show2026 && <td className="border border-slate-200 p-1 text-center font-semibold tabular-nums text-slate-950">{formatCurrency((annualDebtService[ytdKey] ?? dscr2026?.debtService ?? 0) + (annualizedLoanPayments[ytdKey] ?? 0))}</td>}
                 </tr>
                 <tr className="bg-blue-900 font-bold text-white">
-                  <td className="border border-slate-300 p-1 text-center text-white">Pro Forma Business DSCR</td>
+                  <td className="border border-slate-300 p-1 text-center text-white">Debt coverage with new loan (DSCR)</td>
                   {show2024 && renderDSCRCell(dscrByYear['2024'], 'p-1')}
                   {show2025 && renderDSCRCell(dscrByYear['2025'], 'p-1')}
                   {show2026 && renderDSCRCell(dscrByYear['2026YTD'], 'p-1')}
@@ -590,20 +580,20 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
             </p>
           </section>
 
-          {/* --- Understanding Your Pro Forma Debt Service Coverage Ratio (DSCR) --- */}
+          {/* --- Debt coverage --- */}
           <section className="mb-2 print:mb-1">
-            <h3 className="text-lg font-semibold border-b pb-1 mb-1">Understanding Your Pro Forma DSCR: {primaryYearLabel}</h3>
+            <h3 className="text-lg font-semibold border-b pb-1 mb-1">Can your business cover the payments? {primaryYearLabel}</h3>
             <div className="bg-white rounded-xl p-3 md:p-4 flex flex-col md:flex-row print:flex-row gap-4 items-stretch">
               {/* Gauge and Score */}
-              <div className="md:w-1/3 print:w-1/3 flex flex-col items-center justify-start self-start mb-6 md:mb-0">
+              <div className="w-full min-w-0 md:w-[36%] print:w-[36%] flex flex-col items-stretch justify-start mb-6 md:mb-0">
                 {primaryDscr != null ? (
                   <>
                     <ReportDscrGauge value={primaryDscr} />
                     <div className="mt-2 flex w-full flex-col items-center">
                       <div className="w-full border-l-4 border-blue-400 bg-blue-50 p-2">
-                        <span className="mb-1 block text-sm font-semibold text-blue-900">How We Calculated Your Score:</span>
+                        <span className="mb-1 block text-sm font-semibold text-blue-900">How we calculated coverage:</span>
                         <span className="block text-sm text-blue-900">
-                          <span className="font-bold">DSCR = Adjusted EBITDA ÷ Total Debt Service</span><br/>
+                          <span className="font-bold">Available earnings ÷ Total loan payments</span><br/>
                           <span className="mt-1 block">
                             {formatCurrency(primaryNumerator)}
                             <span className="mx-2 font-bold text-blue-700">÷</span>
@@ -616,24 +606,9 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
                     </div>
                     {currentFinancedAmount > 0 && currentLoanPaymentForPrimaryPeriod > 0 && (
                       <div className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Benchmark Sizing Estimate</p>
-                            <p className="mt-1 whitespace-nowrap text-[11px] leading-4 text-slate-600">
-                              {primaryDscr >= DSCR_BENCHMARK
-                                ? `Estimated max financed amount at ${DSCR_BENCHMARK.toFixed(2)}x`
-                                : `Estimated right-sized financed amount at ${DSCR_BENCHMARK.toFixed(2)}x`}
-                            </p>
-                          </div>
-                          <div className={`text-right text-lg font-bold tracking-[-0.03em] tabular-nums ${
-                            primaryDscr >= DSCR_BENCHMARK ? 'text-emerald-700' : 'text-amber-700'
-                          }`}>
-                            {formatCurrency(benchmarkLoanAmountEstimate)}
-                          </div>
-                        </div>
-                        <p className="mt-2 border-t border-slate-200 pt-2 text-[11px] leading-4 text-slate-600">
-                          This estimate assumes the amount scales proportionally at the same rate, term, and payment structure. It is sizing math, not an approval range or a recommendation to borrow more.
-                        </p>
+                        <p className="text-xs font-semibold text-slate-700">Estimated loan amount at {DSCR_BENCHMARK}× coverage</p>
+                        <p className="mt-1 break-words text-xl font-black tabular-nums text-slate-950">{formatCurrency(benchmarkLoanAmountEstimate)}</p>
+                        <p className="mt-2 border-t pt-2 text-xs leading-5 text-slate-600">This is the amount you could finance at the same rate and term after accounting for existing payments. It is not an approval or a loan offer.</p>
                       </div>
                     )}
                     {trendMessage && (
@@ -648,21 +623,21 @@ const CashFlowReport: React.FC<CashFlowReportProps> = ({ loanInfo, financials, d
               </div>
 
               {/* Explanation and Calculation */}
-              <div className="md:w-2/3 print:w-2/3 flex flex-col">
+              <div className="min-w-0 flex-1 flex flex-col">
                 {primaryDscr != null && primaryBand ? (
                   <>
                     <p className="mb-2 text-xs leading-snug text-slate-600 md:text-sm">
-                      <span className="font-semibold text-slate-900">Your pro forma Debt Service Coverage Ratio (DSCR)</span>{' '}
-                      tests whether each period&apos;s adjusted EBITDA can support existing debt payments plus the proposed new loan payment.{' '}
+                      <span className="font-semibold text-slate-900">Debt service coverage ratio (DSCR)</span>{' '}
+                      compares estimated earnings with all loan payments, including the new loan.{' '}
                       {primaryDollarTranslation}{' '}
                       <span className="font-semibold text-slate-900">Many lenders use {DSCR_BENCHMARK.toFixed(2)}x as a benchmark,</span>{' '}
                       but policy varies by lender, industry, collateral, and loan structure.
                     </p>
                     <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-700">
-                      <p className="font-semibold text-slate-950">Exact coverage math for {primaryYearLabel}</p>
+                      <p className="font-semibold text-slate-950">What you can do for {primaryYearLabel}</p>
                       <p className="mt-1">{benchmarkActionMessage}</p>
                       <p className="mt-2 text-xs leading-5 text-slate-600">
-                        Important limitation: adjusted EBITDA is not free cash flow. It does not automatically reserve for capital expenditures, cash taxes, working-capital needs, owner compensation or distributions, or future growth costs. Lenders may deduct those items and may apply their own global cash-flow rules.
+                        We use adjusted earnings before interest, taxes, depreciation and amortization (EBITDA). This is not your bank balance. Set aside money for taxes, equipment and everyday costs too.
                       </p>
                     </div>
                     {purposeSpecificReportNote && (

@@ -1,3 +1,4 @@
+import { resolveDraftOwner } from '@/lib/server/admin-client-preview';
 import { extname } from 'path';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -121,6 +122,9 @@ export async function POST(req: NextRequest) {
   if (!(await ensureLoanPackagingApiAccess(auth.user))) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
   }
+  const scope = await resolveDraftOwner(req, auth.user.id);
+  if (!scope.ok) return scope.response;
+
 
   const parsed = packageSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -132,7 +136,7 @@ export async function POST(req: NextRequest) {
 
   const { loanRequestId } = parsed.data;
   const admin = getSupabaseAdmin();
-  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, auth.user.id);
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(admin, scope.userId);
   if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
     return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
@@ -141,7 +145,7 @@ export async function POST(req: NextRequest) {
     .from('loan_requests')
     .select('*')
     .eq('id', loanRequestId)
-    .eq('user_id', auth.user.id)
+    .eq('user_id', scope.userId)
     .maybeSingle();
 
   const loanRequest = (loanRequestResult.data as AnyRow | null) ?? null;
@@ -155,7 +159,7 @@ export async function POST(req: NextRequest) {
       .from('loan_request_documents')
       .select('*')
       .eq('loan_request_id', loanRequestId)
-      .eq('user_id', auth.user.id)
+      .eq('user_id', scope.userId)
       .order('updated_at', { ascending: true }),
     admin
       .from('document_requirements')
@@ -176,6 +180,9 @@ export async function POST(req: NextRequest) {
       .order('sort_order', { ascending: true }),
   ]);
 
+  if (documentResult.error || requirementsResult.error || customRequirementsResult.error) {
+    return NextResponse.json({ error: 'Could not load the document checklist. Try again.' }, { status: 500 });
+  }
   const documents = (documentResult.data ?? []) as AnyRow[];
   const requirements = (requirementsResult.data ?? []) as AnyRow[];
   const applicablePurposes = resolveApplicableLoanPurposes(loanRequest as AnyRow);
@@ -209,75 +216,20 @@ export async function POST(req: NextRequest) {
     documents.map((document) => [String(document.requirement_key), document]),
   );
 
-  const missingRequiredDocuments = applicableRequirements
-    .filter((requirement) => Boolean(requirement.required))
-    .flatMap((requirement) => {
-      const requirementKey = String(requirement.requirement_key);
-      const document = documentByRequirementKey.get(requirementKey);
-
-      if (isDocumentExcludedFromPackage(document)) {
-        return [];
-      }
-
-      if (!document) {
-        return [{
-          requirementKey,
-          displayName: String(requirement.display_name ?? requirementKey),
-          reason: 'No document record exists yet.',
-        }];
-      }
-
-      if (!isDocumentCompleted(document)) {
-        return [{
-          requirementKey,
-          displayName: String(requirement.display_name ?? requirementKey),
-          reason: 'This requirement is not completed yet.',
-        }];
-      }
-
-      if (!document.file_path) {
-        return [{
-          requirementKey,
-          displayName: String(requirement.display_name ?? requirementKey),
-          reason: 'A completed file artifact is missing for this requirement.',
-        }];
-      }
-
-      return [];
-    });
-
-  if (missingRequiredDocuments.length > 0) {
-    return NextResponse.json(
-      {
-        error: 'Complete every required document before building the package ZIP.',
-        missingRequirements: missingRequiredDocuments,
-      },
-      { status: 400 },
-    );
-  }
-
-  const coverLetterDocument = documentByRequirementKey.get('cover_letter');
-  const coverLetterReady =
-    String(loanRequest.cover_letter_status ?? '') === 'approved' &&
-    coverLetterDocument &&
-    isDocumentCompleted(coverLetterDocument) &&
-    coverLetterDocument.file_path;
-
-  const coverLetterRequired = applicableRequirements.some((requirement) => String(requirement.requirement_key ?? '') === 'cover_letter' && Boolean(requirement.required));
-  if (coverLetterRequired && !coverLetterReady) {
-    return NextResponse.json(
-      {
-        error: 'Approve the cover letter PDF before building the package ZIP.',
-      },
-      { status: 400 },
-    );
-  }
+  const missing = applicableRequirements.filter(requirement => {
+    const key = String(requirement.requirement_key);
+    const document = documentByRequirementKey.get(key);
+    if (!requirement.required || isDocumentExcludedFromPackage(document)) return false;
+    return !isDocumentCompleted(document) || !document?.file_path ||
+      (key === 'cover_letter' && loanRequest.cover_letter_status !== 'approved');
+  }).map(requirement => String(requirement.display_name || requirement.requirement_key));
 
   const packageableDocuments = documents
     .filter((document) => {
       const requirementKey = String(document.requirement_key);
       return (
         requirementByKey.has(requirementKey) &&
+        (requirementKey !== 'cover_letter' || loanRequest.cover_letter_status === 'approved') &&
         !isDocumentExcludedFromPackage(document) &&
         isDocumentCompleted(document) &&
         Boolean(document.file_path)
@@ -360,11 +312,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (zipFiles.length === 0) {
-    return NextResponse.json(
-      { error: 'No completed uploaded or generated files are available to package yet.' },
-      { status: 400 },
-    );
+  const partial = missing.length > 0 || !zipFiles.length;
+  if (partial) {
+    const checklist = [
+      'Loan package in progress',
+      String(loanRequest.business_name || ''),
+      `${zipFiles.length} document(s) included. This export does not submit your request.`,
+      '',
+      missing.length ? 'Still needed:' : 'Add documents to your workspace and download a new ZIP.',
+      ...missing.map(name => `- ${name}`),
+    ];
+    zipFiles.push({ name: 'Outstanding items.txt', data: Buffer.from(checklist.join('\r\n')) });
   }
 
   const generatedAt = new Date().toISOString();
@@ -386,6 +344,8 @@ export async function POST(req: NextRequest) {
           loan_amount: loanRequest.loan_amount,
           annual_revenue: loanRequest.annual_revenue,
           years_in_business: loanRequest.years_in_business,
+          partial,
+          outstanding_items: missing,
           document_count: includedDocuments.length,
           included_documents: includedDocuments,
         },
@@ -397,7 +357,7 @@ export async function POST(req: NextRequest) {
   });
 
   const zipBuffer = createZipArchive(zipFiles);
-  const packagePath = `${auth.user.id}/${loanRequestId}/${Date.now()}-${archiveFileName}`;
+  const packagePath = `${scope.userId}/${loanRequestId}/${Date.now()}-${archiveFileName}`;
 
   const uploadResult = await admin.storage
     .from('generated-packages')
@@ -418,8 +378,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: signedUrlResult.error.message }, { status: 500 });
   }
 
+  // A working export must not replace the last complete package or mark delivery complete.
   await Promise.all([
-    admin
+    partial ? null : admin
       .from('loan_requests')
       .update({
         package_zip_path: packagePath,
@@ -427,9 +388,9 @@ export async function POST(req: NextRequest) {
         updated_at: generatedAt,
       })
       .eq('id', loanRequestId)
-      .eq('user_id', auth.user.id),
+      .eq('user_id', scope.userId),
     admin.from('generated_reports').insert({
-      user_id: auth.user.id,
+      user_id: scope.userId,
       loan_request_id: loanRequestId,
       report_type: 'loan_package_zip',
       source_type: 'package',
@@ -446,6 +407,7 @@ export async function POST(req: NextRequest) {
     downloadUrl: signedUrlResult.data?.signedUrl ?? null,
     archiveFileName,
     generatedAt,
+    partial,
     fileCount: includedDocuments.length,
     packageSizeBytes: zipBuffer.length,
   });

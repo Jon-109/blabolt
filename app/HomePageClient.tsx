@@ -10,27 +10,17 @@ import {
   BriefcaseBusiness,
   Building2,
   Check,
-  ClipboardCheck,
-  Database,
   FileCheck2,
-  FileSearch,
   FileStack,
   FileText,
-  FolderCheck,
   Handshake,
   Landmark,
   Layers,
   LineChart,
   LockKeyhole,
-  Network,
-  PenLine,
   Radar,
-  ScanSearch,
-  ShieldCheck,
-  Sparkles,
   Target,
   Users,
-  Workflow,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -39,6 +29,7 @@ import ContactFormModal from '@/app/(components)/shared/ContactFormModal';
 import GuidedTemplateDemo from '@/app/(components)/GuidedTemplateDemo';
 import LoanPackagingDemo from '@/app/(components)/LoanPackagingDemo';
 import TemplateLinkGrid from '@/app/(components)/TemplateLinkGrid';
+import { LOAN_JOURNEY_PHASES } from '@/app/loan-packaging/components/loan-journey-phases';
 import { trackCtaClick, trackSectionView } from '@/lib/analytics';
 
 const headingFont = Sora({
@@ -47,69 +38,39 @@ const headingFont = Sora({
   display: 'swap',
 });
 
-const operatingSteps = [
-  { number: '01', label: 'Capture', title: 'Start with the borrower story', description: 'Guided templates, document requests, and cash-flow workflows collect the facts without forcing borrowers to decode lender language.', icon: PenLine },
-  { number: '02', label: 'Spread', title: 'Turn financials into credit context', description: 'Prior years, YTD performance, debts, adjustments, EBITDA, and DSCR become reusable structured data instead of one-off spreadsheet work.', icon: LineChart },
-  { number: '03', label: 'Validate', title: 'Expose gaps before a lender does', description: 'Missing evidence, inconsistent periods, unsupported add-backs, and narrative review needs surface while there is still time to fix them.', icon: ScanSearch },
-  { number: '04', label: 'Package', title: 'Assemble a file lenders can review', description: 'The request, documents, financial templates, cover letter, and exports come together as one consistent lender-ready package.', icon: FolderCheck },
-  { number: '05', label: 'Monitor', title: 'Keep the whole portfolio visible', description: 'Partners track readiness, exposure, requests, maturities, activity, and next actions across every borrower workspace they manage.', icon: Radar },
-];
-
-const readinessGap = [
+const beginnerQuestions = [
   {
-    audience: 'Borrowers',
-    problem: 'They are asked for documents before anyone explains the credit story those documents need to prove.',
-    outcome: 'Guided analysis, templates, and packaging turn anxiety into a concrete readiness path.',
-    icon: Users,
+    question: 'Where do I start if I have never applied for a business loan?',
+    answer: 'Start with how much you need, what you will buy and when your business opened. An estimated credit score helps, but you can choose “I do not know.” For the payment check, bring your monthly net income (profit after expenses) and monthly debt payments. You do not need to upload documents to try it.',
   },
   {
-    audience: 'Bankers & advisors',
-    problem: 'They chase evidence across inboxes, spreadsheets, PDFs, and memory while high-value deals stall.',
-    outcome: 'A multi-client command center makes status, blockers, maturities, and next actions visible.',
-    icon: BriefcaseBusiness,
+    question: 'Is pre-qualification an approval? Will it affect my credit?',
+    answer: 'No. Our free check uses numbers you enter. It does not pull your credit, submit an application or promise funding. Underwriting is the lender’s own review of your finances, credit and ability to repay. Ask the lender when it will check your credit.',
   },
   {
-    audience: 'Lenders',
-    problem: 'They receive inconsistent files that are expensive to understand before underwriting can even begin.',
-    outcome: 'Structured financials, complete evidence, and a coherent narrative create a cleaner review surface.',
-    icon: Landmark,
-  },
-];
-
-const differentiators = [
-  {
-    label: 'Not a marketplace',
-    title: 'Distribution is downstream. Readiness is the product.',
-    description: 'BLA does not start by shopping a weak lead. It structures the borrower first so lender conversations begin with a coherent file.',
-    icon: Network,
+    question: 'What is cash flow, and what does a DSCR of 1.25 mean?',
+    answer: 'Cash flow is money moving in and out of your business. The debt service coverage ratio (DSCR) compares cash available for debt payments with all required payments, including the proposed loan. If you have $5,000 available per month and payments total $4,000, that is 1.25x. At 1.00x you have just enough. Below that, try a smaller loan and check the numbers again. Each lender sets its own requirements.',
   },
   {
-    label: 'Not a document folder',
-    title: 'Evidence becomes reusable structured data.',
-    description: 'Financial periods, debts, templates, cover-letter versions, package status, and review history compound instead of disappearing into attachments.',
-    icon: Database,
+    question: 'How is the quick check different from the bank-level analysis?',
+    answer: 'The quick check uses monthly estimates. The detailed analysis uses past years and year-to-date figures (from January through your latest completed month), individual debts and adjustments. It shows EBITDA: earnings before interest, taxes, depreciation and amortization. This is a starting point for comparing operating earnings, not the cash in your bank account.',
   },
   {
-    label: 'Not black-box AI',
-    title: 'Automation stays reviewable and source-aware.',
-    description: 'Optional extraction can assist with spreading, but confidence metadata, review states, audit access, and human approval keep control visible.',
-    icon: Sparkles,
+    question: 'What documents might a lender ask for?',
+    answer: 'Common requests include tax returns, bank statements, a profit and loss statement (income and expenses), a balance sheet (what you own and owe) and a debt schedule (loan balances and payments). Your checklist depends on the purpose of the loan. A cover letter explains how you will use the money and repay it.',
   },
   {
-    label: 'Not episodic consulting',
-    title: 'The high-frequency user is built in.',
-    description: 'Borrowers create the wedge; bankers, brokers, CPAs, and advisors create recurring workflow value across many client files.',
-    icon: Workflow,
+    question: 'What is the difference between collateral and a personal guarantee?',
+    answer: 'Collateral is an asset, such as equipment, that a lender can claim if the loan is not repaid. A personal guarantee is your promise to repay if the business cannot. A lender may require both. Ask what assets and personal obligations are covered before signing.',
   },
-];
-
-const partnerFeatures = [
-  { title: 'Client command center', description: 'Sort clients by readiness, exposure, DSCR, package completion, document requests, maturities, status, and activity.', icon: Radar },
-  { title: 'Dedicated borrower workspaces', description: 'Each client gets guided templates, uploads, analysis, packaging, and the controls you configure for their file.', icon: Users },
-  { title: 'Evidence request workflows', description: 'Request, track, remind, and review borrower documents without losing the thread in email.', icon: ClipboardCheck },
-  { title: 'Financial spreading + extraction', description: 'Use banker-friendly prior-years-plus-YTD entry or opt into governed AI extraction with confidence and review metadata.', icon: ScanSearch },
-  { title: 'Narrative version control', description: 'Borrower cover letters can be submitted, approved, returned with notes, and preserved as immutable versions.', icon: FileSearch },
-  { title: 'Action center + audit context', description: 'Notifications, team roles, activity history, and operational controls keep the file moving with accountability.', icon: ShieldCheck },
+  {
+    question: 'What is free, and who contacts lenders?',
+    answer: 'The readiness check and both cash-flow tools are free. You can stop there. Guided packaging costs $499 once and you contact lenders yourself. With brokering, we help contact lenders under a signed agreement. There is no separate packaging charge; a 1% fee applies if financing closes through a lender we introduce. On $100,000 funded, that is $1,000.',
+  },
+  {
+    question: 'Can I come back later?',
+    answer: 'Use Save progress in the loan workspace and sign in to save your readiness profile. Some drafts stay in this browser. Use a private device, and do not rely on browser drafts when switching devices or clearing browser data.',
+  },
 ];
 
 const testimonials = [
@@ -149,15 +110,15 @@ function SectionHeading({ eyebrow, title, description, light = false, centered =
 
 function OperatingLayerVisual() {
   const inputRows = [
-    { y: 28, label: 'Tax returns + P&L', detail: 'Historical performance' },
-    { y: 96, label: 'Bank + debt data', detail: 'Obligations and liquidity' },
-    { y: 164, label: 'Guided templates', detail: 'Borrower-friendly evidence' },
-    { y: 232, label: 'Owner narrative', detail: 'Use of funds + repayment' },
+    { y: 28, label: 'Income records', detail: 'Historical performance' },
+    { y: 96, label: 'Bank + debt data', detail: 'What you owe' },
+    { y: 164, label: 'Guided templates', detail: 'Financial forms' },
+    { y: 232, label: 'Loan purpose', detail: 'Use of funds + repayment' },
   ];
   const outputRows = [
-    { y: 62, label: 'DSCR brief', detail: 'Repayment context' },
-    { y: 164, label: 'Cover letter', detail: 'Reviewed narrative' },
-    { y: 266, label: 'Lender package', detail: 'Portable borrower file' },
+    { y: 62, label: 'Payment check', detail: 'Can you repay?' },
+    { y: 164, label: 'Cover letter', detail: 'Your loan request' },
+    { y: 266, label: 'Lender package', detail: 'Ready to share' },
   ];
 
   return (
@@ -170,7 +131,7 @@ function OperatingLayerVisual() {
         <div className="relative mx-auto my-2 h-7 w-px bg-gradient-to-b from-cyan-300/10 via-cyan-300/70 to-amber-300/70"><span className="home-mobile-flow-dot absolute left-1/2 top-0 h-2 w-2 -translate-x-1/2 rounded-full bg-cyan-200 shadow-[0_0_14px_rgba(103,232,249,.9)]" /></div>
         <div className="rounded-2xl border border-amber-300/40 bg-[linear-gradient(135deg,#0f5063,#071824)] px-4 py-4 text-center shadow-[0_18px_45px_-25px_rgba(245,200,106,.5)]">
           <p className="text-2xl font-black tracking-[0.08em] text-white">BLA</p>
-          <p className="mt-1 text-[10px] font-black uppercase tracking-[0.2em] text-amber-300">Readiness layer</p>
+          <p className="mt-1 text-[10px] font-black uppercase tracking-[0.2em] text-amber-300">Loan workspace</p>
           <p className="mt-1 text-[10px] font-semibold text-cyan-100">structure • validate • package</p>
         </div>
         <div className="relative mx-auto my-2 h-7 w-px bg-gradient-to-b from-amber-300/70 via-cyan-300/60 to-cyan-300/10"><span className="home-mobile-flow-dot absolute left-1/2 top-0 h-2 w-2 -translate-x-1/2 rounded-full bg-amber-200 shadow-[0_0_14px_rgba(245,200,106,.9)]" /></div>
@@ -236,7 +197,7 @@ function OperatingLayerVisual() {
         <rect x="282" y="126" width="156" height="128" rx="28" fill="url(#home-os-core)" stroke="rgba(245,200,106,.52)" strokeWidth="1.4" />
         <path d="M300 145h120M300 235h120" stroke="rgba(255,255,255,.08)" strokeWidth="1" />
         <text x="360" y="174" textAnchor="middle" fill="#ffffff" fontSize="28" fontWeight="800" letterSpacing="1.5">BLA</text>
-        <text x="360" y="195" textAnchor="middle" fill="#f5c86a" fontSize="10" fontWeight="800" letterSpacing="2">READINESS LAYER</text>
+        <text x="360" y="195" textAnchor="middle" fill="#f5c86a" fontSize="10" fontWeight="800" letterSpacing="2">LOAN WORKSPACE</text>
         <text x="360" y="217" textAnchor="middle" fill="#a5f3fc" fontSize="9.5">structure • validate • package</text>
         <line x1="305" x2="415" y1="221" y2="221" stroke="url(#home-os-gold)" strokeWidth="2.5" strokeLinecap="round" className="home-os-scanline" opacity="0.72" />
       </svg>
@@ -301,16 +262,16 @@ export default function Home() {
                 Get lender-ready faster.
               </h1>
               <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7 lg:mx-0">
-                Start with a free readiness check, validate cash flow, then build the lender-ready package in one guided workspace without re-entering the same information at every step.
+                See whether your business can afford a new loan payment for free. Then use the same workspace to gather documents, explain your request and choose who contacts lenders.
               </p>
               <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2 lg:mx-0">
-                <Link href="/loan-packaging" onClick={() => trackHomeCta('hero', 'home_hero_readiness', 'Start Loan Readiness', '/loan-packaging')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#f5c86a] px-4 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88]"><span className="xl:hidden">Start Loan Readiness</span><span className="hidden xl:inline">Start Free Loan Readiness</span> <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
-                <Link href="/partner" onClick={() => trackHomeCta('hero', 'home_hero_partner', 'Open Loan Dashboard', '/partner')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-cyan-200/25 bg-cyan-200/[0.1] px-4 py-3 text-sm font-extrabold text-white transition hover:border-cyan-200/45 hover:bg-cyan-200/[0.16]">Open Loan Dashboard <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
+                <Link href="/loan-packaging" onClick={() => trackHomeCta('hero', 'home_hero_readiness', 'Start Free Check', '/loan-packaging')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#f5c86a] px-4 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88]">Start Free Check <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
+                <Link href="/loan-packaging-demo" onClick={() => trackHomeCta('hero', 'home_hero_demo', 'Try the Interactive Demo', '/loan-packaging-demo')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-cyan-200/25 bg-cyan-200/[0.1] px-4 py-3 text-sm font-extrabold text-white transition hover:border-cyan-200/45 hover:bg-cyan-200/[0.16]">Try the Interactive Demo <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
               </div>
               <div className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-300 sm:text-sm lg:justify-start">
                 <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" />No credit pull</span>
-                <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" />Borrower-friendly guided inputs</span>
-                <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" />Reviewable, source-aware automation</span>
+                <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" />No account to start</span>
+                <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" />Paid services are optional</span>
               </div>
             </div>
             <OperatingLayerVisual />
@@ -321,10 +282,10 @@ export default function Home() {
       <section className="border-b border-slate-200 bg-white" aria-label="Platform capabilities">
         <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-y divide-slate-200 px-4 sm:grid-cols-4 sm:divide-y-0 sm:px-6 lg:px-8">
           {[
-            ['Cash-flow spreading + DSCR', LineChart],
-            ['Guided borrower evidence', FileCheck2],
-            ['Package assembly + narrative', LockKeyhole],
-            ['Client command center', Radar],
+            ['Payment estimate', LineChart],
+            ['Document checklist', FileCheck2],
+            ['Loan package', LockKeyhole],
+            ['Lender sharing', Radar],
           ].map(([label, icon]) => {
             const Icon = icon as LucideIcon;
             return <div key={label as string} className="flex min-h-14 items-center justify-center gap-2 px-2 py-3 text-center text-[11px] font-bold text-slate-700 sm:text-xs"><Icon className="h-4 w-4 shrink-0 text-cyan-800" />{label as string}</div>;
@@ -334,56 +295,30 @@ export default function Home() {
 
       <section id="operating-layer" className="scroll-mt-20 bg-[#f7f8f6] py-9 sm:py-11" data-home-reveal data-analytics-section="operating_layer" data-analytics-label="Operating Layer">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="The category gap" title="Small-business lending does not break in underwriting. It breaks before underwriting." description="Borrowers, advisors, and lenders are all working on the same file, but often without a shared system for readiness, evidence, and financial context. BLA brings that preparation work into one clear workflow." />
-          <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-3">
-            {readinessGap.map((item) => {
-              const Icon = item.icon;
-              return (
-                <article key={item.audience} className="home-stagger rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_14px_35px_-30px_rgba(15,23,42,0.5)]">
-                  <div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0b3345] text-white"><Icon className="h-4 w-4" /></span><h3 className="text-base font-extrabold text-slate-950">{item.audience}</h3></div>
-                  <p className="mt-4 text-sm font-semibold leading-6 text-slate-800">{item.problem}</p>
-                  <div className="mt-4 rounded-xl bg-cyan-50 p-3 text-sm leading-6 text-cyan-950"><span className="font-black">With BLA:</span> {item.outcome}</div>
-                </article>
-              );
-            })}
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-800">How it works</p>
+          <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <h2 className={`${headingFont.className} text-3xl font-extrabold leading-tight tracking-[-0.04em] sm:text-4xl`}>One loan request, five steps.</h2>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-cyan-800 underline underline-offset-4">
+              <a href="#loan-faq">New to borrowing? Start with the FAQ</a>
+            </div>
           </div>
-
+          <p className="mt-3 text-sm leading-6 text-slate-600 sm:text-base">Start with the two free checks. Preview the remaining steps before you decide whether to pay for help. Only a lender can approve a loan.</p>
           <div className="relative mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <div className="pointer-events-none absolute left-[7%] right-[7%] top-8 hidden h-px bg-gradient-to-r from-transparent via-cyan-700/30 to-transparent xl:block" />
-            {operatingSteps.map((item) => {
+            {LOAN_JOURNEY_PHASES.map((item, index) => {
               const Icon = item.icon;
+              const href = `/loan-packaging?phase=${item.id}`;
               return (
-                <article key={item.number} className="home-stagger relative rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_14px_35px_-30px_rgba(15,23,42,0.5)] transition hover:-translate-y-1 hover:border-cyan-300">
-                  <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0b3345] text-white"><Icon className="h-4 w-4" /></span><p className="text-sm font-black uppercase tracking-[0.12em] text-cyan-800">{item.label}</p></div><span className="text-[11px] font-black tracking-[0.2em] text-slate-400">{item.number}</span></div>
-                  <h3 className="mt-3 text-base font-extrabold leading-5 text-slate-950">{item.title}</h3>
+                <Link key={item.id} href={href} onClick={() => trackHomeCta('operating_layer', `home_phase_${item.id}`, item.shortTitle, href)} className="home-stagger relative rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_14px_35px_-30px_rgba(15,23,42,0.5)] transition hover:-translate-y-1 hover:border-cyan-300">
+                  <div className="flex items-center gap-3 text-xs font-black uppercase tracking-wider text-cyan-800">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0b3345] text-white"><Icon className="h-4 w-4" /></span>
+                    Step {index + 1} &middot; {item.access === 'free' ? 'Free' : 'Preview'}
+                  </div>
+                  <h3 className="mt-3 flex items-center justify-between text-base font-extrabold leading-5 text-slate-950">{item.shortTitle}<ArrowRight className="h-4 w-4" /></h3>
                   <p className="mt-1.5 text-sm leading-5 text-slate-600">{item.description}</p>
-                </article>
+                </Link>
               );
             })}
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-white py-9 sm:py-11" data-home-reveal data-analytics-section="differentiation" data-analytics-label="Differentiation">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="What separates BLA" title="The wedge is workflow. The moat is structured readiness." description="The platform is valuable on day one because it solves a painful file-preparation problem. It becomes more defensible as every borrower, partner, document, financial period, and review strengthens the readiness layer." />
-          <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {differentiators.map((item) => {
-              const Icon = item.icon;
-              return (
-                <article key={item.label} className="home-stagger rounded-2xl border border-slate-200 bg-[#fbfcfa] p-5 shadow-[0_14px_35px_-30px_rgba(15,23,42,0.45)]">
-                  <div className="flex items-center justify-between gap-3"><p className="text-[11px] font-black uppercase tracking-[0.16em] text-cyan-800">{item.label}</p><Icon className="h-5 w-5 text-amber-600" /></div>
-                  <h3 className="mt-4 text-lg font-extrabold leading-6 text-slate-950">{item.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">{item.description}</p>
-                </article>
-              );
-            })}
-          </div>
-          <div className="mt-5 overflow-hidden rounded-[1.4rem] border border-cyan-900/10 bg-[#0b3345] p-5 text-white sm:p-6">
-            <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-[0.25fr_0.75fr]">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-amber-300">The compounding loop</p>
-              <p className="text-base font-semibold leading-7 text-cyan-50">Borrower demand creates better files. Better files attract high-frequency partners. Partner usage standardizes evidence. Standards make every future file faster to prepare, compare, and review.</p>
-            </div>
           </div>
         </div>
       </section>
@@ -391,48 +326,16 @@ export default function Home() {
       <section id="loan-readiness-check" className="scroll-mt-20 bg-white pb-9 pt-6 sm:pb-11 sm:pt-8" data-home-reveal data-analytics-section="free_analysis" data-analytics-label="Free Analysis">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="border-t border-slate-200 px-1 pt-8 sm:px-0">
-            <SectionHeading centered eyebrow="Proof, not promise" title="Try the cash-flow engine before you trust the platform." description="Start with a 60-second directional DSCR check, or switch to a guided bank-level review with multi-period financials, detailed debts, supported adjustments, and a lender-style report. No account or credit pull is required." />
+            <SectionHeading centered eyebrow="Free payment check" title="Can your business cover the new payment?" description="Use monthly estimates for a quick check or enter detailed financial records for a closer look. Your debt service coverage ratio (DSCR) shows how much money is available for each $1 in debt payments. A result of 1.25x means $1.25 is available for every $1 owed." />
           </div>
           <div className="mt-5"><CashFlowAnalysisWorkspace /></div>
-        </div>
-      </section>
-
-      <section id="partner-portal" className="home-ink-panel relative overflow-hidden scroll-mt-20 bg-[#081b28] py-9 text-white sm:py-11" data-home-reveal data-analytics-section="partner_portal" data-analytics-label="Loan Dashboard">
-        <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.08]" />
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading light eyebrow="For bankers and advisors" title="The loan dashboard helps you manage every borrower file in one place." description="Bankers, brokers, CPAs, fractional CFOs, consultants, and business advisors can track document requests, financial review, package readiness, and next steps across their client base without relying on messy email chains." />
-          <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[0.82fr_1.18fr]">
-            <div className="home-stagger rounded-[1.4rem] border border-white/10 bg-white/[0.06] p-5 shadow-[0_24px_70px_-45px_rgba(0,0,0,0.85)]">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-amber-300">Built for the people who move deals</p>
-              <h3 className={`${headingFont.className} mt-3 text-2xl font-extrabold leading-tight tracking-[-0.03em]`}>One client file is useful. A full book of ready clients is easier to manage.</h3>
-              <p className="mt-3 text-sm leading-6 text-slate-300">The borrower-side workflow creates clean inputs. The loan dashboard turns those inputs into clear status, accountability, and repeatable follow-through across an entire book of clients.</p>
-              <div className="mt-5 grid grid-cols-1 gap-2 text-sm font-semibold text-cyan-50">
-                {['Bankers managing borrower relationships and maturities', 'Brokers preparing files before lender distribution', 'CPAs and advisors supporting financing readiness', 'Teams that need evidence, approvals, and audit context'].map((item) => <span key={item} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />{item}</span>)}
-              </div>
-              <Link href="/partner" onClick={() => trackHomeCta('partner_portal', 'home_partner_portal_open', 'Open Loan Dashboard', '/partner')} className="group mx-auto mt-6 flex min-h-12 w-fit items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-[#071824] transition hover:bg-cyan-50">Open Loan Dashboard <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {partnerFeatures.map((feature) => {
-                const Icon = feature.icon;
-                return (
-                  <article key={feature.title} className="home-stagger rounded-2xl border border-white/10 bg-white/[0.055] p-4 transition hover:border-cyan-200/30 hover:bg-white/[0.08]">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-300/10 text-cyan-200"><Icon className="h-4 w-4" /></span>
-                      <h3 className="text-base font-extrabold leading-5 text-white">{feature.title}</h3>
-                    </div>
-                    <p className="mt-3 text-sm leading-5 text-slate-300">{feature.description}</p>
-                  </article>
-                );
-              })}
-            </div>
-          </div>
         </div>
       </section>
 
       <section className="bg-[#f7f8f6] py-9 sm:py-11" data-home-reveal data-analytics-section="packaging" data-analytics-label="Loan Packaging">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="px-1 sm:px-0">
-            <SectionHeading eyebrow="Borrower-side execution" title="The borrower workspace turns readiness into a complete lender package." description="Loan packaging is where structured preparation becomes tangible. The dashboard guides borrowers through the loan profile, required documents, financial templates, lender-facing cover letter, and secure package delivery without starting over in a separate system." />
+            <SectionHeading eyebrow="Loan packaging" title="See what you would send a lender." description="A loan package puts your request, financial records and cover letter together. Try the sample below, then preview your own checklist. Choose guided packaging for $499 if you want to contact lenders yourself, or compare broker assistance." />
           </div>
           <div className="mt-5"><LoanPackagingDemo compact /></div>
         </div>
@@ -441,7 +344,7 @@ export default function Home() {
       <section className="bg-[#f3f1ea] py-9 sm:py-11" data-home-reveal data-analytics-section="templates" data-analytics-label="Guided Templates">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="px-1 sm:px-0">
-            <SectionHeading eyebrow="The financial foundation" title="Five guided documents that make the evidence layer concrete." description="Most lenders need a clear view of the business and each guarantor. These guided workflows collect the underlying information, check the totals, and generate consistently formatted PDFs that feed the broader package." />
+            <SectionHeading eyebrow="Financial templates" title="Build the forms lenders often request." description="Work through income, expenses, assets and debts one question at a time. Download a PDF when you finish. You can buy forms separately, but all five are included with loan packaging." />
           </div>
           <div className="mt-5"><GuidedTemplateDemo compact /></div>
           <div className="mt-4"><TemplateLinkGrid /></div>
@@ -457,7 +360,7 @@ export default function Home() {
                 <div className="mt-3 grid gap-4 lg:grid-cols-[0.76fr_0.24fr] lg:items-end">
                   <div>
                     <h2 className={`${headingFont.className} text-2xl font-extrabold leading-tight tracking-[-0.035em] sm:text-3xl`}>Why consider SBA 7(a) financing?</h2>
-                    <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-300">SBA 7(a) can be a strong fit when a business can repay the loan but needs more flexible terms than conventional financing may offer. The SBA does not usually lend directly. It guarantees part of an approved lender’s loan, which can make the lender more flexible while still requiring a complete, credible borrower file.</p>
+                    <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-300">Through the 7(a) program, the U.S. Small Business Administration (SBA) guarantees part of a participating lender’s loan. That can help a business get more time to repay. The guarantee protects the lender. You still owe the full amount.</p>
                   </div>
                   <div className="flex lg:justify-end"><Link href="/sba-7a-loans" onClick={() => trackHomeCta('sba_support', 'home_sba_support', 'Explore SBA Loan Support', '/sba-7a-loans')} className="group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-white px-4 py-2.5 text-sm font-extrabold text-slate-950">Understand SBA 7(a) <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link></div>
                 </div>
@@ -483,7 +386,7 @@ export default function Home() {
 
       <section className="bg-[#f7f8f6] py-9 sm:py-11" data-home-reveal data-analytics-section="client_proof" data-analytics-label="Client Proof">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading eyebrow="Human proof behind the system" title="The software is opinionated because it was built from real lending work." description="BLA productizes practical lending guidance, careful preparation, and borrower advocacy grounded in real banking experience." />
+          <SectionHeading eyebrow="Client experiences" title="What business owners say about our team" description="These clients describe their own experiences with our lending support. Financing outcomes vary by business and lender." />
           <div className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-3">
             {testimonials.map((testimonial) => (
               <figure key={testimonial.name} className="home-stagger flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_14px_35px_-30px_rgba(15,23,42,0.45)] sm:p-5">
@@ -496,15 +399,37 @@ export default function Home() {
         </div>
       </section>
 
+      <section id="loan-faq" className="scroll-mt-20 bg-white py-10 sm:py-14" data-home-reveal data-analytics-section="loan_faq" data-analytics-label="Loan FAQ">
+        <div className="mx-auto grid max-w-7xl items-start gap-6 px-4 sm:px-6 lg:grid-cols-[1fr_2fr] lg:gap-12 lg:px-8">
+          <div>
+            <SectionHeading eyebrow="Frequently asked questions" title="Your first business loan, in plain English." description="Learn what lenders look for, what the numbers mean and when you might need help." />
+            <div className="mt-5 flex flex-wrap gap-5 text-sm font-bold text-cyan-800 underline underline-offset-4">
+              <Link href="/faq">Search all FAQs</Link>
+              <Link href="/loan-guides">Browse loan guides</Link>
+            </div>
+          </div>
+          <div className="divide-y divide-slate-200 border-y border-slate-200">
+            {beginnerQuestions.map(({ question, answer }) => (
+              <details key={question} className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-bold text-slate-950 hover:text-cyan-800 [&::-webkit-details-marker]:hidden">
+                  {question}
+                  <span aria-hidden="true" className="text-xl text-cyan-800 group-open:rotate-45">+</span>
+                </summary>
+                <p className="pb-5 pr-4 leading-7 text-slate-700">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="relative overflow-hidden bg-[#071824] py-9 text-white sm:py-11" data-home-reveal data-analytics-section="bottom_cta" data-analytics-label="Bottom CTA">
         <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.1]" />
         <div className="relative mx-auto max-w-5xl px-4 text-center sm:px-6">
           <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-300">Choose your entry point</p>
-          <h2 className={`${headingFont.className} mx-auto mt-2 max-w-3xl text-3xl font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-4xl lg:whitespace-nowrap`}>Make the file clear before underwriting.</h2>
-          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">Borrowers can start with the numbers for free. Advisors can open the loan dashboard and manage readiness across their client base. When expert help is needed, the same system carries the work forward.</p>
-          <div className="mx-auto mt-5 grid max-w-4xl grid-cols-1 gap-2 sm:grid-cols-3">
-            <Link href="/loan-packaging?phase=validate" onClick={() => trackHomeCta('bottom_cta', 'home_bottom_analysis', 'Run Free Bank-Level Analysis', '/loan-packaging?phase=validate')} className="group flex min-h-14 items-center justify-between rounded-xl bg-[#f5c86a] px-4 py-3 text-left font-extrabold text-[#071824] transition hover:bg-[#ffda88]"><span><span className="block text-[11px] uppercase tracking-[0.13em] opacity-70">For borrowers</span>Run Bank-Level Analysis</span><ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
-            <Link href="/partner" onClick={() => trackHomeCta('bottom_cta', 'home_bottom_partner', 'Open Loan Dashboard', '/partner')} className="group flex min-h-14 items-center justify-between rounded-xl border border-white/20 bg-white/[0.06] px-4 py-3 text-left font-extrabold text-white transition hover:bg-white/[0.1]"><span><span className="block text-[11px] uppercase tracking-[0.13em] text-cyan-200">For bankers + advisors</span>Open Loan Dashboard</span><Radar className="h-4 w-4 transition group-hover:scale-110" /></Link>
+          <h2 className={`${headingFont.className} mx-auto mt-2 max-w-3xl text-3xl font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-4xl lg:whitespace-nowrap`}>Ready to check your numbers?</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">Check your cash flow for free or talk through your loan request with our team.</p>
+          <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
+            <Link href="/loan-packaging?phase=validate&analysis=bank" onClick={() => trackHomeCta('bottom_cta', 'home_bottom_analysis', 'Run Free Bank-Level Analysis', '/loan-packaging?phase=validate&analysis=bank')} className="group flex min-h-14 items-center justify-between rounded-xl bg-[#f5c86a] px-4 py-3 text-left font-extrabold text-[#071824] transition hover:bg-[#ffda88]"><span><span className="block text-[11px] uppercase tracking-[0.13em] opacity-70">For borrowers</span>Run Bank-Level Analysis</span><ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
             <button type="button" onClick={() => { trackHomeCta('bottom_cta', 'home_bottom_funding_interest', 'Discuss My Funding Request', '#funding-interest-modal'); setIsContactModalOpen(true); }} className="group flex min-h-14 w-full items-center justify-between rounded-xl border border-cyan-200/25 bg-cyan-200/[0.09] px-4 py-3 text-left font-extrabold text-white transition hover:bg-cyan-200/[0.15]"><span><span className="block text-[11px] uppercase tracking-[0.13em] text-cyan-200">Need a guided path?</span>Discuss My Request</span><Users className="h-4 w-4 transition group-hover:scale-110" /></button>
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-400">

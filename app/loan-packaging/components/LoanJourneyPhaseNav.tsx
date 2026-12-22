@@ -13,6 +13,7 @@ export type { LoanJourneyPhase, LoanJourneyPhaseProgress } from './loan-journey-
 
 type Props = {
   activePhase: LoanJourneyPhase;
+  demo?: boolean;
   hasPackageAccess?: boolean;
   readinessComplete?: boolean;
   validationComplete?: boolean;
@@ -27,6 +28,7 @@ function clampPercent(value: number | null | undefined): number | null {
 
 export default function LoanJourneyPhaseNav({
   activePhase,
+  demo = false,
   hasPackageAccess = false,
   readinessComplete = false,
   validationComplete = false,
@@ -62,7 +64,7 @@ export default function LoanJourneyPhaseNav({
             aria-current={active ? 'step' : undefined}
             title={detail ? `${phase.title}: ${detail}` : phase.description}
             onClick={() => {
-              trackCtaClick({
+              if (!demo) trackCtaClick({
                 page_template: 'loan_packaging_workspace',
                 section_id: 'journey_phase_nav',
                 cta_id: `select_${phase.id}`,

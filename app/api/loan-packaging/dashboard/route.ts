@@ -8,13 +8,14 @@ import {
   normalizeLoanPurpose,
   type ServiceType,
 } from '@/lib/loan-packaging/constants';
-import { buildPackagingProgress, normalizeDscrSnapshot } from '@/lib/admin/client-dashboard';
+import { buildPackagingProgress } from '@/lib/admin/client-dashboard';
 import {
   OPTIONAL_THIRD_YEAR_REQUIREMENT_KEYS,
   PARTNER_EVIDENCE_OVERFLOW_REQUIREMENT_KEYS,
   inferSecondaryLoanPurposesFromUseOfFunds,
 } from '@/lib/loan-packaging/requirement-resolution';
-import { CASH_FLOW_YEARS, getYtdMonthNumber, normalizeFinancialsPayload, parseCurrencyLike, selectPreferredCashFlowAnalysis } from '@/lib/financial/calculations';
+import { buildCashFlowSummary } from '@/lib/financial/letter-summary';
+import { selectPreferredCashFlowAnalysis } from '@/lib/financial/calculations';
 import {
   buildCashFlowTemplatePrefill,
   buildLoanRequestTemplateContext,
@@ -38,27 +39,12 @@ import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-wor
 import { isApiUserFailure, requireApiUser } from '@/lib/server/request-auth';
 import { listCoverLetterVersions } from '@/lib/server/cover-letter-versions';
 import { derivePackageConsistencyChecks } from '@/lib/partner/package-consistency';
-import { resolveAdminClientPreviewTarget } from '@/lib/server/admin-client-preview';
+import { resolveAdminWorkspace, resolveDraftOwner } from '@/lib/server/admin-client-preview';
 
 export const runtime = 'nodejs';
 
 type AnyRow = Record<string, unknown>;
 type SlotPeriodKind = 'annual' | 'ytd' | null;
-
-type CashFlowSummaryYear = {
-  label: string;
-  revenue: number | null;
-  netIncome: number | null;
-  ebitda: number | null;
-  debtService: number | null;
-  dscr: number | null;
-};
-
-type CashFlowSummary = {
-  id: string;
-  updatedAt: string | null;
-  years: CashFlowSummaryYear[];
-};
 
 interface SlotContext {
   slot_type: 'tax_return' | 'income_statement' | null;
@@ -326,54 +312,6 @@ function sortRequirementsByPriority(requirements: AnyRow[]): AnyRow[] {
   });
 }
 
-function buildCashFlowSummary(cashFlowAnalysis: AnyRow | null): CashFlowSummary | null {
-  if (!cashFlowAnalysis?.id) {
-    return null;
-  }
-
-  const financials = normalizeFinancialsPayload(cashFlowAnalysis.financials);
-  const dscrSnapshot = normalizeDscrSnapshot(cashFlowAnalysis.dscr ?? null);
-  const debts = cashFlowAnalysis.debts && typeof cashFlowAnalysis.debts === 'object'
-    ? cashFlowAnalysis.debts as AnyRow
-    : {};
-  const totalDebtService = debts.totalDebtService && typeof debts.totalDebtService === 'object'
-    ? debts.totalDebtService as Record<string, unknown>
-    : debts.annualDebtService && typeof debts.annualDebtService === 'object'
-      ? debts.annualDebtService as Record<string, unknown>
-      : {};
-
-  const years = CASH_FLOW_YEARS.map((yearKey) => {
-    const financialKey = yearKey === '2026YTD' ? 'year2026YTD' : `year${yearKey}`;
-    const yearPayload = financials[financialKey as keyof typeof financials];
-    const summary = yearPayload.summary;
-    const hasFinancialInput = Object.values(yearPayload.input ?? {}).some(
-      (value) => value !== '' && value !== null && value !== undefined,
-    );
-    const ytdMonths = yearKey === '2026YTD' ? getYtdMonthNumber(financials.year2026YTD.ytdMonth) : 0;
-    const ebitda = yearKey === '2026YTD' && ytdMonths > 0
-      ? (summary.ebitda / ytdMonths) * 12
-      : summary.ebitda;
-    const debtService = parseCurrencyLike(totalDebtService[yearKey]);
-
-    return {
-      label: yearKey === '2026YTD' ? '2026 YTD' : yearKey,
-      revenue: hasFinancialInput ? summary.revenue : null,
-      netIncome: hasFinancialInput ? summary.netIncome : null,
-      ebitda: hasFinancialInput ? ebitda : null,
-      debtService: debtService || null,
-      dscr: dscrSnapshot.values[yearKey] ?? null,
-    };
-  }).filter((year) => year.revenue != null || year.netIncome != null || year.ebitda != null || year.debtService != null || year.dscr != null);
-
-  return years.length > 0
-    ? {
-        id: String(cashFlowAnalysis.id),
-        updatedAt: typeof cashFlowAnalysis.updated_at === 'string' ? cashFlowAnalysis.updated_at : null,
-        years,
-      }
-    : null;
-}
-
 async function ensureRequirementSeed(admin: ReturnType<typeof getSupabaseAdmin>) {
   await admin.from('document_requirements').upsert(
     DEFAULT_REQUIREMENT_ROWS as unknown as AnyRow[],
@@ -452,7 +390,7 @@ async function fetchRequirements(
         ...requirement,
         checklist_reason: requirementLoanPurpose
           ? `Added because the primary loan purpose is ${requirementLoanPurpose}.`
-          : 'Standard document for most lender-ready loan packages.',
+          : undefined,
       }];
     }
 
@@ -945,6 +883,7 @@ async function buildDashboardPayload(
     privacy: {
       partnerManaged: Boolean(workspacePrivacySettings),
       aiExtractionEnabled: workspacePrivacySettings?.aiExtractionEnabled === true,
+      coverLetterEnabled: workspacePrivacySettings?.coverLetterEnabled !== false,
       coverLetterReviewRequired: workspacePrivacySettings?.coverLetterReviewRequired === true,
     },
   };
@@ -964,9 +903,10 @@ export async function GET(req: NextRequest) {
   let borrowerUserId = auth.user.id;
   let adminPreview: { clientId: string; label: string; email: string | null } | null = null;
 
-  if (previewClientId) {
-    const previewTarget = await resolveAdminClientPreviewTarget(req, previewClientId);
+  if (previewClientId !== null) {
+    const previewTarget = await resolveAdminWorkspace(req, previewClientId);
     if (!previewTarget.ok) return previewTarget.response;
+    if (previewTarget.pending) return NextResponse.json({ pendingAccount: true });
     borrowerUserId = previewTarget.target.userId;
     adminPreview = {
       clientId: previewTarget.target.clientId,
@@ -1018,11 +958,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
   }
 
-  if (req.nextUrl.searchParams.has('adminClientId')) {
-    return NextResponse.json({ error: 'Admin client preview is read-only' }, { status: 403 });
-  }
+  const scope = await resolveDraftOwner(req, auth.user.id);
+  if (!scope.ok) return scope.response;
 
-  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), auth.user.id);
+  const workspaceSettings = await getPartnerWorkspaceSettingsForBorrower(getSupabaseAdmin(), scope.userId);
   if (workspaceSettings && !workspaceSettings.loanPackagingEnabled) {
     return NextResponse.json({ error: 'Loan packaging is not currently enabled for this workspace.' }, { status: 403 });
   }
@@ -1037,6 +976,9 @@ export async function POST(req: NextRequest) {
 
   const admin = getSupabaseAdmin();
   const payload = parsed.data;
+  if (scope.delegated && !payload.loanRequestId && payload.status && !['draft', 'in_progress'].includes(payload.status)) {
+    return NextResponse.json({ error: 'Only active drafts can be edited.' }, { status: 409 });
+  }
   const nowIso = new Date().toISOString();
   const sharedContextUpdates = normalizeTemplateContext({
     business_name: payload.businessName,
@@ -1054,11 +996,14 @@ export async function POST(req: NextRequest) {
   if (payload.loanRequestId) {
     const { data: existingLoanRequest } = await admin
       .from('loan_requests')
-      .select('cover_letter_inputs')
+      .select('cover_letter_inputs,status,service_type')
       .eq('id', payload.loanRequestId)
-      .eq('user_id', auth.user.id)
+      .eq('user_id', scope.userId)
       .maybeSingle();
 
+    if (scope.delegated && (!existingLoanRequest || existingLoanRequest.status === 'archived' || existingLoanRequest.service_type !== payload.serviceType)) {
+      return NextResponse.json({ error: 'Select the correct request for this service.' }, { status: 409 });
+    }
     existingCoverLetterInputs = normalizeTemplateContext(
       (existingLoanRequest as AnyRow | null)?.cover_letter_inputs ?? {},
     );
@@ -1066,7 +1011,7 @@ export async function POST(req: NextRequest) {
       .from('loan_requests')
       .update({
         service_type: payload.serviceType,
-        status: payload.status ?? 'in_progress',
+        status: scope.delegated ? existingLoanRequest?.status : payload.status ?? 'in_progress',
         business_name: payload.businessName ?? null,
         business_description: payload.businessDescription ?? null,
         loan_purpose: payload.loanPurpose ?? null,
@@ -1086,7 +1031,7 @@ export async function POST(req: NextRequest) {
         updated_at: nowIso,
       })
       .eq('id', payload.loanRequestId)
-      .eq('user_id', auth.user.id)
+      .eq('user_id', scope.userId)
       .select('*')
       .single();
 
@@ -1099,7 +1044,7 @@ export async function POST(req: NextRequest) {
     const { data: existingData } = await admin
       .from('loan_requests')
       .select('*')
-      .eq('user_id', auth.user.id)
+      .eq('user_id', scope.userId)
       .in('status', ['draft', 'in_progress'])
       .order('updated_at', { ascending: false })
       .limit(1)
@@ -1107,6 +1052,9 @@ export async function POST(req: NextRequest) {
 
     const existing = (existingData as AnyRow | null) ?? null;
 
+    if (scope.delegated && (existing ? existing.service_type !== payload.serviceType : payload.serviceType !== 'loan_packaging')) {
+      return NextResponse.json({ error: 'Only borrowers can change the service.' }, { status: 409 });
+    }
     if (existing) {
       const { data, error } = await admin
         .from('loan_requests')
@@ -1135,7 +1083,7 @@ export async function POST(req: NextRequest) {
           updated_at: nowIso,
         })
         .eq('id', String(existing.id))
-        .eq('user_id', auth.user.id)
+        .eq('user_id', scope.userId)
         .select('*')
         .single();
 
@@ -1148,7 +1096,7 @@ export async function POST(req: NextRequest) {
       const { data, error } = await admin
         .from('loan_requests')
         .insert({
-          user_id: auth.user.id,
+          user_id: scope.userId,
           service_type: payload.serviceType,
           status: payload.status ?? 'in_progress',
           business_name: payload.businessName ?? null,
@@ -1172,7 +1120,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  await upsertSharedProfileAndSync(admin, auth.user.id, {
+  await upsertSharedProfileAndSync(admin, scope.userId, {
     businessName: payload.businessName,
     businessLegalName: payload.businessName,
     loanPurpose: payload.loanPurpose,
@@ -1182,7 +1130,7 @@ export async function POST(req: NextRequest) {
     businessDescription: payload.businessDescription,
   });
 
-  const dashboardPayload = await buildDashboardPayload(admin, auth.user.id, loanRequest);
+  const dashboardPayload = await buildDashboardPayload(admin, scope.userId, loanRequest);
   return NextResponse.json(dashboardPayload);
 }
 

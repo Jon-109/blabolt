@@ -95,7 +95,7 @@ function CashFlowAnalysisInner() {
   const seenSectionsRef = useRef<Set<string>>(new Set());
   const searchParams = useSearchParams();
   const router = useRouter();
-  const comprehensiveAnalysisPath = '/loan-packaging?phase=validate';
+  const comprehensiveAnalysisPath = '/loan-packaging?phase=validate&analysis=bank';
 
   const trackCashFlowCta = (sectionId: string, ctaId: string, ctaLabel: string, destinationUrl: string) => {
     trackCtaClick({

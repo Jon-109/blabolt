@@ -1,4 +1,5 @@
 import type { User } from '@supabase/supabase-js';
+import { readinessSchema, upsertReadinessProfile } from '@/lib/server/readiness-profile';
 import { getSupabaseAdmin } from '@/lib/server/supabase-admin';
 import {
   normalizeSharedProfilePatch,
@@ -112,6 +113,7 @@ export async function stagePendingSharedProfile(
   patch: SharedProfilePatch,
 ) {
   const nextPending = {
+    ...asObject(account.pending_shared_profile),
     ...readPendingSharedProfilePayload(account),
     ...normalizeSharedProfilePatch(patch),
   };
@@ -217,8 +219,17 @@ export async function syncClientAccountForAuthUser(
   }
 
   const pendingSharedProfile = readPendingSharedProfilePayload(account);
-  if (Object.keys(pendingSharedProfile).length > 0) {
-    await upsertSharedProfileAndSync(admin, user.id, toSharedProfilePatch(pendingSharedProfile));
+  const pendingReadiness = asObject(account.pending_shared_profile)?.readiness;
+  if (Object.keys(pendingSharedProfile).length > 0 || pendingReadiness) {
+    if (Object.keys(pendingSharedProfile).length > 0) {
+      await upsertSharedProfileAndSync(admin, user.id, toSharedProfilePatch(pendingSharedProfile));
+    }
+    if (pendingReadiness) {
+      const { data: existing, error } = await admin.from('borrower_readiness_profiles')
+        .select('user_id').eq('user_id', user.id).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!existing) await upsertReadinessProfile(user.id, readinessSchema.parse(pendingReadiness));
+    }
 
     const { data, error } = await admin
       .from('client_accounts')

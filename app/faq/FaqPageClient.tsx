@@ -16,7 +16,6 @@ import {
   Minus,
   Phone,
   Plus,
-  Radar,
   Search,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -68,7 +67,7 @@ const categories: FaqCategory[] = [
     faqs: [
       {
         question: 'What is included in Loan Packaging?',
-        answer: 'Loan Packaging includes the guided loan profile, purpose-specific document checklist, all five financial templates, document organization, lender-facing cover-letter workflow, package ZIP export, and secure lender links. It is a one-time $499 service for owners who plan to handle lender outreach themselves.',
+        answer: 'Loan Packaging includes the guided loan profile, purpose-specific document checklist, all five financial templates, document organization, lender-facing cover-letter workflow, and package ZIP export. It is a one-time $499 service for owners who plan to handle lender outreach themselves.',
         cta: { href: '/loan-packaging?phase=documents', label: 'Preview loan packaging' },
       },
       {
@@ -107,34 +106,6 @@ const categories: FaqCategory[] = [
       {
         question: 'Can I still use my current bank?',
         answer: 'Yes. Some borrowers use Loan Packaging to deliver a stronger file to their existing bank. Others use brokering to compare lender fit and then decide whether their current bank or another lender is the better path.',
-      },
-    ],
-  },
-  {
-    name: 'Loan Dashboard',
-    description: 'For bankers, brokers, CPAs, fractional CFOs, consultants, and advisors managing multiple borrowers.',
-    icon: Radar,
-    faqs: [
-      {
-        question: 'What is the loan dashboard?',
-        answer: 'The loan dashboard is a workspace for managing multiple borrower files. Partners can connect borrower workspaces, track readiness, monitor document requests, review financial extraction, manage loans and maturities, identify evidence gaps, and see package consistency issues across their client base.',
-        cta: { href: '/partner', label: 'Explore Loan Dashboard' },
-      },
-      {
-        question: 'Do borrowers pay when a partner invites them?',
-        answer: 'No. Borrower workspaces are included as part of the partner relationship. The borrower receives guided inputs, templates, uploads, cash-flow analysis, packaging collaboration, and clear next steps without buying separate access.',
-      },
-      {
-        question: 'What loan dashboard features are included?',
-        answer: 'The loan dashboard includes transparent file-readiness scoring, missing-evidence detection, consistency warnings, loan portfolio tracking, action-center notifications, opt-in AI financial extraction review, cover-letter review states, team controls, billing management, and audit history.',
-      },
-      {
-        question: 'How does AI financial extraction work?',
-        answer: 'AI extraction is opt-in per client workspace. When enabled, uploaded income-statement and tax-return files can be converted into structured financial periods with confidence metadata. Partners review the extracted inputs, compare them with current values, inspect source documents, and approve or flag the result before relying on it.',
-      },
-      {
-        question: 'What does the loan dashboard cost?',
-        answer: 'Partners can start with a 14-day trial and no credit card. After the trial, self-serve plans are Solo Advisor at $149 per month, Professional Team at $399 per month, and Banker/Broker Office at $899 per month. Enterprise volume, white labeling, and bank rollouts are custom.',
       },
     ],
   },
@@ -192,17 +163,17 @@ export default function FaqPageClient() {
             <MessageCircle className="h-4 w-4" />Business lending answers
           </div>
           <h1 className={`${headingFont.className} mx-auto mt-4 max-w-[22ch] text-[1.9rem] font-extrabold leading-[1] tracking-[-0.045em] text-balance sm:text-5xl`}>
-            Clear answers before you apply, package, or partner.
+            Clear answers before you prepare your loan request.
           </h1>
           <p className="mx-auto mt-4 max-w-3xl text-[15px] leading-6 text-slate-300 sm:text-lg sm:leading-7">
-            Learn how cash-flow analysis, loan packaging, lender outreach, templates, SBA preparation, and the loan dashboard fit together.
+            Learn how cash-flow analysis, loan packaging, lender outreach, templates, and SBA preparation fit together.
           </p>
           <div className="relative mx-auto mt-6 max-w-2xl">
             <input
               type="search"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Search DSCR, packaging, brokering, loan dashboard, SBA..."
+              placeholder="Search DSCR, packaging, brokering, SBA..."
               className="h-12 w-full rounded-2xl border border-white/15 bg-white/95 py-4 pl-12 pr-4 text-sm font-semibold text-slate-950 shadow-2xl outline-none transition focus:border-amber-300 focus:ring-4 focus:ring-amber-300/20"
             />
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
@@ -215,7 +186,7 @@ export default function FaqPageClient() {
           {filteredCategories.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
               <p className="text-lg font-black text-slate-950">No matching answers found.</p>
-              <p className="mt-2 text-sm text-slate-600">Try a broader term such as cash flow, packaging, partner, template, or SBA.</p>
+              <p className="mt-2 text-sm text-slate-600">Try a broader term such as cash flow, packaging, template, or SBA.</p>
             </div>
           ) : (
             <div className="space-y-8">
@@ -265,11 +236,10 @@ export default function FaqPageClient() {
 
       <section className="bg-white py-9 sm:py-11">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             {[
               { title: 'Check repayment first', text: 'Run the free cash-flow analysis before choosing a loan path.', href: '/loan-packaging?phase=validate', label: 'Start analysis', icon: Calculator },
               { title: 'Build the lender file', text: 'Use templates, packaging, or brokering based on how much support you want.', href: '/loan-packaging?phase=deliver', label: 'Compare services', icon: BriefcaseBusiness },
-              { title: 'Manage many borrowers', text: 'Use the loan dashboard if you advise or manage multiple client files.', href: '/partner', label: 'Explore Loan Dashboard', icon: Radar },
             ].map((item) => {
               const Icon = item.icon;
               return (

@@ -7,8 +7,7 @@ import { PartnerDocumentRequestsPanel } from './PartnerDocumentRequestsPanel';
 import { PartnerTeamPanel } from './PartnerTeamPanel';
 import { PartnerBillingPanel } from './PartnerBillingPanel';
 import { PartnerAuditPanel } from './PartnerAuditPanel';
-import { PartnerOnboardingClient } from './PartnerOnboardingClient';
-import PartnerMarketingPage from './PartnerMarketingPage';
+import { notFound } from 'next/navigation';
 import { PartnerNotificationsPanel } from './PartnerNotificationsPanel';
 import { listClientLoans } from '@/lib/server/partner-portfolio';
 import { deriveLoanPortfolioMetrics, type PartnerClientLoan } from '@/lib/partner/portfolio-os';
@@ -19,7 +18,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = {
   title: 'Loan Dashboard for Bankers, Brokers, CPAs, and Advisors',
   description: 'Connect borrower workspaces, track file readiness, manage document requests, review AI financial extraction, resolve package inconsistencies, and monitor a business-loan client portfolio before underwriting.',
-  alternates: { canonical: '/partner' },
+  robots: { index: false, follow: false },
 };
 
 export default async function PartnerPage() {
@@ -28,24 +27,13 @@ export default async function PartnerPage() {
   const user = data.user ?? null;
 
   if (!user) {
-    return <PartnerMarketingPage />;
+    notFound();
   }
 
   const access = await resolvePartnerAccessForUser(user);
 
   if (!access.isPartner || !access.primaryOrganization) {
-    return (
-      <main className="min-h-screen bg-[linear-gradient(180deg,#eef4ff_0%,#f8fbff_100%)] px-4 py-10">
-        <div className="mx-auto max-w-xl">
-          <h1 className="text-3xl font-black tracking-tight text-slate-950">Loan Dashboard</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            Create your organization to manage borrower clients, track their loan-readiness progress,
-            and collaborate on document collection in one place.
-          </p>
-          <PartnerOnboardingClient />
-        </div>
-      </main>
-    );
+    notFound();
   }
 
   const organization = access.primaryOrganization;

@@ -15,7 +15,6 @@ const routes: Array<{
   { path: '/comprehensive-cash-flow-analysis', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/loan-services', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/loan-brokering', changeFrequency: 'weekly', priority: 0.9 },
-  { path: '/partner', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/loan-packaging-demo', changeFrequency: 'monthly', priority: 0.78 },
   { path: '/loan-payment-calculator', changeFrequency: 'monthly', priority: 0.8 },
   { path: '/sba-7a-loans', changeFrequency: 'monthly', priority: 0.75 },

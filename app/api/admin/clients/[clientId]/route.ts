@@ -146,6 +146,8 @@ const detailPatchSchema = z.object({
   }).optional(),
   cashFlowAnalysis: z.object({
     id: z.string().uuid(),
+    noDebtCategories: z.record(z.string(), z.boolean()).optional(),
+    reportGenerated: z.boolean().optional(),
     status: z.enum(['inprogress', 'submitted']).optional(),
     firstName: z.string().trim().max(30).nullable().optional(),
     lastName: z.string().trim().max(30).nullable().optional(),
@@ -879,7 +881,7 @@ export async function PATCH(
   if (parsed.data.cashFlowAnalysis && userId) {
     const currentAnalysisResult = await admin
       .from('cash_flow_analyses')
-      .select('id,user_id,debts,financials,annualized_loan')
+      .select('id,user_id,status,debts,financials,annualized_loan')
       .eq('id', parsed.data.cashFlowAnalysis.id)
       .eq('user_id', userId)
       .single();
@@ -889,6 +891,7 @@ export async function PATCH(
     }
 
     const currentAnalysis = currentAnalysisResult.data as AnyRow;
+    const workspaceDraft = parsed.data.cashFlowAnalysis.reportGenerated !== undefined;
     const financialsPayload = parsed.data.cashFlowAnalysis.financials
       ? normalizeFinancialsPayload({
           year2024: {
@@ -908,7 +911,7 @@ export async function PATCH(
       : normalizeFinancialsPayload(currentAnalysis.financials);
 
     const annualizedLoan = parsed.data.cashFlowAnalysis.annualizedLoan ?? parseFiniteNumber(currentAnalysis.annualized_loan) ?? 0;
-    const debtEntries = extractDebtEntries(currentAnalysis.debts);
+    const debtEntries = parsed.data.cashFlowAnalysis.debts ?? extractDebtEntries(currentAnalysis.debts);
     const debtMetrics = buildDebtMetrics(
       debtEntries as never[],
       annualizedLoan,
@@ -954,7 +957,15 @@ export async function PATCH(
       cashFlowUpdates.proposed_loan = parsed.data.cashFlowAnalysis.proposedLoan ?? null;
     }
     if ('debts' in parsed.data.cashFlowAnalysis) {
-      cashFlowUpdates.debts = parsed.data.cashFlowAnalysis.debts ?? [];
+      cashFlowUpdates.debts = workspaceDraft ? {
+        entries: debtEntries,
+        noDebtCategories: parsed.data.cashFlowAnalysis.noDebtCategories ?? {},
+        reportGenerated: parsed.data.cashFlowAnalysis.reportGenerated,
+        monthlyDebtService: debtMetrics.debtSummary.monthlyDebtService,
+        annualDebtServices: debtMetrics.annualDebtServices,
+        totalDebtService: debtMetrics.totalDebtService,
+        annualizedLoanPayments: debtMetrics.annualizedLoanPayments,
+      } : debtEntries;
     }
 
     const { error } = await admin
