@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { TemplateType } from './types';
-import { createScopedRenderToken } from '@/lib/server/pdf-render-token';
+import { createPdfRenderToken, createScopedRenderToken } from '@/lib/server/pdf-render-token';
 
 const PDF_REQUEST_TIMEOUT_MS = 60_000;
 
@@ -77,6 +77,11 @@ async function generatePdfBuffer(printUrl: string): Promise<Buffer> {
   }
 
   return Buffer.from(await browserlessResponse.arrayBuffer());
+}
+
+export function renderCashFlowDebtPdf(req: NextRequest, analysisId: string) {
+  const token = createPdfRenderToken(analysisId, 'summary');
+  return generatePdfBuffer(`${getOrigin(req)}/report/print/${analysisId}/summary?renderToken=${encodeURIComponent(token)}`);
 }
 
 interface GenerateTemplatePdfParams {

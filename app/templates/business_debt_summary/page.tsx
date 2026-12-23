@@ -462,7 +462,7 @@ export default function BusinessDebtSummaryFormPage() {
           .eq('id', resolvedSubmissionId)
           .eq('user_id', user.id);
       }
-      router.push('/templates');
+      if (searchParams.get('embedded') !== '1') router.push('/templates');
     } catch (error: unknown) {
       console.error('PDF generation error:', error);
       const message = error instanceof Error ? error.message : 'Unknown error';

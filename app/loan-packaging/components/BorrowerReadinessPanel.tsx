@@ -469,12 +469,12 @@ export default function BorrowerReadinessPanel({
 
   return (
     <TooltipProvider delayDuration={100}>
-      <div className="grid items-start gap-4 xl:grid-cols-[1.05fr_0.95fr]">
+      <div className="mx-auto grid max-w-[1240px] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,38%)]">
         <section className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-800">Step 1 · Free Pre-Qualification</p>
-              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-950 sm:text-2xl">Tell us what you are trying to finance.</h2>
+              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-950 sm:text-xl">Tell us what you are trying to finance.</h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">
                 Tell us about your business and the loan you have in mind. This is not an application, and we won’t check your credit.
               </p>
@@ -492,7 +492,7 @@ export default function BorrowerReadinessPanel({
             </p>
           </details>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="space-y-1.5">
               <span className="text-sm font-bold text-slate-800">Your full name</span>
               <input autoComplete="name" maxLength={180} value={form.fullName} onChange={(event) => setForm((current) => ({ ...current, fullName: event.target.value }))} className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" placeholder="Alex Rivera" />
@@ -503,7 +503,7 @@ export default function BorrowerReadinessPanel({
             </label>
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <FieldLabel htmlFor="readiness-loan-purpose" label="What is the loan for?" help="Choose the closest use of funds. This affects the estimated payment assumptions, document checklist, and whether the request is simple or complex." />
               <select id="readiness-loan-purpose" value={form.loanPurpose} onChange={(event) => setForm((current) => ({ ...current, loanPurpose: event.target.value }))} className={`h-10 w-full rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 ${showValidation && !form.loanPurpose ? 'border-rose-400' : 'border-slate-300'}`}>
@@ -517,7 +517,7 @@ export default function BorrowerReadinessPanel({
             </div>
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <FieldLabel htmlFor="readiness-business-start-date" label="Business start date" help="Enter the month the business began operating. We calculate the operating history immediately; many traditional lenders prefer at least two years." />
               <input
@@ -560,7 +560,7 @@ export default function BorrowerReadinessPanel({
             </div>
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-sm font-bold sm:col-span-2">Business street address (optional)
               <input autoComplete="address-line1" maxLength={180} value={form.businessAddress} placeholder="123 Main St, Suite 200" onChange={(event) => setForm((current) => ({ ...current, businessAddress: event.target.value }))} className="mt-1.5 h-10 w-full rounded-xl border px-3 font-normal" />
             </label>
@@ -619,7 +619,7 @@ export default function BorrowerReadinessPanel({
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
             <div className="bg-slate-950 p-5 text-white">
               <h3 className="flex items-center gap-2 text-sm font-bold text-cyan-200"><Calculator className="h-5 w-5" />Estimated monthly payment</h3>
-              <p className="mt-2 text-4xl font-black tabular-nums">{hasCoreRequest ? formatCurrency(payment.estimatedMonthlyPayment) : '—'}</p>
+              <p className="mt-2 text-3xl font-black tabular-nums">{hasCoreRequest ? formatCurrency(payment.estimatedMonthlyPayment) : '—'}</p>
               <p className="mt-2 text-sm text-slate-300">{!hasCoreRequest ? 'Choose a loan purpose and enter an amount to see your estimate.' : payment.interestOnly ? 'Interest only. The amount borrowed still needs to be repaid.' : 'Includes principal and interest. Fees and insurance are not included.'}</p>
             </div>
             <dl className="divide-y divide-slate-100 px-5 text-sm">
@@ -660,7 +660,7 @@ export default function BorrowerReadinessPanel({
         </section>
       </div>
 
-      <div className="sticky bottom-3 z-20 mt-4 rounded-2xl border border-slate-200 bg-white/95 p-3 pr-20 shadow-[0_18px_45px_-24px_rgba(15,23,42,0.55)] backdrop-blur sm:pr-[17.5rem]">
+      <div className="sticky bottom-0 z-20 mt-4 rounded-t-2xl border border-slate-200 bg-white p-3 pr-20 shadow-[0_18px_45px_-24px_rgba(15,23,42,0.55)] backdrop-blur sm:pr-[17.5rem]">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <p className="text-xs leading-5 text-slate-500">{demo ? 'Sample only. Changes reset on reload.' : !onPhaseRequest ? 'Save this client’s information before leaving.' : isAuthenticated ? 'Continue to save these details and check the monthly payment.' : 'Your entries save in this browser. No credit pull.'}</p>

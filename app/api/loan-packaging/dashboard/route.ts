@@ -15,6 +15,7 @@ import {
   inferSecondaryLoanPurposesFromUseOfFunds,
 } from '@/lib/loan-packaging/requirement-resolution';
 import { buildCashFlowSummary } from '@/lib/financial/letter-summary';
+import { debtScheduleVersion } from '@/lib/server/cash-flow-debt';
 import { selectPreferredCashFlowAnalysis } from '@/lib/financial/calculations';
 import {
   buildCashFlowTemplatePrefill,
@@ -752,7 +753,10 @@ async function buildDashboardPayload(
     .limit(8);
 
   const normalizedCashFlowAnalysis = selectPreferredCashFlowAnalysis((cashFlowAnalysisRows as AnyRow[] | null) ?? []);
-  const cashFlowWorkspacePrefill = normalizedCashFlowAnalysis;
+  const cashFlowWorkspacePrefill = normalizedCashFlowAnalysis && {
+    ...normalizedCashFlowAnalysis,
+    debtScheduleVersion: debtScheduleVersion(normalizedCashFlowAnalysis),
+  };
   const cashFlowTemplatePrefill = buildCashFlowTemplatePrefill(normalizedCashFlowAnalysis);
   const cashFlowSummary = buildCashFlowSummary(normalizedCashFlowAnalysis);
   const sharedProfileTemplateContext = normalizeTemplateContext({

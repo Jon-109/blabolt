@@ -4,6 +4,7 @@ import { Inter } from 'next/font/google';
 import { Suspense } from 'react';
 import Header from '@/app/(components)/shared/Header';
 import Footer from '@/app/(components)/shared/Footer';
+import SiteFrame from '@/app/(components)/shared/SiteFrame';
 import AnalyticsWrapper from '@/app/(components)/AnalyticsWrapper';
 import AnalyticsProvider from '@/app/(components)/AnalyticsProvider';
 import GlobalLendingAssistant from '@/app/(components)/ai/GlobalLendingAssistant';
@@ -138,12 +139,9 @@ export default function RootLayout({
         {/* End Google Tag Manager (noscript) */}
         <Suspense fallback={null}>
           <AnalyticsProvider enableScrollTracking enableEngagementTracking>
-            <Header />
-            <main className="pt-16">
+            <SiteFrame header={<Header />} footer={<><Footer /><GlobalLendingAssistant /></>}>
               {children}
-            </main>
-            <Footer />
-            <GlobalLendingAssistant />
+            </SiteFrame>
             <AnalyticsWrapper />
           </AnalyticsProvider>
         </Suspense>

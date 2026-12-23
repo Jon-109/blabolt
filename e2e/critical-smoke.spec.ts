@@ -50,12 +50,30 @@ test('full demo uses the borrower workspace without reading or saving an account
   await tabs.getByRole('tab', { name: /Pre-Qualify/ }).click();
   await expect(page.locator('input[value="Mesa Verde Equipment Co."]').first()).toBeVisible();
   await tabs.getByRole('tab', { name: /Documents/ }).click();
+  await expect(page.getByText('Obtained from cash flow analysis.')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate bulk upload' }).click();
   await expect(page.getByText(/Sample checklist updated/)).toBeVisible();
   await tabs.getByRole('tab', { name: /Cover Letter/ }).click();
   await tabs.getByRole('tab', { name: /Deliver/ }).click();
   expect(requests).toEqual([]);
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => /readiness|cash-flow/.test(key)))).toEqual([]);
+});
+
+test('mobile workspace keeps draft actions on screen and the footer flush with the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/loan-packaging-demo?phase=cover-letter');
+  const generate = page.getByRole('button', { name: 'Regenerate Draft' });
+  await expect(generate).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Continue To Delivery' })).toBeInViewport();
+  expect(await generate.evaluate(button => {
+    const bar = button.closest('.sticky')!;
+    return bar.scrollWidth <= bar.clientWidth && Math.abs(bar.getBoundingClientRect().bottom - innerHeight) < 1;
+  })).toBe(true);
+  const header = page.locator('header').filter({ hasText: 'Step 4' });
+  await header.getByRole('button', { name: 'Collapse' }).click();
+  await expect(page.getByText('Letter preview')).toBeHidden();
+  await header.getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByText('Letter preview')).toBeVisible();
 });
 
 test('quick DSCR calculator completes a real calculation', async ({ page }) => {

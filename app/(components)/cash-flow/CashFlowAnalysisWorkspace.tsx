@@ -44,6 +44,7 @@ type AnalysisMode = 'quick' | 'bank';
 
 export interface CashFlowWorkspacePrefill {
   id: string;
+  debtScheduleVersion?: string | null;
   status?: string | null;
   loan_purpose?: string | null;
   desired_amount?: number | string | null;
@@ -306,8 +307,8 @@ function FinancialLines({ financials, setFinancialValue, limit }: {
     <div className="overflow-x-auto">
       <table className="w-full min-w-[800px] table-fixed border-separate border-spacing-0">
         <colgroup><col /><col className="w-[150px]" /><col className="w-[150px]" /><col className="w-[170px]" /></colgroup>
-        <thead><tr className="bg-white text-left text-[11px] font-black uppercase tracking-[0.12em] text-slate-500"><th className="sm:sticky sm:left-0 sm:z-10 border-b border-slate-200 bg-white px-5 py-4">Financial line item</th>{YEARS.map((year) => <th key={year} className="border-b border-slate-200 px-3 py-4">{yearLabels[year]}</th>)}</tr></thead>
-        <tbody>{[...coreFields, ...adjustmentFields].slice(0, limit).map((field) => <tr key={field.key} className="align-top"><td className="sm:sticky sm:left-0 sm:z-10 border-b border-slate-200 bg-white px-5 py-4"><p className="text-sm font-black text-slate-900">{field.label}</p><p className="mt-1 text-xs leading-5 text-slate-600">{field.description}</p><p className="mt-1.5 text-xs leading-5 text-slate-500">{'source' in field ? <><strong>Where to find it:</strong> {field.source}</> : `${field.examples} ${field.effect}`}</p></td>{YEARS.map((year) => <td key={year} className="border-b border-slate-200 px-3 py-4"><CurrencyInput id={`${year}-${field.key}-${limit ? "sample" : "bank"}`} ariaLabel={`${yearLabels[year]} ${field.label}`} value={financials[year][field.key]} onChange={(value) => setFinancialValue(year, field.key, value)} /></td>)}</tr>)}</tbody>
+        <thead><tr className="bg-white text-left text-[11px] font-black uppercase tracking-[0.12em] text-slate-500"><th className="sm:sticky sm:left-0 sm:z-10 border-b border-slate-200 bg-white px-4 py-2.5">Financial line item</th>{YEARS.map((year) => <th key={year} className="border-b border-slate-200 px-3 py-2.5">{yearLabels[year]}</th>)}</tr></thead>
+        <tbody>{[...coreFields, ...adjustmentFields].slice(0, limit).map((field) => <tr key={field.key} className="align-top"><td className="sm:sticky sm:left-0 sm:z-10 border-b border-slate-200 bg-white px-4 py-2.5"><p className="text-sm font-black text-slate-900">{field.label}</p><p className="mt-1 text-xs leading-4 text-slate-600">{field.description}</p><p className="mt-1.5 text-xs leading-4 text-slate-500">{'source' in field ? <><strong>Where to find it:</strong> {field.source}</> : `${field.examples} ${field.effect}`}</p></td>{YEARS.map((year) => <td key={year} className="border-b border-slate-200 px-3 py-2.5"><CurrencyInput id={`${year}-${field.key}-${limit ? "sample" : "bank"}`} ariaLabel={`${yearLabels[year]} ${field.label}`} value={financials[year][field.key]} onChange={(value) => setFinancialValue(year, field.key, value)} /></td>)}</tr>)}</tbody>
       </table>
     </div>
   );
@@ -324,6 +325,8 @@ export function SampleFinancialLines({ data }: { data: unknown }) {
 }
 
 function BankLevelAnalysis({
+  focusDebts,
+  onReportSaved,
   demoInput,
   onDemoDraft,
   onReport,
@@ -334,6 +337,8 @@ function BankLevelAnalysis({
 }: {
   demoInput?: BorrowerReadinessInput;
   onReport?: (summary: CashFlowSummary | null) => void;
+  focusDebts?: boolean;
+  onReportSaved?: () => void;
   onDemoDraft?: (draft: CashFlowWorkspacePrefill, result?: BorrowerReadinessInput) => void;
   clientEditor?: ClientEditor;
   onContinueToPackage?: () => void;
@@ -353,6 +358,8 @@ function BankLevelAnalysis({
   const [requestProvided, setRequestProvided] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [reportReady, setReportReady] = useState(false);
+  const paymentsRef = useRef<HTMLDivElement>(null);
+  const debtSectionRef = useRef<HTMLDivElement>(null);
   const [showEmailModal, setShowEmailModal] = useState(false);
   const debtRef = useRef<BusinessDebtsStepHandle>(null);
   const reportRef = useRef<HTMLDivElement>(null);
@@ -743,12 +750,21 @@ function BankLevelAnalysis({
       }
       if (savedId && savedId !== draftId) setDraftId(savedId);
       setAccountSaveStatus('saved');
-    }, 900);
+      if (reportReady) onReportSaved?.();
+    }, reportReady ? 0 : 900);
 
     return () => {
       if (accountSaveTimerRef.current) window.clearTimeout(accountSaveTimerRef.current);
     };
-  }, [accountReady, annualizedLoan, debtMetrics, debts, downPaymentAmount, downPaymentPercent, draftId, dscrMap, estimatedMonthlyPayment, financedAmount, financials, hydrated, interestRate, loanInfo, noDebtCategories, payload, reportReady, requestedAmount, termMonths, userId]);
+  }, [accountReady, annualizedLoan, debtMetrics, debts, downPaymentAmount, downPaymentPercent, draftId, dscrMap, estimatedMonthlyPayment, financedAmount, financials, hydrated, interestRate, loanInfo, noDebtCategories, onReportSaved, payload, reportReady, requestedAmount, termMonths, userId]);
+
+  useEffect(() => {
+    if (!focusDebts || !hydrated || !accountReady) return;
+    const frame = requestAnimationFrame(() => {
+      (reportReady ? paymentsRef : debtSectionRef).current?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [accountReady, focusDebts, hydrated, reportReady]);
 
   const missingLoan = !loanInfo.loanPurpose || requestedAmount <= 0 || estimatedMonthlyPayment <= 0 || termMonths < 1 || termMonths > 480 || interestRate <= 0 || interestRate > 100 || !ytdMonth;
   const setFinancialValue = (year: YearKey, field: keyof FullFinancialData, value: string) => {
@@ -786,6 +802,7 @@ function BankLevelAnalysis({
   const generateReport = () => {
     setShowErrors(true);
     if (missingLoan || !debtRef.current?.validate()) return;
+    if (clientEditor) setAccountSaveStatus('idle');
     onReport?.(buildCashFlowSummary({
       id: clientDraftId.current ?? draftId ?? 'local', financials: payload,
       debts: { totalDebtService: debtMetrics.totalDebtService }, dscr: dscrMap,
@@ -919,7 +936,7 @@ function BankLevelAnalysis({
       {reportReady ? (
         <div ref={reportRef} className="grid scroll-mt-24 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] print:block">
           <section className="order-last min-w-0 space-y-3 xl:order-first print:hidden">
-            <div className="overflow-hidden rounded-2xl border bg-white">
+            <div className="mx-auto w-full max-w-[1040px] overflow-hidden rounded-2xl border bg-white">
               <div className="flex items-center justify-between gap-2 border-b bg-slate-50 p-3">
                 <h3 className="font-bold">Business financials</h3>
                 {!readOnly && <button type="button" onClick={() => { setShowErrors(false); setReportReady(false); }} className="rounded-lg border bg-white px-3 py-2 text-xs font-bold text-cyan-900">Edit financials and debts</button>}
@@ -935,8 +952,11 @@ function BankLevelAnalysis({
                 </table>
               </div>
             </div>
-            <div className="space-y-2 rounded-2xl border bg-white p-4 text-sm">
-              <h3 className="font-bold">Monthly payments</h3>
+            <div ref={paymentsRef} className="scroll-mt-40 space-y-2 rounded-2xl border bg-white p-4 text-sm">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold">Monthly payments</h3>
+                {focusDebts && !readOnly && <button type="button" className="font-semibold text-blue-800 underline" onClick={() => { setShowErrors(false); setReportReady(false); }}>Edit debts</button>}
+              </div>
               {debts.map((debt, index) => <p key={index} className="flex justify-between gap-3"><span className="break-all">{debt.description}</span><span>{formatCurrencyInput(debt.monthlyPayment)}</span></p>)}
               <p className="flex justify-between gap-3"><span>New loan</span>{formatMoney(estimatedMonthlyPayment)}</p>
               <p className="flex justify-between border-t pt-2 font-bold"><span>Total</span>{formatMoney(totalMonthlyDebt)}</p>
@@ -975,20 +995,22 @@ function BankLevelAnalysis({
             ) : <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-center text-xs font-semibold text-slate-500">Choose A Loan Purpose And Enter A Requested Amount To See The Estimated Terms And Payment.</p>}
           </section>
           )}
-          <section className="overflow-hidden rounded-2xl border bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-slate-50 p-4">
-              <div className="max-w-2xl">
-                <h3 className="text-lg font-black">Business financials</h3>
-                <p className="text-sm text-slate-600">Use your 2024 and 2025 income statements and this year’s profit and loss statement. Blank lines count as $0.</p>
+          <section className="mx-auto w-full max-w-[1040px] overflow-hidden rounded-2xl border bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-slate-50 px-4 py-2">
+              <div className="min-w-0">
+                <h3 className="text-base font-black">Business financials</h3>
               </div>
               <label className="mt-3 block text-xs font-bold text-slate-700 sm:mt-0">2026 YTD through<select value={ytdMonth} onChange={(event) => setYtdMonth(event.target.value)} className="ml-2 h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"><option value="">Select month</option>{monthOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              <p className="w-full text-sm text-slate-600">Use your 2024 and 2025 income statements and this year’s profit and loss statement. Blank lines count as $0.</p>
             </div>
             <FinancialLines financials={financials} setFinancialValue={setFinancialValue} />
           </section>
-          {hydrated && accountReady && <BusinessDebtsStep ref={debtRef} initialData={debts} initialNoDebtCategories={noDebtCategories} onNoDebtCategoriesChange={setNoDebtCategories} onFormDataChange={setDebts} showCompletionProgress={false} onNext={() => undefined} onBack={() => undefined} />}
+          <div ref={debtSectionRef} className="scroll-mt-40">
+            {hydrated && accountReady && <BusinessDebtsStep ref={debtRef} initialData={debts} initialNoDebtCategories={noDebtCategories} onNoDebtCategoriesChange={setNoDebtCategories} onFormDataChange={setDebts} showCompletionProgress={false} onNext={() => undefined} onBack={() => undefined} />}
+          </div>
         </fieldset>
       )}
-      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-white/95 p-3 pr-20 shadow-lg sm:pr-[17.5rem] print:hidden">
+      <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border bg-white p-3 pr-20 shadow-lg sm:pr-[17.5rem] print:hidden">
         <p className="text-xs font-semibold text-slate-600">{showErrors && missingLoan ? 'Check your loan amount, purpose and year-to-date month.' : `${loanInfo.loanPurpose || 'New loan'} · ${formatMoney(estimatedMonthlyPayment)}/month`}</p>
         {!reportReady ? (
           <button type="button" disabled={readOnly || !accountReady} onClick={generateReport} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white">Generate My Analysis</button>
@@ -1008,6 +1030,8 @@ function BankLevelAnalysis({
 }
 
 export default function CashFlowAnalysisWorkspace({
+  focusDebts,
+  onReportSaved,
   demoInput,
   onDemoDraft,
   onReport,
@@ -1031,6 +1055,8 @@ export default function CashFlowAnalysisWorkspace({
   readOnly?: boolean;
   serverAnalysis?: CashFlowWorkspacePrefill | null;
   onMethodChoiceResolved?: (selected: boolean) => void;
+  focusDebts?: boolean;
+  onReportSaved?: () => void;
 } = {}) {
   const [mode, setMode] = useState<AnalysisMode | null>(requireMethodChoice ? null : initialMode);
   const [methodChoiceReady, setMethodChoiceReady] = useState(!requireMethodChoice);
@@ -1079,14 +1105,14 @@ export default function CashFlowAnalysisWorkspace({
     } catch {
       inferredMode = null;
     }
-    const persistedMode = queryMode === 'bank' || queryMode === 'quick'
+    const persistedMode = focusDebts ? 'bank' : queryMode === 'bank' || queryMode === 'quick'
       ? queryMode
       : storedMode === 'bank' || storedMode === 'quick'
         ? storedMode
         : preferredMode ?? inferredMode ?? null;
     if (persistedMode) {
       setMode(persistedMode);
-      if (queryMode === 'quick' || queryMode === 'bank') {
+      if (!focusDebts && (queryMode === 'quick' || queryMode === 'bank')) {
         window.localStorage.setItem(ANALYSIS_MODE_STORAGE_KEY, queryMode);
       }
     }
@@ -1101,7 +1127,7 @@ export default function CashFlowAnalysisWorkspace({
     };
     window.addEventListener('cashflow:set-mode', selectMode);
     return () => window.removeEventListener('cashflow:set-mode', selectMode);
-  }, [chooseMode, clientEditor, demoInput, preferredMode, readOnly, requireMethodChoice]);
+  }, [chooseMode, clientEditor, demoInput, focusDebts, preferredMode, readOnly, requireMethodChoice]);
 
   useEffect(() => {
     if (requireMethodChoice) return;
@@ -1155,7 +1181,7 @@ export default function CashFlowAnalysisWorkspace({
             </div>
           </div>
         </div>
-        <div className="p-1.5 sm:p-3">{activeMode === 'quick' ? <DscrQuickCalculator demoInput={demoInput} embedded compactMobileLayout analyticsPageTemplate="home" analyticsPlacement="home_embedded_calculator" /> : <BankLevelAnalysis onReport={onReport} onDemoDraft={onDemoDraft} demoInput={demoInput} clientEditor={clientEditor} onContinueToPackage={onContinueToPackage} serverAnalysis={serverAnalysis} readOnly={readOnly} />}</div>
+        <div className="p-1.5 sm:p-3">{activeMode === 'quick' ? <DscrQuickCalculator demoInput={demoInput} embedded compactMobileLayout analyticsPageTemplate="home" analyticsPlacement="home_embedded_calculator" /> : <BankLevelAnalysis focusDebts={focusDebts} onReportSaved={onReportSaved} onReport={onReport} onDemoDraft={onDemoDraft} demoInput={demoInput} clientEditor={clientEditor} onContinueToPackage={onContinueToPackage} serverAnalysis={serverAnalysis} readOnly={readOnly} />}</div>
       </div>
     </div>
   );

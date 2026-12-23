@@ -54,7 +54,7 @@ export default function TemplatePageShell({
   const source = searchParams.get('source');
   const returnTo = searchParams.get('returnTo');
   const loanRequestId = searchParams.get('loanRequestId');
-  const showLoanPackageReturn = source === 'loan-packaging' || returnTo === 'loan-package';
+  const showLoanPackageReturn = searchParams.get('embedded') !== '1' && (source === 'loan-packaging' || returnTo === 'loan-package');
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#dbeafe_0%,_#f8fafc_36%,_#f3f4f6_100%)] text-slate-900">

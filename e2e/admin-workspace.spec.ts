@@ -1,5 +1,70 @@
 import { expect, test } from '@playwright/test';
 
+test('pending and linked clients stay in the workspace, including document editors', async ({ page }) => {
+  const client = '00000000-0000-4000-8000-000000000003';
+  const workspace = `/loan-packaging?adminClientId=${client}`;
+  let pending = true;
+  let attachments = 0;
+  const debt = 'business_debt_summary';
+  const template = { id: 'template', template_type: 'balance_sheet', form_data: { name: 'Fixture' } };
+  await page.addInitScript(() => {
+    localStorage.setItem('sb-example-auth-token', JSON.stringify({
+      access_token: 'mock', refresh_token: 'mock', expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: 'fixture', email: 'admin@example.invalid', user_metadata: {} },
+    }));
+  });
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    switch (url.pathname) {
+      case '/api/access/me':
+        return route.fulfill({ json: { isAdmin: true, canAccessLoanPackaging: true } });
+      case '/api/borrower-readiness':
+        return route.fulfill({ json: { profile: { input: { businessName: 'Fixture' } } } });
+      case `/api/admin/clients/${client}/template`:
+        return route.fulfill({ json: { submissions: [template] } });
+      case '/api/loan-packaging/documents':
+        expect(url.searchParams.get('adminClientId')).toBe(client);
+        expect(route.request().postDataJSON()).toEqual({ loanRequestId: 'loan', analysisId: 'report' });
+        attachments++;
+        return route.fulfill({ json: { changed: true } });
+      case '/api/loan-packaging/dashboard':
+        return route.fulfill({ json: pending ? { pendingAccount: true } : {
+          sharedProfile: {}, loanRequest: { id: 'loan', status: 'in_progress', service_type: 'loan_packaging' },
+          cashFlowWorkspacePrefill: { id: 'report', debtScheduleVersion: 'version', debts: { reportGenerated: true, entries: [] } },
+          requirements: [
+            { requirement_key: debt, display_name: 'Business Debt Summary', template_key: debt },
+            { requirement_key: 'balance_sheet', display_name: 'Balance Sheet', template_key: 'balance_sheet' },
+            ...[1, 2].map(n => ({ requirement_key: `personal_tax_return_year_${n}`, slot_context: { target_year: 2026 - n } })),
+            ...['', '_2', '_3'].map(n => ({ requirement_key: `additional_supporting_documents${n}` })),
+          ],
+          documents: attachments ? [{ requirement_key: debt, status: 'generated', file_path: 'debt.pdf', metadata: { cash_flow_debt_version: 'version' } }] : [],
+          templateSubmissions: [], legacyTemplateSubmissions: [template],
+          progress: { completedRequired: 0, totalRequired: 0, percentage: 0 },
+        } });
+      default: return route.fulfill({ json: {} });
+    }
+  });
+  await page.goto(`${workspace}&phase=prequalify`);
+  await expect(page.getByRole('tab', { name: /Step 1/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: /Step 2/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save Client Readiness' })).toBeVisible();
+  pending = false;
+  await page.goto(`${workspace}&phase=documents`);
+  await expect(page.getByText('Obtained from cash flow analysis.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Additional Supporting Documents' })).toHaveCount(1);
+  await expect(page.getByLabel('Add files', { exact: true })).toHaveAttribute('multiple', '');
+  const returns = page.getByRole('heading', { name: 'Personal Tax Returns' }).locator('../..');
+  await expect(returns.getByText('Upload 2025')).toBeVisible();
+  await expect(returns.getByText('Upload 2024')).toBeVisible();
+  await page.getByRole('button', { name: 'Continue Template' }).click();
+  await expect(page.frameLocator('iframe[title="Balance Sheet"]').locator('textarea')).toBeVisible();
+  await expect(page).toHaveURL(/phase=documents/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'View or edit debts' }).click();
+  await expect(page.getByRole('button', { name: 'Edit debts', exact: true })).toBeVisible();
+  expect(attachments).toBe(1);
+});
+
 test('admin actions, client switching and isolated draft saves', async ({ page }) => {
   const clients = ['Avery', 'Riley'].map((fullName, index) => ({
     id: `00000000-0000-4000-8000-00000000000${index}`,

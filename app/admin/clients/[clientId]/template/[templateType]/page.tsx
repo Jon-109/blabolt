@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/supabase/helpers/client';
 
 type AnyRow = Record<string, unknown>;
 
 export default function AdminClientTemplatePage() {
   const router = useRouter();
+  const embedded = useSearchParams().get('embedded') === '1';
   const params = useParams<{ clientId: string; templateType: string }>();
   const clientId = params?.clientId;
   const templateType = params?.templateType;
@@ -100,7 +101,7 @@ export default function AdminClientTemplatePage() {
   return (
     <div className="min-h-screen bg-slate-50 p-4">
       <div className="mx-auto max-w-6xl">
-        <button onClick={() => router.back()} className="mb-2 rounded border border-slate-300 bg-white px-3 py-1 text-sm">Back</button>
+        {!embedded && <button onClick={() => router.back()} className="mb-2 rounded border border-slate-300 bg-white px-3 py-1 text-sm">Back</button>}
         <h1 className="text-2xl font-bold text-slate-900">{clientName} • {templateType.replaceAll('_', ' ')}</h1>
         {errorMessage ? <div className="mt-2 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{errorMessage}</div> : null}
 

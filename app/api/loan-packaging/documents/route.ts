@@ -1,4 +1,7 @@
 import { resolveDraftOwner } from '@/lib/server/admin-client-preview';
+import { randomUUID } from 'node:crypto';
+import { debtScheduleVersion } from '@/lib/server/cash-flow-debt';
+import { renderCashFlowDebtPdf } from '@/lib/templates/pdf';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { buildPackagingProgress } from '@/lib/admin/client-dashboard';
@@ -36,6 +39,74 @@ function getDocumentSource(requirementKey: string, templateKey: unknown): 'uploa
   }
 
   return typeof templateKey === 'string' && templateKey.trim().length > 0 ? 'template' : 'upload';
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await requireApiUser(req);
+  if (isApiUserFailure(auth)) return auth.response;
+  if (!(await ensureLoanPackagingApiAccess(auth.user))) {
+    return NextResponse.json({ error: 'Loan packaging access is required' }, { status: 403 });
+  }
+  const scope = await resolveDraftOwner(req, auth.user.id);
+  if (!scope.ok) return scope.response;
+  const parsed = z.object({ loanRequestId: z.string().uuid(), analysisId: z.string().uuid() })
+    .safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid report request' }, { status: 400 });
+  const { loanRequestId, analysisId } = parsed.data;
+  const admin = getSupabaseAdmin();
+  const userId = scope.userId;
+  const requirementKey = 'business_debt_summary';
+  const readAnalysis = () => admin.from('cash_flow_analyses').select('id,status,business_name,debts')
+    .eq('user_id', userId).eq('id', analysisId).maybeSingle();
+  const [settings, loan, analysis, existing] = await Promise.all([
+    getPartnerWorkspaceSettingsForBorrower(admin, userId),
+    admin.from('loan_requests').select('id,status').eq('id', loanRequestId).eq('user_id', userId).maybeSingle(),
+    readAnalysis(),
+    admin.from('loan_request_documents').select('id,file_path,metadata,excluded_from_package')
+      .eq('user_id', userId).eq('loan_request_id', loanRequestId).eq('requirement_key', requirementKey).maybeSingle(),
+  ]);
+  if (settings && !settings.loanPackagingEnabled) {
+    return NextResponse.json({ error: 'Loan packaging is disabled' }, { status: 403 });
+  }
+  const version = debtScheduleVersion(analysis.data);
+  if (!loan.data || !version || existing.error || !['in_progress', 'draft'].includes(String(loan.data.status))) {
+    return NextResponse.json({ error: 'A saved report and active loan request are required.' }, { status: 409 });
+  }
+  const previous = existing.data;
+  const attached = (previous?.metadata as AnyRow | null)?.cash_flow_debt_version;
+  if (previous?.excluded_from_package || (previous?.file_path && (!attached || attached === version))) {
+    return NextResponse.json({ changed: false });
+  }
+  try {
+    const pdf = await renderCashFlowDebtPdf(req, analysisId);
+    if (debtScheduleVersion((await readAnalysis()).data) !== version) {
+      return NextResponse.json({ error: 'Report changed during generation. Please retry.' }, { status: 409 });
+    }
+    const bucket = 'loan-package-documents';
+    const path = `${userId}/${loanRequestId}/${requirementKey}/${randomUUID()}.pdf`;
+    const stored = await admin.storage.from(bucket).upload(path, pdf, { contentType: 'application/pdf' });
+    if (stored.error) throw stored.error;
+    const row = {
+      loan_request_id: loanRequestId, user_id: userId, requirement_key: requirementKey,
+      status: 'generated', source: 'generated', file_path: path, mime_type: 'application/pdf',
+      file_size_bytes: pdf.length, uploaded_at: new Date().toISOString(),
+      metadata: { bucket, cash_flow_analysis_id: analysisId, cash_flow_debt_version: version, original_file_name: 'Business Debt Summary.pdf' },
+    };
+    // Do not overwrite an upload or skip made while the PDF was rendering.
+    const table = admin.from('loan_request_documents');
+    const write = previous
+      ? table.update(row).eq('id', String(previous.id)).eq('excluded_from_package', false)
+      : table.insert(row);
+    if (previous?.file_path) write.eq('file_path', previous.file_path);
+    else if (previous) write.is('file_path', null);
+    const saved = await write.select('id').single();
+    if (saved.error) throw saved.error;
+    await admin.from('loan_requests').update({ package_zip_path: null, package_zip_generated_at: null })
+      .eq('id', loanRequestId).eq('user_id', userId);
+    return NextResponse.json({ changed: true });
+  } catch {
+    return NextResponse.json({ error: 'Could not attach the business debt summary. Retry or upload a file.' }, { status: 502 });
+  }
 }
 
 export async function PATCH(req: NextRequest) {

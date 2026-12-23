@@ -889,6 +889,22 @@ function asCoverLetterStringArray(value: unknown): string[] {
 
 const CUSTOM_BULK_UPLOAD_VALUE = '__custom__';
 
+function groupChecklist(requirements: DocumentRequirement[]) {
+  const groups = new Map<string, DocumentRequirement[]>();
+  for (const item of requirements) {
+    const key = item.requirement_key;
+    if (key === 'cover_letter') continue;
+    const group = /^(personal|business)_tax_return_year_\d+$/.test(key)
+      ? key.replace(/_year_\d+$/, '')
+      : key.startsWith('additional_supporting_documents') || key.startsWith('custom_')
+        ? 'supporting'
+        : key;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(item);
+  }
+  return Array.from(groups);
+}
+
 function getBulkUploadPreview(file: File): Pick<BulkUploadItem, 'previewUrl' | 'previewKind'> {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   const mimeType = file.type.toLowerCase() || (
@@ -1308,6 +1324,7 @@ export default function LoanPackagingDashboardClient({
 
   const [uploadingRequirementKey, setUploadingRequirementKey] = useState<string | null>(null);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
+  const [templateEditor, setTemplateEditor] = useState<{ title: string; url: string } | null>(null);
   const [bulkUploadItems, setBulkUploadItems] = useState<BulkUploadItem[]>([]);
   const [activeBulkPreviewId, setActiveBulkPreviewId] = useState<string | null>(null);
   const [bulkUploading, setBulkUploading] = useState(false);
@@ -1352,7 +1369,11 @@ export default function LoanPackagingDashboardClient({
   const adminClientId = searchParams.get('adminClientId');
   const isAdminPreview = Boolean(adminClientId && adminPreviewAllowed);
   const clientQuery = isAdminPreview && adminClientId ? `?adminClientId=${encodeURIComponent(adminClientId)}` : '';
-  const [activeJourneyPhase, setActiveJourneyPhase] = useState<LoanJourneyPhase>('documents');
+  const [selectedPhase, setActiveJourneyPhase] = useState<LoanJourneyPhase>('documents');
+  const [focusDebts, setFocusDebts] = useState(false);
+  const [debtSync, setDebtSync] = useState<'idle' | 'saving' | 'error'>('idle');
+  const debtSyncKey = useRef<string | null>(null);
+  const activeJourneyPhase = pendingAccount ? 'prequalify' : selectedPhase;
   const [readinessProfile, setReadinessProfile] = useState<BorrowerReadinessProfile | null>(null);
   const [accountReadinessSynced, setAccountReadinessSynced] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -1816,13 +1837,14 @@ export default function LoanPackagingDashboardClient({
     );
   }, [phaseParam]);
 
-  const selectJourneyPhase = useCallback((phase: LoanJourneyPhase) => {
+  const selectJourneyPhase = useCallback((phase: LoanJourneyPhase, debts = false) => {
+    setFocusDebts(debts);
     setActiveJourneyPhase(phase);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.set('phase', phase);
       window.history.replaceState({}, '', url.toString());
-      window.requestAnimationFrame(() => {
+      if (!debts) window.requestAnimationFrame(() => {
         workspaceContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
@@ -1857,47 +1879,6 @@ export default function LoanPackagingDashboardClient({
     }));
   }, []);
 
-  const renderWorkflowSectionHeader = (
-    sectionId: WorkflowSectionId,
-    number: number,
-    title: string,
-    description: string,
-    complete: boolean,
-    summary: string,
-  ) => {
-    const expanded = expandedWorkflowSections[sectionId];
-
-    return (
-      <button
-        type="button"
-        onClick={() => toggleWorkflowSection(sectionId)}
-        className="flex min-h-[74px] w-full items-center justify-between gap-4 rounded-2xl px-5 py-3 text-left transition hover:bg-slate-50"
-        aria-expanded={expanded}
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${complete ? 'bg-emerald-600 text-white' : expanded ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'}`}>
-            {complete ? <CheckCircle2 className="h-5 w-5" /> : number}
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className={`${headingClassName} text-lg text-slate-950`}>{title}</h2>
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${complete ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                {complete ? 'Complete' : 'Needs action'}
-              </span>
-            </div>
-            <p className="mt-0.5 whitespace-normal text-xs leading-5 text-slate-500">{expanded ? description : summary}</p>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="hidden rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 sm:inline-flex">
-            {expanded ? 'Collapse' : 'Open'}
-          </span>
-          <ChevronDown className={`h-5 w-5 text-slate-500 transition ${expanded ? 'rotate-180' : ''}`} />
-        </div>
-      </button>
-    );
-  };
-
   const apiFetch = useCallback(
     async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
       if (demo) throw new Error('This action is only available in a real workspace.');
@@ -1908,7 +1889,7 @@ export default function LoanPackagingDashboardClient({
       const method = String(options.method ?? (options.body ? 'POST' : 'GET')).toUpperCase();
       const draftRequest = path === '/api/loan-packaging/dashboard' && (method === 'GET' || method === 'POST');
       const letterDraft = path === '/api/loan-packaging/cover-letter' && ['PATCH', 'POST'].includes(method);
-      const prepareFile = (method === 'PATCH' && path === '/api/loan-packaging/documents') ||
+      const prepareFile = (['PATCH', 'POST'].includes(method) && path === '/api/loan-packaging/documents') ||
         (method === 'POST' && ['/api/loan-packaging/business-research', '/api/loan-packaging/package'].includes(path));
       if (isAdminPreview && !draftRequest && !letterDraft && !prepareFile) {
         throw new Error('This action must be completed by the borrower.');
@@ -2079,7 +2060,20 @@ export default function LoanPackagingDashboardClient({
   }, [demo]);
 
   const handleDemoDraft = useCallback((draft: CashFlowWorkspacePrefill, result?: BorrowerReadinessInput) => {
-    setDashboard(current => current && { ...current, cashFlowWorkspacePrefill: draft });
+    setDashboard(current => {
+      if (!current) return current;
+      const next = { ...current, cashFlowWorkspacePrefill: draft };
+      if (!(draft.debts as { reportGenerated?: boolean } | null)?.reportGenerated) return next;
+      const key = 'business_debt_summary';
+      const existing = current.documents.find(doc => doc.requirement_key === key);
+      if (existing?.excluded_from_package || existing?.source === 'upload') return next;
+      return withSampleProgress({
+        ...next,
+        documents: [...current.documents.filter(doc => doc.requirement_key !== key), {
+          ...sampleDocument(key, true), source: 'generated', metadata: { cash_flow_debt_version: 'sample' },
+        }],
+      });
+    });
     if (result) setReadinessProfile(current => {
       const input = { ...current?.input, ...result };
       return { input, result: calculateBorrowerReadiness(input) };
@@ -2393,6 +2387,51 @@ export default function LoanPackagingDashboardClient({
     coverLetterForm.useOfFundsBreakdown,
   ]);
 
+  const refreshReport = useCallback(async () => {
+    try {
+      const fresh = await apiFetch<DashboardPayload>('/api/loan-packaging/dashboard');
+      setDashboard(current => current && {
+        ...current, cashFlowWorkspacePrefill: fresh.cashFlowWorkspacePrefill,
+        latestCashFlowAnalysisId: fresh.latestCashFlowAnalysisId, cashFlowSummary: fresh.cashFlowSummary,
+      });
+    } catch {
+      setErrorMessage('Could not refresh the saved analysis. Reload to retry.');
+    }
+  }, [apiFetch]);
+
+  const schedule = dashboard?.cashFlowWorkspacePrefill;
+  const debtDocument = documentByRequirementKey.get('business_debt_summary');
+  const debtVersion = schedule?.debtScheduleVersion;
+  const attachedVersion = debtDocument?.metadata?.cash_flow_debt_version;
+  const needsDebtPdf = !demo && debtVersion && debtVersion !== attachedVersion &&
+    (!debtDocument?.file_path || Boolean(attachedVersion)) && !debtDocument?.excluded_from_package &&
+    (!dashboard?.loanRequest || ['draft', 'in_progress'].includes(dashboard.loanRequest.status)) &&
+    dashboard?.requirements.some(item => item.requirement_key === 'business_debt_summary');
+
+  const syncDebtPdf = useCallback(async () => {
+    if (!needsDebtPdf || !schedule?.id || !debtVersion || debtSyncKey.current === debtVersion) return;
+    debtSyncKey.current = debtVersion;
+    setDebtSync('saving');
+    try {
+      const loanRequestId = await ensureLoanRequest();
+      await apiFetch('/api/loan-packaging/documents', {
+        method: 'POST', body: JSON.stringify({ loanRequestId, analysisId: schedule.id }),
+      });
+      const fresh = await apiFetch<DashboardPayload>('/api/loan-packaging/dashboard');
+      setDashboard(current => current?.loanRequest?.id === loanRequestId && current ? {
+        ...current, documents: fresh.documents, progress: fresh.progress, loanRequest: fresh.loanRequest,
+      } : current);
+      setPackageResult(null);
+      setDebtSync('idle');
+    } catch {
+      setDebtSync('error');
+    }
+  }, [apiFetch, debtVersion, ensureLoanRequest, needsDebtPdf, schedule?.id]);
+
+  useEffect(() => {
+    if (activeJourneyPhase === 'documents' || activeJourneyPhase === 'deliver') void syncDebtPdf();
+  }, [activeJourneyPhase, syncDebtPdf]);
+
   const refreshChecklistFromLoanProfile = useCallback(async (
     statusMessageText: string,
     overrides: {
@@ -2587,7 +2626,7 @@ export default function LoanPackagingDashboardClient({
     setActiveBulkPreviewId(null);
   }, []);
 
-  const handleBulkFilesSelected = useCallback((files: File[]) => {
+  const handleBulkFilesSelected = useCallback((files: File[], supporting = false) => {
     const acceptedFiles = files.slice(0, 20);
     if (files.length > acceptedFiles.length) {
       setErrorMessage('Bulk upload supports up to 20 files at a time. The first 20 files were added.');
@@ -2595,7 +2634,7 @@ export default function LoanPackagingDashboardClient({
     const nextItems = acceptedFiles.map((file, index) => ({
       id: `${file.name}-${file.lastModified}-${index}`,
       file,
-      requirementKey: guessBulkUploadRequirement(file.name, bulkUploadRequirements),
+      requirementKey: supporting ? CUSTOM_BULK_UPLOAD_VALUE : guessBulkUploadRequirement(file.name, bulkUploadRequirements),
       customDisplayName: file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 180),
       ...getBulkUploadPreview(file),
       selected: true,
@@ -2755,7 +2794,10 @@ export default function LoanPackagingDashboardClient({
       return;
     }
     if (isAdminPreview) {
-      router.push(`/admin/clients/${encodeURIComponent(adminClientId!)}/template/${encodeURIComponent(requirement.template_key)}`);
+      setTemplateEditor({
+        title: requirement.display_name,
+        url: `/admin/clients/${encodeURIComponent(adminClientId!)}/template/${encodeURIComponent(requirement.template_key)}?embedded=1`,
+      });
       return;
     }
 
@@ -2768,6 +2810,7 @@ export default function LoanPackagingDashboardClient({
 
       const params = new URLSearchParams({
         source: 'loan-packaging',
+        embedded: '1',
         returnTo: 'loan-package',
         loanRequestId,
         requirementKey: requirement.requirement_key,
@@ -2777,11 +2820,11 @@ export default function LoanPackagingDashboardClient({
         params.set('submissionId', submissionId);
       }
 
-      router.push(`/templates/${requirement.template_key}?${params.toString()}`);
+      setTemplateEditor({ title: requirement.display_name, url: `/templates/${requirement.template_key}?${params.toString()}` });
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to open template');
     }
-  }, [adminClientId, ensureLoanRequest, isAdminPreview, router]);
+  }, [adminClientId, ensureLoanRequest, isAdminPreview]);
 
   const handleResearchBusiness = useCallback(async () => {
     const trimmedBusinessName = researchBusinessName.trim() || loanForm.businessName.trim();
@@ -2894,17 +2937,17 @@ export default function LoanPackagingDashboardClient({
     }
 
     if (!loanProfileComplete) {
-      setActiveCoverLetterTab('use-of-funds');
+      workspaceContentRef.current?.scrollIntoView({ block: 'start' });
       setErrorMessage(
         loanProfileMissingFields.length > 0
-          ? `Add the ${loanProfileMissingFields.join(' and ')} in Step 1: Pre-Qualify before generating the cover letter.`
+          ? `Missing loan details: ${loanProfileMissingFields.join(' and ')}.`
           : 'Complete Step 1: Pre-Qualify before generating the cover letter.',
       );
       return;
     }
 
     if (!coverLetterReady) {
-      setActiveCoverLetterTab(firstIncompleteCoverLetterTab);
+      goToCoverLetterTab(firstIncompleteCoverLetterTab);
       setErrorMessage('Complete the required cover letter questions highlighted below before generating the draft.');
       return;
     }
@@ -2952,6 +2995,7 @@ export default function LoanPackagingDashboardClient({
     coverLetterReady,
     ensureLoanRequest,
     firstIncompleteCoverLetterTab,
+    goToCoverLetterTab,
     loadDashboard,
     loanProfileComplete,
     loanProfileMissingFields,
@@ -3245,7 +3289,7 @@ export default function LoanPackagingDashboardClient({
     `${businessDisplayName === 'Not set' ? '[Business name]' : businessDisplayName} is requesting ${requestAmountDisplay ? formatCurrency(requestAmountDisplay) : '[amount]'} for ${requestPurposeSource || '[loan purpose]'}.`,
     coverLetterForm.businessDescription || '[Describe your business and customers]',
     coverLetterForm.useOfFundsNarrative || '[Explain how you’ll use the funds]',
-    coverLetterForm.repaymentSource ? `Repayment source: ${coverLetterForm.repaymentSourceOther || coverLetterForm.repaymentSource}.` : '[Explain how you’ll make payments]',
+    coverLetterForm.repaymentSource ? `We plan to repay the loan using ${coverLetterForm.repaymentSourceOther || coverLetterForm.repaymentSource}.` : '[Explain how you’ll make payments]',
     coverLetterForm.additionalLenderNotes,
     `Sincerely,\n${borrowerDisplayName === 'Not set' ? '[Your full name]' : borrowerDisplayName}`,
   ].filter(Boolean).join('\n\n');
@@ -3439,16 +3483,7 @@ export default function LoanPackagingDashboardClient({
   if (isAdminPreview && (clientReadError || (!dashboard && !pendingAccount && errorMessage))) {
     return <p role="alert" className="mx-auto max-w-3xl p-8 text-rose-800">{errorMessage || 'Could not load client readiness. Refresh to try again.'}</p>;
   }
-  if (isAdminPreview && pendingAccount && accountReadinessSynced) {
-    return (
-      <main className="mx-auto max-w-[1500px] p-4">
-        <p className="mb-3 rounded-xl bg-cyan-50 p-3 text-sm text-cyan-950">Save this client’s pre-qualification now. The remaining steps become available when the borrower links their account.</p>
-        {readinessPanel}
-      </main>
-    );
-  }
-
-  if (bootstrapping || (isAdminPreview && (!dashboard || !accountReadinessSynced))) {
+  if (bootstrapping || (isAdminPreview && ((!dashboard && !pendingAccount) || !accountReadinessSynced))) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
         <div className="flex items-center gap-3 text-lg">
@@ -3476,7 +3511,7 @@ export default function LoanPackagingDashboardClient({
       <LoanWorkspaceHeader
         demo={demo}
         headingClassName={headingClassName}
-        nextWorkflowAction={nextWorkflowAction}
+        nextWorkflowAction={pendingAccount ? 'Save pre-qualification and link the borrower account.' : nextWorkflowAction}
         percent={weightedChecklistProgressPercentage}
         completed={dashboard?.progress.completedRequired ?? 0}
         total={dashboard?.progress.totalRequired ?? 0}
@@ -3487,7 +3522,8 @@ export default function LoanPackagingDashboardClient({
           <LoanJourneyPhaseNav
             demo={demo}
             activePhase={activeJourneyPhase}
-            hasPackageAccess
+            hasPackageAccess={!pendingAccount}
+            pendingAccount={pendingAccount}
             readinessComplete={readinessComplete}
             validationComplete={validationComplete}
             progress={{
@@ -3522,7 +3558,7 @@ export default function LoanPackagingDashboardClient({
         </div>
       </div>
 
-      <section className="mx-auto w-full max-w-[1600px] px-6 pb-20 pt-2 xl:px-8">
+      <section className="mx-auto w-full max-w-[1600px] px-3 pt-2 sm:px-6 xl:px-8">
         {statusMessage && (
           <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
             {statusMessage}
@@ -3553,6 +3589,7 @@ export default function LoanPackagingDashboardClient({
 
         {activeJourneyPhase === 'prequalify' ? (
           <div className="mt-1">
+            {pendingAccount && <p className="mb-3 rounded-xl bg-cyan-50 p-3 text-sm text-cyan-950">Save this client’s pre-qualification now. The remaining steps become available when the borrower links their account.</p>}
             {readinessPanel}
           </div>
         ) : activeJourneyPhase === 'validate' ? (
@@ -3563,53 +3600,41 @@ export default function LoanPackagingDashboardClient({
               </div>
             ) : (
               <CashFlowAnalysisWorkspace
+                focusDebts={focusDebts}
+                onReportSaved={refreshReport}
                 onDemoDraft={demo ? handleDemoDraft : undefined}
                 onReport={summary => setDashboard(current => current && { ...current, cashFlowSummary: summary })}
                 demoInput={demo ? readinessInput ?? sampleRequest : undefined}
                 requireMethodChoice
                 preferredMode={dashboard?.latestCashFlowAnalysisId ? 'bank' : undefined}
                 clientEditor={clientEditor}
-                serverAnalysis={dashboard?.cashFlowWorkspacePrefill ?? null}
-                onContinueToPackage={() => { if (!demo && !isAdminPreview) void loadDashboard(); selectJourneyPhase('documents'); }}
+                serverAnalysis={demo || isAdminPreview ? dashboard?.cashFlowWorkspacePrefill : null}
+                onContinueToPackage={() => selectJourneyPhase('documents')}
               />
             )}
           </div>
         ) : (
         <div>
           <div className="space-y-4">
-            {activeJourneyPhase === 'documents' ? (
-              <section className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
-                <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
+            <section className={`rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'documents' ? 'hidden' : ''}`}>
+              <header className="rounded-t-2xl border-b border-blue-200 bg-blue-50 px-4 py-3 text-blue-950">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-800">Step 3 · Documents + Templates</p>
-                    <h2 className="mt-0.5 text-lg font-black text-blue-950">Build the exact evidence checklist lenders expect.</h2>
+                    <h2 className="text-lg font-black">Document Checklist</h2>
                   </div>
-                  <p className="max-w-3xl text-xs leading-5 text-blue-900 lg:text-right">
-                    Upload evidence or use guided templates. The checklist adapts to the loan purpose and use-of-funds breakdown from the earlier steps.
-                  </p>
+                  <button type="button" aria-expanded={expandedWorkflowSections.documents} onClick={() => toggleWorkflowSection('documents')}
+                    className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-3 py-2 text-xs font-semibold">
+                    {expandedWorkflowSections.documents ? 'Collapse' : 'Open'}
+                    <ChevronDown className={`h-4 w-4 ${expandedWorkflowSections.documents ? 'rotate-180' : ''}`} />
+                  </button>
                 </div>
-              </section>
-            ) : null}
-
-            <section className={`rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'documents' ? 'hidden' : ''}`}>
-              {renderWorkflowSectionHeader(
-                'documents',
-                1,
-                'Document Checklist',
-                'Upload what you already have, use guided templates where available, and complete generated items directly inside the platform. This checklist updates from your primary purpose and use-of-funds breakdown.',
-                documentsComplete,
-                `${dashboard?.progress.completedRequired ?? 0} of ${dashboard?.progress.totalRequired ?? 0} required documents complete`,
-              )}
-
+                <p className="mt-1 text-xs leading-5 text-blue-900">{dashboard?.progress.completedRequired ?? 0} of {dashboard?.progress.totalRequired ?? 0} required documents complete. Upload files or use a guided template.</p>
+              </header>
               {expandedWorkflowSections.documents ? (
-                <div className="border-t border-slate-100 p-6">
-              <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-bold text-slate-950">Have several documents ready?</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-600">
-                    Select one or many files, preview each one, match it to its checklist item, or add it as a custom supporting document. Successful files are checked off automatically.
-                  </p>
-                </div>
+                <div className="p-3 sm:p-4">
+              <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-slate-600">Have several files ready? Preview and match them to your checklist in one batch.</p>
                 <UploadControl
                   {...(demo ? { type: 'button' as const, 'aria-label': 'Simulate bulk upload', onClick: () => updateSampleDocuments((dashboard?.requirements ?? []).map(row => row.requirement_key)) } : {})}
                   className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition cursor-pointer hover:bg-blue-600`}
@@ -3632,188 +3657,214 @@ export default function LoanPackagingDashboardClient({
                 </UploadControl>
               </div>
               <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {(dashboard?.requirements ?? []).map((requirement) => {
-                  if (requirement.requirement_key === 'cover_letter') {
-                    return null;
-                  }
-
-                  const isBrokerAgreementRequirement = requirement.requirement_key === 'broker_fee_agreement';
-                  const document = documentByRequirementKey.get(requirement.requirement_key);
-                  const displayStatus = getDocumentDisplayStatus(document);
-                  const isExcludedFromPackage = isDocumentExcludedFromPackage(document);
-                  const linkedTemplateSubmissionId =
-                    typeof document?.metadata?.template_submission_id === 'string'
-                      ? document.metadata.template_submission_id
-                      : null;
-                  const linkedLegacyTemplateSubmission = linkedTemplateSubmissionId
-                    ? legacyTemplateSubmissionById.get(linkedTemplateSubmissionId) ?? null
-                    : null;
-                  const fallbackLegacyTemplateSubmission = requirement.template_key
-                    ? latestLegacyTemplateSubmissionByType.get(requirement.template_key) ?? null
-                    : null;
-                  const activeLegacyTemplateSubmission =
-                    linkedLegacyTemplateSubmission ?? fallbackLegacyTemplateSubmission;
-                  const guidedTemplateSubmission = requirement.template_key
-                    ? templateSubmissionByKey.get(requirement.template_key)
-                    : null;
-                  const templateActionLabel = requirement.template_key
-                    ? isLegacyTemplateSubmissionStarted(activeLegacyTemplateSubmission)
-                      ? 'Continue Template'
-                      : 'Start Template'
-                    : null;
-                  const primaryActionCount =
-                    (isBrokerAgreementRequirement ? 1 : 0) +
-                    (requirement.template_key ? 1 : 0) +
-                    (!isBrokerAgreementRequirement ? 1 : 0) +
-                    (document?.download_url ? 1 : 0);
-                  const actionGridTemplateColumns = `${Array.from(
-                    { length: Math.max(primaryActionCount, 1) },
-                    () => 'minmax(0, 1fr)',
-                  ).join(' ')} 2.75rem`;
-                  const menuOpen = activeRequirementMenuKey === requirement.requirement_key;
-                  const canTogglePackageInclusion = requirement.required;
-                  const isUpdatingPackageExclusion =
-                    updatingPackageExclusionKey === requirement.requirement_key;
-
+                {groupChecklist(dashboard?.requirements ?? []).map(([group, items]) => {
+                  const supporting = group === 'supporting';
+                  const tax = group === 'personal_tax_return' || group === 'business_tax_return';
+                  const title = supporting ? 'Additional Supporting Documents' : group === 'personal_tax_return' ? 'Personal Tax Returns' : 'Business Tax Returns';
                   return (
-                    <article
-                      key={requirement.requirement_key}
-                      className={`rounded-xl border p-3 space-y-2.5 shadow-sm transition ${
-                        isExcludedFromPackage
-                          ? 'border-amber-200 bg-amber-50/70'
-                          : 'border-slate-200 bg-slate-50/80'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <h3 className="font-semibold text-slate-900">{requirement.display_name}</h3>
-                          <p className="text-xs text-slate-600 mt-1">{requirement.description}</p>
-                          {requirement.checklist_reason ? (
-                            <p className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-4 ${requirement.secondary_requirement ? 'border-blue-200 bg-blue-50 text-blue-800' : 'border-slate-200 bg-white text-slate-600'}`}>
-                              {requirement.checklist_reason}
-                            </p>
-                          ) : null}
-                        </div>
-                        <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-1 text-xs font-semibold ${mapStatusColor(displayStatus)}`}>
-                          {formatStatusLabel(displayStatus)}
-                        </span>
-                      </div>
-
-                      <div
-                        className="grid items-stretch gap-2"
-                        style={{ gridTemplateColumns: actionGridTemplateColumns }}
-                      >
-                          {isBrokerAgreementRequirement ? (
-                            <button
-                              onClick={() => router.push('/loan-brokering/agreement')}
-                              disabled={isAdminPreview}
-                              title={isAdminPreview ? 'The borrower must sign the agreement' : undefined}
-                              className="inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-[0.8rem] font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              {document?.download_url ? 'Review Agreement' : 'Review & Sign Agreement'}
-                            </button>
-                          ) : null}
-
-                          {requirement.template_key ? (
-                            <button
-                              onClick={() => demo ? updateSampleDocuments([requirement.requirement_key], true) : openTemplateRoute(requirement, activeLegacyTemplateSubmission?.id ?? null)}
-                              disabled={isAdminPreview && !activeLegacyTemplateSubmission}
-                              title={isAdminPreview ? 'Edit an existing client template in the admin editor' : undefined}
-                              className="inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              {templateActionLabel}
-                            </button>
-                          ) : null}
-
-                          {!isBrokerAgreementRequirement ? (
+                    <div key={group} className={supporting || tax ? 'min-w-0 divide-y rounded-xl border bg-slate-50 p-3 shadow-sm' : 'min-w-0'}>
+                      {(supporting || tax) && (
+                        <div className="pb-2">
+                          <h3 className="font-semibold text-slate-900">{title}</h3>
+                          <p className="mt-1 text-xs text-slate-600">{supporting ? 'Add one or more files and review their names before uploading.' : 'Upload a signed federal return for each year.'}</p>
+                          {supporting && (
                             <UploadControl
-                              {...(demo ? { type: 'button' as const, 'aria-label': 'Simulate upload', onClick: () => updateSampleDocuments([requirement.requirement_key]) } : {})}
-                              className={`inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-300 bg-blue-50 px-3 text-[0.8rem] font-semibold text-blue-700 shadow-sm transition cursor-pointer hover:bg-blue-100`}
+                              {...(demo ? { type: 'button' as const, onClick: () => updateSampleDocuments([items[0]!.requirement_key]) } : {})}
+                              className="mt-2 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-blue-300 bg-blue-50 text-sm font-semibold text-blue-800 hover:bg-blue-100"
                             >
-                              <Upload className="h-3.5 w-3.5" />
-                              {uploadingRequirementKey === requirement.requirement_key ? 'Uploading...' : 'Upload File'}
-                              {!demo && <input
-                                type="file"
-                                className="hidden"
-                                onChange={(event) => {
-                                  const file = event.target.files?.[0];
-                                  if (file) {
-                                    handleUploadDocument(requirement.requirement_key, file);
-                                    event.target.value = '';
-                                  }
-                                }}
-                                disabled={uploadingRequirementKey === requirement.requirement_key}
-                              />}
+                              <Upload className="h-4 w-4" /> Add files
+                              {!demo && <input className="sr-only" type="file" multiple onChange={event => {
+                                const files = Array.from(event.target.files ?? []);
+                                if (files.length) handleBulkFilesSelected(files, true);
+                                event.target.value = '';
+                              }} />}
                             </UploadControl>
-                          ) : null}
+                          )}
+                        </div>
+                      )}
+                      {items.map((requirement) => {
+                          const isBrokerAgreementRequirement = requirement.requirement_key === 'broker_fee_agreement';
+                          const document = documentByRequirementKey.get(requirement.requirement_key);
+                          const fromAnalysis = requirement.requirement_key === 'business_debt_summary' && (Boolean(attachedVersion) || needsDebtPdf);
+                          if (supporting && !requirement.required && !document?.file_path && !isDocumentCompleted(document)) return null;
+                          const year = requirement.slot_context?.target_year;
+                          const displayName = tax && year ? year
+                            : supporting && typeof document?.metadata?.original_file_name === 'string'
+                              ? document.metadata.original_file_name
+                              : requirement.display_name;
+                          const displayStatus = getDocumentDisplayStatus(document);
+                          const isExcludedFromPackage = isDocumentExcludedFromPackage(document);
+                          const linkedTemplateSubmissionId =
+                            typeof document?.metadata?.template_submission_id === 'string'
+                              ? document.metadata.template_submission_id
+                              : null;
+                          const linkedLegacyTemplateSubmission = linkedTemplateSubmissionId
+                            ? legacyTemplateSubmissionById.get(linkedTemplateSubmissionId) ?? null
+                            : null;
+                          const fallbackLegacyTemplateSubmission = requirement.template_key
+                            ? latestLegacyTemplateSubmissionByType.get(requirement.template_key) ?? null
+                            : null;
+                          const activeLegacyTemplateSubmission =
+                            linkedLegacyTemplateSubmission ?? fallbackLegacyTemplateSubmission;
+                          const guidedTemplateSubmission = requirement.template_key
+                            ? templateSubmissionByKey.get(requirement.template_key)
+                            : null;
+                          const templateActionLabel = requirement.template_key
+                            ? isLegacyTemplateSubmissionStarted(activeLegacyTemplateSubmission)
+                              ? 'Continue Template'
+                              : 'Start Template'
+                            : null;
+                          const menuOpen = activeRequirementMenuKey === requirement.requirement_key;
+                          const canTogglePackageInclusion = requirement.required;
+                          const isUpdatingPackageExclusion =
+                            updatingPackageExclusionKey === requirement.requirement_key;
 
-                          {document?.download_url ? (
-                            <a
-                              href={document.download_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex h-11 min-w-0 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-[0.8rem] font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-100"
+                          return (
+                            <article
+                              key={requirement.requirement_key}
+                              className={supporting || tax ? 'space-y-2 py-2 last:pb-0' : `rounded-xl border p-3 space-y-2.5 shadow-sm transition ${
+                                isExcludedFromPackage
+                                  ? 'border-amber-200 bg-amber-50/70'
+                                  : 'border-slate-200 bg-slate-50/80'
+                              }`}
                             >
-                              <Download className="h-3.5 w-3.5" />
-                              {isBrokerAgreementRequirement ? 'View Signed Agreement' : 'View PDF'}
-                            </a>
-                          ) : null}
-
-                        {canTogglePackageInclusion ? (
-                          <div
-                            className="relative"
-                            data-checklist-menu-root="true"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setActiveRequirementMenuKey((current) =>
-                                  current === requirement.requirement_key ? null : requirement.requirement_key,
-                                )
-                              }
-                              disabled={isUpdatingPackageExclusion}
-                              aria-haspopup="menu"
-                              aria-expanded={menuOpen}
-                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">More actions</span>
-                            </button>
-
-                            {menuOpen ? (
-                              <div className="absolute right-0 bottom-full z-30 mb-2 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.14)]">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setPackageExclusionDialog({
-                                      requirementKey: requirement.requirement_key,
-                                      displayName: requirement.display_name,
-                                      nextExcludedFromPackage: !isExcludedFromPackage,
-                                    });
-                                    setActiveRequirementMenuKey(null);
-                                  }}
-                                  className="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-                                >
-                                  {isExcludedFromPackage ? 'Mark as needed again' : 'Skip this document'}
-                                </button>
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <h3 className="font-semibold text-slate-900 [overflow-wrap:anywhere]">{displayName}</h3>
+                                  {fromAnalysis && (
+                                    <div className="mt-1 space-y-1 text-xs">
+                                      <p role="status">{needsDebtPdf ? debtSync === 'error' ? 'Could not attach the latest cash-flow report.' : 'Preparing PDF from cash flow analysis…' : 'Obtained from cash flow analysis.'}</p>
+                                      <button type="button" className="font-bold text-blue-800 underline" onClick={() => selectJourneyPhase('validate', true)}>View or edit debts</button>
+                                      {needsDebtPdf && debtSync === 'error' && <button type="button" className="ml-3 font-bold text-blue-800 underline" onClick={() => { debtSyncKey.current = null; void syncDebtPdf(); }}>Retry</button>}
+                                    </div>
+                                  )}
+                                  {!tax && !supporting && !fromAnalysis && <p className="text-xs text-slate-600 mt-1">{requirement.description}</p>}
+                                  {!tax && !supporting && !fromAnalysis && requirement.checklist_reason ? (
+                                    <p className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-4 ${requirement.secondary_requirement ? 'border-blue-200 bg-blue-50 text-blue-800' : 'border-slate-200 bg-white text-slate-600'}`}>
+                                      {requirement.checklist_reason}
+                                    </p>
+                                  ) : null}
+                                </div>
+                                <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-1 text-xs font-semibold ${mapStatusColor(displayStatus)}`}>
+                                  {formatStatusLabel(displayStatus)}
+                                </span>
                               </div>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </div>
 
-                      {isExcludedFromPackage ? (
-                        <p className="text-xs font-medium text-amber-900">
-                          Skipped for now. Lenders may still request this document, and you can mark it as needed again from the menu.
-                        </p>
-                      ) : null}
+                              <div className="flex flex-wrap items-center gap-2">
+                                  {isBrokerAgreementRequirement ? (
+                                    <button
+                                      onClick={() => router.push('/loan-brokering/agreement')}
+                                      disabled={isAdminPreview}
+                                      title={isAdminPreview ? 'The borrower must sign the agreement' : undefined}
+                                      className="inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-300 bg-emerald-50 px-2 text-xs font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      {document?.download_url ? 'Review Agreement' : 'Review & Sign Agreement'}
+                                    </button>
+                                  ) : null}
 
-                      {guidedTemplateSubmission ? (
-                        <p className="text-xs text-slate-500">
-                          Template completion: {guidedTemplateSubmission.completion_pct}%
-                        </p>
-                      ) : null}
-                    </article>
+                                  {requirement.template_key && !fromAnalysis ? (
+                                    <button
+                                      onClick={() => demo ? updateSampleDocuments([requirement.requirement_key], true) : openTemplateRoute(requirement, activeLegacyTemplateSubmission?.id ?? null)}
+                                      disabled={isAdminPreview && !activeLegacyTemplateSubmission}
+                                      title={isAdminPreview ? 'Edit an existing client template in the admin editor' : undefined}
+                                      className="inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-300 bg-indigo-50 px-2 text-xs font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      {templateActionLabel}
+                                    </button>
+                                  ) : null}
+
+                                  {!isBrokerAgreementRequirement ? (
+                                    <UploadControl
+                                      {...(demo ? { type: 'button' as const, 'aria-label': 'Simulate upload', onClick: () => updateSampleDocuments([requirement.requirement_key]) } : {})}
+                                      className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-300 bg-blue-50 px-2 text-xs font-semibold text-blue-700 shadow-sm transition cursor-pointer focus-within:ring-2 hover:bg-blue-100`}
+                                    >
+                                      <Upload className="h-3.5 w-3.5" />
+                                      {uploadingRequirementKey === requirement.requirement_key ? 'Uploading...' : tax && year ? `Upload ${year}` : supporting ? 'Replace' : 'Upload File'}
+                                      {!demo && <input
+                                        type="file"
+                                        className="sr-only"
+                                        onChange={(event) => {
+                                          const file = event.target.files?.[0];
+                                          if (file) {
+                                            handleUploadDocument(requirement.requirement_key, file);
+                                            event.target.value = '';
+                                          }
+                                        }}
+                                        disabled={uploadingRequirementKey === requirement.requirement_key}
+                                      />}
+                                    </UploadControl>
+                                  ) : null}
+
+                                  {document?.download_url ? (
+                                    <a
+                                      href={document.download_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-300 bg-emerald-50 px-2 text-xs font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-100"
+                                    >
+                                      <Download className="h-3.5 w-3.5" />
+                                      {isBrokerAgreementRequirement ? 'View Signed Agreement' : supporting ? 'View file' : 'View PDF'}
+                                    </a>
+                                  ) : null}
+
+                                {canTogglePackageInclusion ? (
+                                  <div
+                                    className="relative"
+                                    data-checklist-menu-root="true"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setActiveRequirementMenuKey((current) =>
+                                          current === requirement.requirement_key ? null : requirement.requirement_key,
+                                        )
+                                      }
+                                      disabled={isUpdatingPackageExclusion}
+                                      aria-haspopup="menu"
+                                      aria-expanded={menuOpen}
+                                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                      <MoreHorizontal className="h-4 w-4" />
+                                      <span className="sr-only">More actions</span>
+                                    </button>
+
+                                    {menuOpen ? (
+                                      <div className="absolute right-0 bottom-full z-30 mb-2 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.14)]">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setPackageExclusionDialog({
+                                              requirementKey: requirement.requirement_key,
+                                              displayName: requirement.display_name,
+                                              nextExcludedFromPackage: !isExcludedFromPackage,
+                                            });
+                                            setActiveRequirementMenuKey(null);
+                                          }}
+                                          className="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                                        >
+                                          {isExcludedFromPackage ? 'Mark as needed again' : 'Skip this document'}
+                                        </button>
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                ) : null}
+                              </div>
+
+                              {isExcludedFromPackage ? (
+                                <p className="text-xs font-medium text-amber-900">
+                                  Skipped for now. Lenders may still request this document, and you can mark it as needed again from the menu.
+                                </p>
+                              ) : null}
+
+                              {guidedTemplateSubmission ? (
+                                <p className="text-xs text-slate-500">
+                                  Template completion: {guidedTemplateSubmission.completion_pct}%
+                                </p>
+                              ) : null}
+                            </article>
+                          );
+                      })}
+                    </div>
                   );
                 })}
               </div>
@@ -3821,45 +3872,23 @@ export default function LoanPackagingDashboardClient({
               ) : null}
             </section>
 
-            {activeJourneyPhase === 'cover-letter' ? (
-              <section className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
-                <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:justify-between">
+            <section className={`overflow-clip rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'cover-letter' ? 'hidden' : ''}`}>
+              <header className="border-b border-indigo-200 bg-indigo-50 px-4 py-3 text-indigo-950">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[10px] font-black uppercase tracking-[0.14em] text-indigo-800">Step 4 · Cover Letter</p>
-                    <h2 className="mt-0.5 text-lg font-black text-indigo-950">Explain your request to a lender.</h2>
+                    <h2 className="text-lg font-black">Explain your request to a lender.</h2>
                   </div>
-                  <p className="max-w-3xl text-xs leading-5 text-indigo-900 lg:text-right">
-                    Guided questions reuse the pre-qualification request, cash-flow validation, use of funds, and business research so the final narrative explains repayment without confusing lending jargon.
-                  </p>
-                </div>
-              </section>
-            ) : null}
-
-            <section className={`overflow-clip rounded-2xl border border-slate-200 bg-white/95 shadow-sm ${activeJourneyPhase !== 'cover-letter' ? 'hidden' : ''}`}>
-              {renderWorkflowSectionHeader(
-                'cover-letter',
-                2,
-                'Lender Cover Letter',
-                'Create the lender-facing summary that explains your loan request, use of funds, repayment story, and strengths.',
-                coverLetterComplete,
-                coverLetterComplete ? 'Approved and saved as PDF' : 'Create the lender-facing summary that explains your loan request, use of funds, repayment story, and strengths.',
-              )}
-
-              {expandedWorkflowSections['cover-letter'] ? (
-                <div className="space-y-5 border-t border-slate-100 p-6">
-              {!loanProfileComplete ? (
-                <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
-                  <span>Add the {loanProfileMissingFields.join(', ')} in Step 1: Pre-Qualify so the cover letter can reuse those details automatically.</span>
-                  <button
-                    type="button"
-                    onClick={() => selectJourneyPhase('prequalify')}
-                    className="inline-flex shrink-0 items-center justify-center rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-black text-amber-950 transition hover:bg-amber-100"
-                  >
-                    Complete Step 1
+                  <button type="button" aria-expanded={expandedWorkflowSections['cover-letter']} onClick={() => toggleWorkflowSection('cover-letter')}
+                    className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold">
+                    {expandedWorkflowSections['cover-letter'] ? 'Collapse' : 'Open'}
+                    <ChevronDown className={`h-4 w-4 ${expandedWorkflowSections['cover-letter'] ? 'rotate-180' : ''}`} />
                   </button>
                 </div>
-              ) : null}
-
+                <p className="mt-1 text-xs leading-5 text-indigo-900">{coverLetterComplete ? 'Approved and saved as a PDF.' : 'Use your loan details and cash flow to explain how you’ll use the funds and repay the loan.'}</p>
+              </header>
+              {expandedWorkflowSections['cover-letter'] ? (
+                <div className="space-y-4 p-3 sm:p-4">
               {showCoverLetterValidation && !coverLetterReady ? (
                 <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
                   Complete the remaining required questions below before generating the draft.
@@ -4154,34 +4183,50 @@ export default function LoanPackagingDashboardClient({
                       ) : null}
                     </label>
 
-                    <label className="block space-y-1.5 text-sm">
-                      <span className="font-semibold text-slate-700">What year did the business start operating? *</span>
-                      <span className="text-xs text-slate-500">
-                        Enter the 4-digit year the business began operating.
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={4}
-                        value={coverLetterForm.operatingHistory}
-                        onChange={(event) =>
-                          setCoverLetterForm((previous) => ({
-                            ...previous,
-                            operatingHistory: event.target.value.replace(/[^\d]/g, '').slice(0, 4),
-                          }))
-                        }
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="2017"
-                      />
-                      {yearsInBusinessDisplay != null ? (
-                        <span className="text-xs text-slate-500">
-                          Approximately {yearsInBusinessDisplay} {yearsInBusinessDisplay === 1 ? 'year' : 'years'} in business.
-                        </span>
-                      ) : null}
-                      {showCoverLetterValidation && coverLetterFieldErrors.operatingHistory ? (
-                        <p className="text-xs font-medium text-rose-600">{coverLetterFieldErrors.operatingHistory}</p>
-                      ) : null}
-                    </label>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <label className="block space-y-1.5 text-sm">
+                        <span className="block font-semibold text-slate-700 md:min-h-10">Year operations began *</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={coverLetterForm.operatingHistory}
+                          onChange={(event) =>
+                            setCoverLetterForm((previous) => ({
+                              ...previous,
+                              operatingHistory: event.target.value.replace(/[^\d]/g, '').slice(0, 4),
+                            }))
+                          }
+                          className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder="2017"
+                        />
+                        {yearsInBusinessDisplay != null ? (
+                          <span className="text-xs text-slate-500">
+                            Approximately {yearsInBusinessDisplay} {yearsInBusinessDisplay === 1 ? 'year' : 'years'} in business.
+                          </span>
+                        ) : null}
+                        {showCoverLetterValidation && coverLetterFieldErrors.operatingHistory ? (
+                          <p className="text-xs font-medium text-rose-600">{coverLetterFieldErrors.operatingHistory}</p>
+                        ) : null}
+                      </label>
+                      <label className="block space-y-1.5 text-sm">
+                        <span className="block font-semibold text-slate-700 md:min-h-10">How many employees do you have?</span>
+                        <input
+                          type="number"
+                          min={0} max={999999} step={1}
+                          inputMode="numeric"
+                          value={coverLetterForm.employeeCount}
+                          onChange={(event) =>
+                            setCoverLetterForm((previous) => ({
+                              ...previous,
+                              employeeCount: /^\d{0,6}$/.test(event.target.value) ? event.target.value : previous.employeeCount,
+                            }))
+                          }
+                          className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder="12"
+                        />
+                      </label>
+                    </div>
 
                     <div className="space-y-4 rounded-xl border border-slate-200 bg-white px-4 py-4">
                       <label className="block space-y-1.5 text-sm">
@@ -4286,27 +4331,6 @@ export default function LoanPackagingDashboardClient({
                         </label>
                       ) : null}
                     </div>
-
-                    <label className="block space-y-1.5 text-sm">
-                      <span className="font-semibold text-slate-700">How many employees do you have?</span>
-                      <span className="text-xs text-slate-500">
-                        Optional. This helps show business scale and operating capacity.
-                      </span>
-                      <input
-                        type="number"
-                        min={0} max={999999} step={1}
-                        inputMode="numeric"
-                        value={coverLetterForm.employeeCount}
-                        onChange={(event) =>
-                          setCoverLetterForm((previous) => ({
-                            ...previous,
-                            employeeCount: /^\d{0,6}$/.test(event.target.value) ? event.target.value : previous.employeeCount,
-                          }))
-                        }
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="12"
-                      />
-                    </label>
 
                     <div className="space-y-1.5 text-sm">
                       <div className="space-y-1">
@@ -4747,14 +4771,6 @@ export default function LoanPackagingDashboardClient({
                 <aside className="min-w-0 space-y-3 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-12rem)] xl:overflow-y-auto">
                     {demo && <p className="text-xs text-slate-600">Edit and approve the sample letter below. AI research and drafting are off in the demo.</p>}
                     <div className="flex flex-wrap gap-3">
-                      <button
-                        onClick={handleGenerateCoverLetter}
-                        disabled={demo || generatingCoverLetter || !loanProfileComplete}
-                        className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                      >
-                        {generatingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                        {coverLetterDraft.trim().length > 0 ? 'Regenerate Draft' : 'Generate Draft'}
-                      </button>
                       {dashboard?.privacy?.partnerManaged ? (
                         <button
                           onClick={handleSubmitCoverLetterForReview}
@@ -4780,17 +4796,15 @@ export default function LoanPackagingDashboardClient({
                         </button>
                       ) : null}
                     </div>
-                      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <p className="inline-flex items-center gap-2 text-sm font-bold text-slate-950"><PencilLine className="h-4 w-4 text-blue-700" />Letter preview</p>
-                            <p className="mt-1 text-xs leading-5 text-slate-500">The outline follows your answers until you generate a draft. Regenerate after changing the address, answers or financials. Use Edit letter to change the wording.</p>
-                          </div>
+                      <section className="rounded-2xl border border-slate-200 bg-slate-100 p-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="inline-flex items-center gap-2 text-sm font-bold text-slate-950"><PencilLine className="h-4 w-4 text-blue-700" />Letter preview</p>
                           <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${coverLetterHasUnsavedChanges ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
                             {!coverLetterDraft ? 'Live outline' : coverLetterHasUnsavedChanges ? 'Unsaved changes' : 'Saved'}
                           </span>
                         </div>
 
+                        <p className="mt-1 text-xs text-slate-600">{coverLetterDraft ? 'Regenerate to include changes to your answers or financials.' : 'Your answers appear here as you type.'}</p>
                         {coverLetterPreviewEditing ? (
                           <textarea
                             value={coverLetterDraft}
@@ -4800,7 +4814,7 @@ export default function LoanPackagingDashboardClient({
                             maxLength={20000} placeholder="Enter the letter text"
                           />
                         ) : (
-                          <div className="mt-4 rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+                          <div className="mx-auto mt-3 max-w-[44rem] rounded-sm border border-slate-200 bg-white p-4 shadow-md sm:px-8 sm:py-7">
                             <LenderLetter
                               name={businessDisplayName === 'Not set' ? '[Business name]' : businessDisplayName}
                               address={hasLetterSnapshot ? String(savedLetterInputs?.letterAddress) : letterAddress}
@@ -4856,13 +4870,15 @@ export default function LoanPackagingDashboardClient({
                   <h2 className={`${headingClassName} text-xl font-bold`}>{isLoanBrokeringRequest ? 'Broker Review & Lender Outreach' : 'Download & Share Loan Package'}</h2>
                   <p className="mt-1 text-sm text-slate-600">Download available files at any time. Only approved cover letters are included.</p>
                 </div>
-                <button type="button" onClick={handleBuildPackage} disabled={buildingPackage || downloadingPackage}
+                <button type="button" onClick={handleBuildPackage} disabled={buildingPackage || downloadingPackage || debtSync === 'saving'}
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 font-black text-white shadow-sm hover:bg-blue-800 disabled:opacity-60">
                   {buildingPackage || downloadingPackage ? <Loader2 className="h-5 w-5 animate-spin" /> : <Package className="h-5 w-5" />}
                   {buildingPackage ? 'Building ZIP...' : 'Build & Download ZIP'}
                 </button>
               </div>
               <div className="space-y-5 border-t border-slate-100 p-4 sm:p-6">
+                {debtSync === 'saving' && <p role="status">Attaching the business debt summary from cash flow analysis...</p>}
+                {needsDebtPdf && debtSync === 'error' && <p role="alert">The latest debt summary could not be attached. <button type="button" className="font-bold underline" onClick={() => selectJourneyPhase('documents')}>Review Documents</button></p>}
                 {remaining.length > 0 && <section className="rounded-2xl border bg-slate-50 px-4 py-3">
                   <h3 className="font-bold">Still to finish</h3>
                   <p className="mt-1 text-sm text-slate-600">These items won’t block your download. Rebuild the ZIP after making changes.</p>
@@ -5073,11 +5089,24 @@ export default function LoanPackagingDashboardClient({
 
         {activeJourneyPhase === 'documents' || activeJourneyPhase === 'cover-letter' || activeJourneyPhase === 'deliver' ? (
           <LoanJourneyStepFooter
+            secondaryAction={activeJourneyPhase === 'cover-letter' ? (
+              <button
+                onClick={() => {
+                  setExpandedWorkflowSections(current => ({ ...current, 'cover-letter': true }));
+                  void handleGenerateCoverLetter();
+                }}
+                disabled={demo || generatingCoverLetter}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-300 bg-indigo-50 px-2 text-xs font-bold text-indigo-900 hover:bg-indigo-100 disabled:opacity-60 lg:flex-none lg:px-3 lg:text-sm"
+              >
+                {generatingCoverLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {coverLetterDraft.trim().length > 0 ? 'Regenerate Draft' : 'Generate Draft'}
+              </button>
+            ) : null}
             note={
               activeJourneyPhase === 'documents'
                 ? 'Upload evidence or finish guided templates. Continue when the checklist is ready for the lender narrative.'
                 : activeJourneyPhase === 'cover-letter'
-                  ? 'Complete the research and questionnaire, generate the draft, then approve the final letter for the package.'
+                  ? 'Review and approve your draft before delivery.'
                   : isLoanBrokeringRequest ? 'Submit your package for our team to review before outreach.' : 'Download your ZIP and use the lender’s secure portal.'
             }
             onBack={() => selectJourneyPhase(
@@ -5097,6 +5126,21 @@ export default function LoanPackagingDashboardClient({
           </div>
         </div>
       </section>
+
+      <Dialog open={Boolean(templateEditor)} onOpenChange={open => {
+        if (!open) {
+          setTemplateEditor(null);
+          void loadDashboard();
+        }
+      }}>
+        <DialogContent className="h-[94dvh] w-[96vw] max-w-7xl grid-rows-[auto_1fr] gap-0 overflow-hidden bg-white p-0" onPointerDownOutside={event => event.preventDefault()}>
+          <DialogHeader className="border-b px-4 py-3 pr-12 text-left">
+            <DialogTitle>{templateEditor?.title}</DialogTitle>
+            <DialogDescription>{isAdminPreview ? 'Save your changes before closing.' : 'Save your progress or generate the PDF to add it to Documents.'}</DialogDescription>
+          </DialogHeader>
+          {templateEditor && <iframe title={templateEditor.title} src={templateEditor.url} className="h-full min-h-0 w-full border-0" />}
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={bulkUploadOpen}

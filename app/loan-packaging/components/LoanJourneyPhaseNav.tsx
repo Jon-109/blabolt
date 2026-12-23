@@ -15,6 +15,7 @@ type Props = {
   activePhase: LoanJourneyPhase;
   demo?: boolean;
   hasPackageAccess?: boolean;
+  pendingAccount?: boolean;
   readinessComplete?: boolean;
   validationComplete?: boolean;
   progress?: Partial<Record<LoanJourneyPhase, LoanJourneyPhaseProgress>>;
@@ -30,6 +31,7 @@ export default function LoanJourneyPhaseNav({
   activePhase,
   demo = false,
   hasPackageAccess = false,
+  pendingAccount = false,
   readinessComplete = false,
   validationComplete = false,
   progress,
@@ -45,14 +47,15 @@ export default function LoanJourneyPhaseNav({
         const Icon = phase.icon;
         const active = activePhase === phase.id;
         const free = phase.access === 'free';
-        const unlocked = free || hasPackageAccess;
+        const unavailable = pendingAccount && phase.id !== 'prequalify';
+        const unlocked = !unavailable && (free || hasPackageAccess);
         const phaseProgress = progress?.[phase.id];
         const complete =
           phaseProgress?.complete ??
           ((phase.id === 'prequalify' && readinessComplete) ||
             (phase.id === 'validate' && validationComplete));
         const percent = clampPercent(phaseProgress?.percent ?? (complete ? 100 : null));
-        const status = complete ? 'Done' : free ? 'Free' : unlocked ? 'Open' : 'Locked';
+        const status = unavailable ? 'Locked' : complete ? 'Done' : free ? 'Free' : unlocked ? 'Open' : 'Locked';
         const detail = phaseProgress?.detail;
 
         return (
@@ -60,6 +63,7 @@ export default function LoanJourneyPhaseNav({
             key={phase.id}
             type="button"
             role="tab"
+            disabled={unavailable}
             aria-selected={active}
             aria-current={active ? 'step' : undefined}
             title={detail ? `${phase.title}: ${detail}` : phase.description}
