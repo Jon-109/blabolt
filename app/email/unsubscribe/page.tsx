@@ -1,11 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, Loader2, MailX } from 'lucide-react';
 
 export default function EmailUnsubscribePage() {
+  return <Suspense fallback={<p className="p-6">Loading email preferences...</p>}><UnsubscribeForm /></Suspense>;
+}
+
+function UnsubscribeForm() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token') || '';
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');

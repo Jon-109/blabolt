@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import LeadInterestForm from '@/app/(components)/shared/LeadInterestForm';
@@ -9,17 +9,20 @@ interface ContactFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   source?: string;
+  sbaQuestion?: string;
 }
 
-export default function ContactFormModal({ isOpen, onClose, source }: ContactFormModalProps) {
+export default function ContactFormModal({ isOpen, onClose, source, sbaQuestion }: ContactFormModalProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
+    const node = dialog.current;
+    if (!isOpen || !node) return;
+    const previous = document.body.style.overflow;
+    node.showModal();
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = 'unset';
+      node.close();
+      document.body.style.overflow = previous;
     };
   }, [isOpen]);
 
@@ -34,8 +37,11 @@ export default function ContactFormModal({ isOpen, onClose, source }: ContactFor
   return (
     <AnimatePresence>
       {isOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 backdrop-blur-sm sm:p-3"
+        <dialog
+          ref={dialog}
+          aria-label="Funding interest form"
+          onCancel={onClose}
+          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none items-center justify-center bg-transparent p-2 backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex sm:p-3"
           onClick={handleBackdropClick}
         >
           <motion.div
@@ -56,10 +62,10 @@ export default function ContactFormModal({ isOpen, onClose, source }: ContactFor
             </button>
 
             <div className="custom-scrollbar max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-h-[calc(100dvh-1.5rem)]">
-              <LeadInterestForm variant="modal" source={source} />
+              <LeadInterestForm variant="modal" source={source} sbaQuestion={sbaQuestion} />
             </div>
           </motion.div>
-        </div>
+        </dialog>
       )}
     </AnimatePresence>
   );

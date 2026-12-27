@@ -1,15 +1,14 @@
-import Header from "../(components)/shared/Header";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | Business Lending Advocate",
+  title: "Terms of Service",
+  alternates: { canonical: "/terms-of-service" },
   description: "Read the Business Lending Advocate Terms of Service, including service fees, user data, generated reports, and privacy handling.",
 };
 
 export default function TermsOfServicePage() {
   return (
     <>
-      <Header />
       <main className="flex flex-col items-center justify-start min-h-screen bg-white pt-6 px-4 md:px-0">
         <section className="w-full max-w-4xl mt-8">
           <h1 className="text-3xl md:text-4xl font-extrabold text-center mb-8 tracking-tight text-gray-900">Terms of Service</h1>

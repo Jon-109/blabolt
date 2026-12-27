@@ -21,11 +21,9 @@ import {
  * - Engagement timing (optional)
  */
 export default function AnalyticsProvider({
-  children,
   enableScrollTracking = false,
   enableEngagementTracking = false,
 }: {
-  children: React.ReactNode;
   enableScrollTracking?: boolean;
   enableEngagementTracking?: boolean;
 }) {
@@ -51,14 +49,14 @@ export default function AnalyticsProvider({
       resetEngagementTracking();
 
       // Re-initialize optional tracking
-      if (enableScrollTracking) {
-        initScrollTracking();
-      }
-      if (enableEngagementTracking) {
-        initEngagementTracking();
-      }
+      const stopScroll = enableScrollTracking ? initScrollTracking() : undefined;
+      const stopTiming = enableEngagementTracking ? initEngagementTracking() : undefined;
+      return () => {
+        stopScroll?.();
+        stopTiming?.();
+      };
     }
   }, [pathname, searchParams, enableScrollTracking, enableEngagementTracking]);
 
-  return <>{children}</>;
+  return null;
 }

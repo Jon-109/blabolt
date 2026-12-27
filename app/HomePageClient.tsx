@@ -406,6 +406,7 @@ export default function Home() {
             <div className="mt-5 flex flex-wrap gap-5 text-sm font-bold text-cyan-800 underline underline-offset-4">
               <Link href="/faq">Search all FAQs</Link>
               <Link href="/loan-guides">Browse loan guides</Link>
+              <Link href="/blog">Read business loan examples</Link>
             </div>
           </div>
           <div className="divide-y divide-slate-200 border-y border-slate-200">

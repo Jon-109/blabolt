@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Calculator, CheckCircle2, FileText, Handshake, PackageCheck, ShieldAlert, Sparkles, XCircle } from 'lucide-react';
 
 import TrackedGuideLink from '../TrackedGuideLink';
+import { articles } from '@/lib/articles';
 import { getLoanGuideBySlug, loanGuides } from '@/lib/loanGuides';
 
 type PageProps = {
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const url = `${siteUrl}/loan-guides/${guide.slug}`;
 
   return {
-    title: guide.metaTitle,
+    title: guide.title,
     description: guide.metaDescription,
     keywords: guide.keywords,
     alternates: {
@@ -123,6 +124,7 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
   };
 
   const relatedGuides = loanGuides.filter((item) => item.slug !== guide.slug).slice(0, 3);
+  const examples = articles.filter(post => post.guide[1] === `/loan-guides/${guide.slug}`);
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950">
@@ -390,7 +392,14 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
           </Link>
         </div>
         <div className="mt-8 grid gap-5 md:grid-cols-3">
-          {relatedGuides.map((item) => (
+          {examples.map(post => (
+            <Link key={post.slug} href={`/blog/${post.slug}`} className="rounded-3xl border border-cyan-200 bg-cyan-50 p-5 hover:border-cyan-700">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-800">Worked example</p>
+              <h3 className="mt-2 text-xl font-black tracking-tight">{post.title}</h3>
+              <p className="mt-3 text-sm leading-6 text-slate-600">{post.description}</p>
+            </Link>
+          ))}
+          {relatedGuides.slice(0, Math.max(1, 3 - examples.length)).map((item) => (
             <Link key={item.slug} href={`/loan-guides/${item.slug}`} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-cyan-200 hover:shadow-lg">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-700">Guide</p>
               <h3 className="mt-2 text-xl font-black tracking-[-0.03em]">{item.shortTitle}</h3>

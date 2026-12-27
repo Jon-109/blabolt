@@ -5,7 +5,7 @@ import LoanBrokeringPageClient from './LoanBrokeringPageClient';
 const pageUrl = 'https://www.businesslendingadvocate.com/loan-brokering';
 
 export const metadata: Metadata = {
-  title: 'Business Loan Brokering | Lender Matching and Outreach With No Upfront Broker Fee',
+  title: 'Business Loan Brokering and Lender Matching',
   description: 'Build a lender-ready business loan package, then get help with lender matching, outreach, follow-up, and term review. Loan brokering fee is 1% only when financing closes.',
   keywords: [
     'business loan broker',

@@ -1,9 +1,9 @@
 import type { MetadataRoute } from 'next';
 
 import { loanGuides } from '@/lib/loanGuides';
+import { articles, originalPost } from '@/lib/articles';
 
 const siteUrl = 'https://www.businesslendingadvocate.com';
-const lastModified = new Date('2026-03-28T00:00:00.000Z');
 
 const routes: Array<{
   path: string;
@@ -12,7 +12,6 @@ const routes: Array<{
 }> = [
   { path: '/', changeFrequency: 'weekly', priority: 1 },
   { path: '/cash-flow-analysis', changeFrequency: 'weekly', priority: 0.95 },
-  { path: '/comprehensive-cash-flow-analysis', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/loan-services', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/loan-brokering', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/loan-packaging-demo', changeFrequency: 'monthly', priority: 0.78 },
@@ -34,17 +33,19 @@ const routes: Array<{
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticEntries = routes.map((route) => ({
     url: `${siteUrl}${route.path}`,
-    lastModified,
     changeFrequency: route.changeFrequency,
     priority: route.priority,
   }));
 
   const guideEntries = loanGuides.map((guide) => ({
     url: `${siteUrl}/loan-guides/${guide.slug}`,
-    lastModified,
     changeFrequency: 'monthly' as const,
     priority: 0.72,
   }));
 
-  return [...staticEntries, ...guideEntries];
+  const posts = [originalPost, ...articles].map(({ slug, date }) => ({
+    url: `${siteUrl}/blog/${slug}`,
+    lastModified: slug === originalPost.slug ? '2026-12-27' : date,
+  }));
+  return [...staticEntries, ...guideEntries, ...posts];
 }

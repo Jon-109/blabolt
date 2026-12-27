@@ -83,7 +83,7 @@ export default function RootLayout({
             />
             <Script
               id="gtag-init"
-              strategy="afterInteractive"
+              strategy="beforeInteractive"
               dangerouslySetInnerHTML={{
                 __html: `
                   window.dataLayer = window.dataLayer || [];
@@ -137,14 +137,17 @@ export default function RootLayout({
           </noscript>
         )}
         {/* End Google Tag Manager (noscript) */}
+        {/* Search-param readers must not opt the whole site out of static HTML. */}
         <Suspense fallback={null}>
-          <AnalyticsProvider enableScrollTracking enableEngagementTracking>
-            <SiteFrame header={<Header />} footer={<><Footer /><GlobalLendingAssistant /></>}>
-              {children}
-            </SiteFrame>
-            <AnalyticsWrapper />
-          </AnalyticsProvider>
+          <AnalyticsProvider enableScrollTracking enableEngagementTracking />
         </Suspense>
+        <SiteFrame
+          header={<Suspense fallback={null}><Header /></Suspense>}
+          footer={<><Footer /><GlobalLendingAssistant /></>}
+        >
+          {children}
+        </SiteFrame>
+        <AnalyticsWrapper />
       </body>
     </html>
   );

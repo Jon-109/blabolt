@@ -536,7 +536,7 @@ let scrollTracked = false;
 /**
  * Track scroll depth (fires once at 90%)
  */
-export function initScrollTracking(): void {
+export function initScrollTracking() {
   if (!IS_BROWSER || scrollTracked) return;
 
   const handleScroll = () => {
@@ -551,6 +551,7 @@ export function initScrollTracking(): void {
   };
 
   window.addEventListener('scroll', handleScroll, { passive: true });
+  return () => window.removeEventListener('scroll', handleScroll);
 }
 
 /**
@@ -570,11 +571,11 @@ const MAX_ENGAGEMENT_EVENTS = 2;
 /**
  * Track engagement timing (10s and 30s heartbeats)
  */
-export function initEngagementTracking(): void {
+export function initEngagementTracking() {
   if (!IS_BROWSER) return;
 
   // 10 second heartbeat
-  setTimeout(() => {
+  const first = setTimeout(() => {
     if (engagementEvents < MAX_ENGAGEMENT_EVENTS) {
       track('select_content', {
         content_type: 'engagement',
@@ -585,7 +586,7 @@ export function initEngagementTracking(): void {
   }, 10000);
 
   // 30 second heartbeat
-  setTimeout(() => {
+  const second = setTimeout(() => {
     if (engagementEvents < MAX_ENGAGEMENT_EVENTS) {
       track('select_content', {
         content_type: 'engagement',
@@ -594,6 +595,10 @@ export function initEngagementTracking(): void {
       engagementEvents++;
     }
   }, 30000);
+  return () => {
+    clearTimeout(first);
+    clearTimeout(second);
+  };
 }
 
 /**
@@ -626,6 +631,16 @@ export function initClickTracking(): void {
     if (!href) return;
 
     const linkText = link.textContent?.trim();
+
+    if (link.dataset.articleCta) {
+      trackCtaClick({
+        page_template: 'blog_article',
+        section_id: link.dataset.articleCta,
+        cta_id: href,
+        cta_label: linkText || href,
+        destination_url: href,
+      });
+    }
 
     // Track tel: links
     if (href.startsWith('tel:')) {

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 
 import ComprehensiveCashFlowAnalysisClient from './ComprehensiveCashFlowAnalysisClient';
 
@@ -6,6 +7,7 @@ const pageUrl = 'https://www.businesslendingadvocate.com/comprehensive-cash-flow
 
 export const metadata: Metadata = {
   title: 'Free Bank-Level Cash Flow Analysis Workspace',
+  robots: { index: false, follow: false },
   description: 'Complete a free multi-period business cash-flow analysis with adjusted cash flow, existing debt review, proposed payment testing, and downloadable lender-style reports.',
   alternates: { canonical: pageUrl },
   openGraph: {
@@ -18,5 +20,5 @@ export const metadata: Metadata = {
 };
 
 export default function ComprehensiveCashFlowAnalysisPage() {
-  return <ComprehensiveCashFlowAnalysisClient />;
+  return <Suspense fallback={<p className="p-6">Loading analysis...</p>}><ComprehensiveCashFlowAnalysisClient /></Suspense>;
 }

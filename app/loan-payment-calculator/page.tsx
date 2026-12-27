@@ -7,7 +7,7 @@ import LoanPaymentCalculatorNew from './LoanPaymentCalculatorNew';
 const pageUrl = 'https://www.businesslendingadvocate.com/loan-payment-calculator';
 
 export const metadata: Metadata = {
-  title: 'Business Loan Payment Calculator | Estimate Monthly Payments and Interest',
+  title: 'Business Loan Payment Calculator',
   description: 'Estimate business loan monthly payments, total interest, down payment impact, amortization, and interest-only carry before testing repayment capacity with DSCR analysis.',
   alternates: { canonical: pageUrl },
   openGraph: {

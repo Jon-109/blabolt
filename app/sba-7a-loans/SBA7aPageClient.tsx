@@ -95,7 +95,7 @@ function SectionHeading({ eyebrow, title, description, light = false }: { eyebro
   return <div className="w-full"><p className={`text-xs font-black uppercase tracking-[0.2em] ${light ? 'text-amber-300' : 'text-cyan-800'}`}>{eyebrow}</p><h2 className={`${headingFont.className} mt-2 text-3xl font-extrabold leading-[1.05] tracking-[-0.04em] text-balance sm:text-4xl ${light ? 'text-white' : 'text-slate-950'}`}>{title}</h2><p className={`mt-3 w-full text-sm leading-6 sm:text-base ${light ? 'text-slate-300' : 'text-slate-600'}`}>{description}</p></div>;
 }
 
-export default function SBA7aPageClient() {
+export default function SBA7aPageClient({ articles }: { articles: { slug: string; title: string }[] }) {
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [eligibilityOpen, setEligibilityOpen] = useState(false);
@@ -212,6 +212,7 @@ export default function SBA7aPageClient() {
       <section className="bg-white py-9 sm:py-11">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <SectionHeading eyebrow="Common questions" title="Important details borrowers often misunderstand." description="Use these answers as preparation for a lender conversation, not as a substitute for current SBA policy or lender underwriting." />
+          <Link href="/blog/sba-form-413-personal-financial-statement" className="mt-4 inline-block font-bold text-cyan-900 underline">See a worked SBA Form 413 net worth example</Link>
           <div className="mt-5 divide-y divide-slate-200 border-y border-slate-200">{faqs.map(([question, answer], index) => <div key={question}><button type="button" onClick={() => setOpenFaq(openFaq === index ? null : index)} aria-expanded={openFaq === index} className="flex w-full items-center justify-between gap-4 py-4 text-left text-sm font-extrabold text-slate-950"><span>{question}</span><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100">{openFaq === index ? <Minus className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}</span></button>{openFaq === index ? <p className="max-w-3xl pb-4 text-sm leading-6 text-slate-600">{answer}</p> : null}</div>)}</div>
           <div className="mt-5 flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-blue-800" /><p className="text-xs leading-5 text-blue-950"><strong>Keep the numbers current.</strong> SBA rates, fees, and program rules can change. Confirm the latest terms with a participating lender and the official <a href="https://www.sba.gov/funding-programs/loans/7a-loans" target="_blank" rel="noreferrer" className="font-bold underline">SBA 7(a) program page</a> before applying.</p></div>
         </div>
@@ -221,7 +222,18 @@ export default function SBA7aPageClient() {
         <div className="home-noise pointer-events-none absolute inset-0 opacity-[0.1]" />
         <div className="relative mx-auto max-w-5xl px-4 text-center sm:px-6"><p className="text-xs font-black uppercase tracking-[0.2em] text-amber-300">Prepare before you apply</p><h2 className={`${headingFont.className} mx-auto mt-2 max-w-[22ch] text-3xl font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-4xl`}>A stronger SBA request starts with repayment and documentation.</h2><p className="mx-auto mt-3 max-w-3xl text-sm leading-6 text-slate-300 sm:text-base">Check the proposed payment, choose a preparation path, or tell us about the request if you want help identifying the best next step.</p><div className="mx-auto mt-5 grid max-w-4xl gap-2 sm:grid-cols-3"><Link href="/loan-packaging?phase=validate" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#f5c86a] px-4 py-3 text-sm font-extrabold text-[#071824]">Run Free DSCR Check <LineChart className="h-4 w-4" /></Link><LoanServiceReadinessModal className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-4 py-3 text-sm font-bold text-white hover:bg-white/[0.1]">Begin Loan Process <ArrowRight className="h-4 w-4" /></LoanServiceReadinessModal><button type="button" onClick={() => setIsContactModalOpen(true)} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-cyan-200/25 bg-cyan-200/[0.09] px-4 py-3 text-sm font-bold text-white hover:bg-cyan-200/[0.15]">Discuss My SBA Request <Handshake className="h-4 w-4" /></button></div></div>
       </section>
-      <ContactFormModal isOpen={isContactModalOpen} onClose={() => setIsContactModalOpen(false)} source="sba-7a-funding-interest" />
+      <section className="mx-auto max-w-5xl px-5 py-10">
+        <h2 className="text-2xl font-bold text-slate-950">SBA 7(a) loan examples and borrower questions</h2>
+        <div className="mt-5 grid gap-x-8 sm:grid-cols-2">
+          {articles.map(({ slug, title }) => (
+            <Link key={slug} href={`/blog/${slug}`} className="flex items-center justify-between gap-3 border-b border-slate-200 py-4 font-semibold text-cyan-900 hover:underline">
+              {title}<ArrowRight size={18} className="shrink-0" />
+            </Link>
+          ))}
+        </div>
+      </section>
+      <ContactFormModal isOpen={isContactModalOpen} onClose={() => setIsContactModalOpen(false)} source="sba-7a-funding-interest"
+        sbaQuestion="Could you help me understand whether the program fits my business and what to prepare next?" />
     </div>
   );
 }

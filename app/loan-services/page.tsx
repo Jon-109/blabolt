@@ -5,7 +5,7 @@ import LoanServicesPageClient from './LoanServicesPageClient';
 const pageUrl = 'https://www.businesslendingadvocate.com/loan-services';
 
 export const metadata: Metadata = {
-  title: 'Business Loan Packaging Dashboard and Loan Brokering Services',
+  title: 'Business Loan Packaging and Brokering',
   description: 'Build a lender-ready business loan package with a guided dashboard, five financial templates, a document checklist, lender cover letter, secure sharing, and optional loan brokering.',
   keywords: [
     'business loan packaging',

@@ -2,7 +2,8 @@ import React from "react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | Business Lending Advocate",
+  title: "Privacy Policy",
+  alternates: { canonical: "/privacy-policy" },
   description: "Read our privacy policy to understand how we handle user data and privacy at Business Lending Advocate.",
 };
 

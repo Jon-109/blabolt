@@ -6,7 +6,7 @@ import { loanGuides } from '@/lib/loanGuides';
 const pageUrl = 'https://www.businesslendingadvocate.com/loan-guides';
 
 export const metadata: Metadata = {
-  title: 'Business Loan Guides by Purpose | Process, Requirements, Documents, and Approval Tips',
+  title: 'Business Loan Guides by Purpose',
   description:
     'Choose your business loan purpose and learn the process, lender requirements, required documents, common decline reasons, and preparation tips before you apply.',
   keywords: [

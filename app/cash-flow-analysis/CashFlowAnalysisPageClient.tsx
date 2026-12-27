@@ -89,13 +89,30 @@ function SectionHeading({ eyebrow, title, description, light = false }: { eyebro
   );
 }
 
+const comprehensiveAnalysisPath = '/loan-packaging?phase=validate&analysis=bank';
+
+function CalculatorDeepLink() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  useEffect(() => {
+    if (searchParams.get('comprehensive') === 'true') {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete('comprehensive');
+      window.history.replaceState({}, '', nextUrl.toString());
+      router.push(comprehensiveAnalysisPath);
+    } else if (searchParams.get('showCalculator') === 'true') {
+      const timer = window.setTimeout(() => document.getElementById('dscr-calculator')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 140);
+      return () => window.clearTimeout(timer);
+    }
+  }, [router, searchParams]);
+  return null;
+}
+
 function CashFlowAnalysisInner() {
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const calculatorRef = useRef<HTMLElement | null>(null);
   const seenSectionsRef = useRef<Set<string>>(new Set());
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const comprehensiveAnalysisPath = '/loan-packaging?phase=validate&analysis=bank';
 
   const trackCashFlowCta = (sectionId: string, ctaId: string, ctaLabel: string, destinationUrl: string) => {
     trackCtaClick({
@@ -144,18 +161,6 @@ function CashFlowAnalysisInner() {
     sections.forEach((section) => observer.observe(section));
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    if (searchParams.get('showCalculator') === 'true') {
-      window.setTimeout(() => calculatorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 140);
-    }
-    if (searchParams.get('comprehensive') === 'true') {
-      const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.delete('comprehensive');
-      window.history.replaceState({}, '', nextUrl.toString());
-      router.push(comprehensiveAnalysisPath);
-    }
-  }, [comprehensiveAnalysisPath, router, searchParams]);
 
   const startComprehensive = (sectionId: string, ctaId: string) => {
     trackCashFlowCta(sectionId, ctaId, 'Start Free Bank-Level Analysis', comprehensiveAnalysisPath);
@@ -307,8 +312,9 @@ function CashFlowAnalysisInner() {
 
 export default function CashFlowAnalysisPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#f7f8f6] px-4 py-20 text-center text-slate-600">Loading cash flow analysis...</div>}>
+    <>
+      <Suspense fallback={null}><CalculatorDeepLink /></Suspense>
       <CashFlowAnalysisInner />
-    </Suspense>
+    </>
   );
 }

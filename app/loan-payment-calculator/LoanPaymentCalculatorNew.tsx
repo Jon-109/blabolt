@@ -135,7 +135,7 @@ const LoanPaymentCalculatorNew: React.FC = () => {
 
   return (
     <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-2xl border-2 border-slate-200 p-8 md:p-12 my-8">
-      <h1 className="text-3xl font-bold text-slate-950 mb-2 text-center">Loan Payment Calculator</h1>
+      <h2 className="text-3xl font-bold text-slate-950 mb-2 text-center">Loan Payment Calculator</h2>
       <p className="text-base text-cyan-800 mb-6 text-center">Calculate your estimated monthly payment for any loan scenario.</p>
       <form className="grid gap-6" onSubmit={handleCalculate} autoComplete="off">
         <div>

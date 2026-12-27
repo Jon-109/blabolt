@@ -717,7 +717,7 @@ Prefer verifiable claims about organization, completeness, calculations, and wor
 - Loan-purpose guides
 - SBA 7(a) education page
 - Blog
-- Dynamic sitemap and robots routes plus `next-sitemap` postbuild
+- Next.js metadata routes for the sitemap and robots directives (see `SITEMAP_SETUP.md`)
 
 ---
 

@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 
 import SBA7aPageClient from './SBA7aPageClient';
+import { articles } from '@/lib/articles';
+import { lendingArticles } from '@/lib/lending-articles';
 
 const pageUrl = 'https://www.businesslendingadvocate.com/sba-7a-loans';
 
 export const metadata: Metadata = {
-  title: 'SBA 7(a) Loans Explained | Benefits, Drawbacks, Terms, and Process',
+  title: 'SBA 7(a) Loans: Terms and Eligibility',
   description: 'Understand how SBA 7(a) loans work, eligible uses, repayment terms, lender guarantees, equity and collateral considerations, required documents, and the application process.',
   keywords: [
     'SBA 7a loans',
@@ -24,13 +26,13 @@ export const metadata: Metadata = {
     description: 'Learn what the SBA guarantee does, where 7(a) financing can help, the practical tradeoffs, and how to prepare a lender-ready request.',
     url: pageUrl,
     type: 'website',
-    images: [{ url: '/images/business-loan-readiness-cover.png', width: 1200, height: 630, alt: 'SBA 7(a) borrower preparation guide' }],
+    images: [{ url: lendingArticles[0].image, width: 1200, height: 630, alt: lendingArticles[0].alt }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'SBA 7(a) Loans: A Clear Borrower Guide',
     description: 'Understand SBA 7(a) benefits, drawbacks, eligibility, terms, documentation, and the lender application process.',
-    images: ['/images/business-loan-readiness-cover.png'],
+    images: [lendingArticles[0].image],
   },
 };
 
@@ -51,7 +53,7 @@ export default function SBA7aLoansPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
-      <SBA7aPageClient />
+      <SBA7aPageClient articles={articles.filter(post => post.sbaQuestion && post.slug !== 'sba-form-413-personal-financial-statement').map(({ slug, title }) => ({ slug, title }))} />
     </>
   );
 }

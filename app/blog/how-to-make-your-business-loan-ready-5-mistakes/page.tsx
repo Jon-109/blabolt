@@ -1,15 +1,15 @@
 export const metadata = {
-  title: "How to Make Your Business Loan-Ready: 5 Mistakes That Get Applications Rejected | Business Lending Advocate",
+  title: "5 Business Loan Application Mistakes to Avoid",
   description:
-    "Discover the top 5 mistakes that get business loan applications rejected, and how to fix them fast. Boost approval odds and get lender-ready with expert tips.",
+    "Check your financial records, debt payments, documents and lender fit before submitting a small business loan application.",
   openGraph: {
     title: "How to Make Your Business Loan-Ready: 5 Mistakes That Get Applications Rejected",
-    description: "Discover the top 5 mistakes that get business loan applications rejected, and how to fix them fast. Boost approval odds and get lender-ready with expert tips.",
-    url: "https://businesslendingadvocate.com/blog/how-to-make-your-business-loan-ready-5-mistakes",
+    description: "Check your financial records, debt payments, documents and lender fit before submitting a small business loan application.",
+    url: "https://www.businesslendingadvocate.com/blog/how-to-make-your-business-loan-ready-5-mistakes",
     type: "article",
     images: [
       {
-        url: "https://businesslendingadvocate.com/images/business-loan-readiness-cover.png",
+        url: "https://www.businesslendingadvocate.com/images/business-loan-readiness-cover.png",
         width: 800,
         height: 1000,
         alt: "Business Loan Readiness Cover",
@@ -17,7 +17,7 @@ export const metadata = {
     ],
   },
   alternates: {
-    canonical: "https://businesslendingadvocate.com/blog/how-to-make-your-business-loan-ready-5-mistakes",
+    canonical: "https://www.businesslendingadvocate.com/blog/how-to-make-your-business-loan-ready-5-mistakes",
   },
 };
 
@@ -38,17 +38,18 @@ export default function BlogPost() {
           "@type": "BlogPosting",
           "headline": "How to Make Your Business Loan-Ready: 5 Mistakes That Get Applications Rejected",
           "image": [
-            "https://businesslendingadvocate.com/images/business-loan-readiness-cover.png"
+            "https://www.businesslendingadvocate.com/images/business-loan-readiness-cover.png"
           ],
-          "description": "Discover the top 5 mistakes that get business loan applications rejected, and how to fix them fast. Boost approval odds and get lender-ready with expert tips.",
+          "description": "Check your financial records, debt payments, documents and lender fit before submitting a small business loan application.",
           "author": {
             "@type": "Organization",
             "name": "Business Lending Advocate"
           },
           "datePublished": "2025-06-03",
+          "dateModified": "2026-12-27",
           "mainEntityOfPage": {
             "@type": "WebPage",
-            "@id": "https://businesslendingadvocate.com/blog/how-to-make-your-business-loan-ready-5-mistakes"
+            "@id": "https://www.businesslendingadvocate.com/blog/how-to-make-your-business-loan-ready-5-mistakes"
           }
         })
       }}
@@ -57,6 +58,7 @@ export default function BlogPost() {
       {/* HERO SECTION */}
       <section className="home-dossier-bg relative w-full bg-[#071824] px-4 py-8 shadow-xl md:px-0">
         <div className="max-w-5xl mx-auto text-center text-white relative z-10">
+          <Link href="/blog" className="mb-4 inline-block underline">All lending articles</Link>
           <h1 className="text-3xl md:text-4xl font-extrabold leading-tight drop-shadow-lg mb-2">
             How to Make Your Business Loan-Ready: <span className="text-amber-300">5 Mistakes</span> That Get Applications Rejected
           </h1>
@@ -71,15 +73,16 @@ export default function BlogPost() {
       <article className="max-w-4xl mx-auto bg-white/90 shadow-2xl rounded-3xl px-8 py-10 md:py-16 md:px-16 border border-slate-100 -mt-8">
         <div className="flex flex-col md:flex-row gap-8 mb-8 items-center md:items-start">
           <div className="flex-1">
-            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-6">Introduction</h2>
+            <p className="mb-4 text-sm text-slate-600">By Business Lending Advocate · Updated December 27, 2026</p>
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-6">Before you submit</h2>
             <p className="text-lg text-slate-700 mb-8">
-              Most denials happen for painfully predictable reasons. The good news? Each one is <span className="font-bold text-blue-700">100% fixable</span>, often in a week or less, once you know where lenders see risk. Below are the five deal-breaking mistakes we see every day in Main-Street businesses, plus quick actions that move you from “maybe later” to “approved.”
+              Start with the parts of your application that a lender can verify. These five checks help you spot inconsistent records and repayment risks. Some fixes take time, and no checklist guarantees approval.
             </p>
             <div className="p-4 bg-blue-50 border-l-4 border-blue-400 rounded-xl shadow-sm">
               <p className="mb-2 font-semibold text-blue-900">Need a shortcut?</p>
               <ul className="list-disc pl-6 text-blue-800">
                 <li>
-                  <Link href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">Cash-Flow Analysis</Link>, and <Link href="/loan-packaging" className="underline hover:text-blue-600 font-medium">Loan Services</Link> tackle every mistake in one swoop.
+                  Start with <Link data-article-cta="loan-readiness" href="/cash-flow-analysis" className="underline hover:text-blue-600 font-medium">cash flow analysis</Link> or compare <Link data-article-cta="loan-readiness" href="/loan-services" className="underline hover:text-blue-600 font-medium">loan packaging services</Link>.
                 </li>
               </ul>
             </div>
@@ -108,26 +111,26 @@ export default function BlogPost() {
               <li>Transfer owner draws after you’ve run payroll and set aside taxes.</li>
               <li>Keep a 60-day paper trail that cleanly separates business cash.</li>
             </ul>
-            <p className="mt-2 text-yellow-900 text-sm">One client, a two-person plumbing outfit, boosted lender confidence overnight simply by moving all deposits into a free business account at their local credit union.</p>
+            <p className="mt-2 text-yellow-900 text-sm">For a worked example, see <Link className="underline" href="/blog/bank-deposits-vs-revenue">how to reconcile deposits and revenue</Link>.</p>
           </div>
         </section>
 
         {/* Mistake 2 */}
         <section className="mb-10">
           <h3 className="text-xl font-bold text-slate-800 mb-2">Mistake 2: Misreading Your DSCR <span className="font-normal">(Capacity)</span></h3>
-          <div className="mb-1 text-slate-700"><span className="font-semibold text-red-600">Debt Service Coverage Ratio = Net Operating Income ÷ Annual Debt Payments</span></div>
+          <div className="mb-1 text-slate-700"><Link className="font-semibold underline" href="/blog/how-to-calculate-dscr">Debt service coverage ratio</Link> = cash available for debt service divided by required payments over the same period. Lenders can use different definitions.</div>
           <ul className="mb-2 pl-6 list-disc text-slate-700">
-            <li><span className="font-semibold">1.25+</span> = lenders breathe easy</li>
-            <li><span className="font-semibold">1.00-1.24</span> = borderline; needs compensating factors</li>
-            <li><span className="font-semibold">&lt; 1.00</span> = almost always “decline”</li>
+            <li><span className="font-semibold">1.25x</span> leaves $0.25 for every dollar due.</li>
+            <li><span className="font-semibold">1.00x</span> leaves no cushion.</li>
+            <li><span className="font-semibold">Below 1.00x</span> indicates a shortfall under those assumptions.</li>
           </ul>
           <div className="bg-blue-50 border-l-4 border-blue-400 rounded-lg p-4 mt-2">
             <span className="font-semibold text-blue-900">Quick fix:</span>
             <ul className="list-disc pl-6 mt-1 text-blue-800">
-              <li>Run the numbers today with our <Link href="/loan-packaging" className="underline hover:text-blue-600 font-medium">free readiness check</Link> (no credit pull required).</li>
+              <li>Run the numbers today with our <Link data-article-cta="loan-readiness" href="/loan-packaging" className="underline hover:text-blue-600 font-medium">free readiness check</Link> (no credit pull required).</li>
               <li>Boost the numerator: raise prices a few dollars, upsell add-ons, or trim low-margin services.</li>
               <li>Shrink the denominator: refinance high-interest cards or stretch short-term notes to longer terms.</li>
-              <li>Get a <Link href="/loan-packaging?phase=validate" className="underline hover:text-blue-600 font-medium">free bank-level cash-flow analysis</Link>. It helps reconcile historical performance, current run-rate, existing debt, and supported add-backs before a lender asks harder questions.</li>
+              <li>Get a <Link data-article-cta="loan-readiness" href="/loan-packaging?phase=validate" className="underline hover:text-blue-600 font-medium">free bank-level cash-flow analysis</Link>. It helps reconcile historical performance, current run-rate, existing debt, and supported add-backs before a lender asks harder questions.</li>
             </ul>
           </div>
         </section>
@@ -139,25 +142,25 @@ export default function BlogPost() {
           <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-lg p-4 mt-2">
             <span className="font-semibold text-yellow-900">Quick fix:</span>
             <ul className="list-disc pl-6 mt-1 text-yellow-800">
-              <li>Assemble a single, cloud-shared folder with tax returns, YTD P&amp;L, balance sheet, debt schedule, and a one-page use-of-funds statement.</li>
+              <li>Use a lender-approved secure portal for tax returns, year-to-date P&amp;L, balance sheet, <Link className="underline" href="/blog/business-debt-schedule-example">debt schedule</Link> and a <Link className="underline" href="/blog/sources-and-uses-of-funds-example">use-of-funds statement</Link>.</li>
               <li>Label files clearly (e.g., 2024-Business-Tax-Return.pdf).</li>
-              <li>Our <Link href="/loan-packaging" className="underline hover:text-yellow-700 font-medium">Loan-Packaging service</Link> does this for you and adds a lender-friendly table of contents.</li>
+              <li>Our <Link data-article-cta="loan-readiness" href="/loan-packaging" className="underline hover:text-yellow-700 font-medium">Loan-Packaging service</Link> does this for you and adds a lender-friendly table of contents.</li>
             </ul>
           </div>
         </section>
 
         {/* Mistake 4 */}
         <section className="mb-10">
-          <h3 className="text-xl font-bold text-slate-800 mb-2">Mistake 4: Going It Alone Instead of Using a Loan Broker <span className="font-normal">(Conditions)</span></h3>
+          <h3 className="text-xl font-bold text-slate-800 mb-2">Mistake 4: Skipping the Lender Fit Check <span className="font-normal">(Conditions)</span></h3>
           <div className="mb-1 text-slate-700"><span className="font-semibold text-red-600">Why lenders reject:</span> Small-business owners often apply to the first bank on the corner, not realizing each lender has a different appetite for industries, loan sizes, and collateral. One mismatch can mean a quick “no,” even if five other lenders would say “yes.”</div>
           <div className="bg-blue-50 border-l-4 border-blue-400 rounded-lg p-4 mt-2">
             <span className="font-semibold text-blue-900">Quick fix:</span>
             <ul className="list-disc pl-6 mt-1 text-blue-800">
-              <li>Leverage a broker who already knows which lenders love your industry and loan size.</li>
-              <li>Submit one master package. Your broker shops it quietly, protecting your credit score.</li>
+              <li>Ask lenders directly about industry, loan size and collateral requirements, or compare broker fees and services.</li>
+              <li>Confirm who will receive the file and whether a hard credit inquiry is required before consenting.</li>
               <li>Compare term sheets side-by-side and negotiate from a position of strength.</li>
             </ul>
-            <p className="mt-2 text-blue-900 text-sm">We recently placed a $75k working-capital line for a three-employee café that two big banks had declined. By sending the same file to a community lender that prefers food-service deals under $100k, we secured approval in eight business days.</p>
+            <p className="mt-2 text-blue-900 text-sm">For example, a cafe looking for $75,000 can rule out a lender with a $100,000 minimum before filling out an application.</p>
           </div>
         </section>
 
@@ -215,16 +218,16 @@ export default function BlogPost() {
               </tbody>
             </table>
           </div>
-          <p className="mt-4 text-slate-600">A deeper dive into the 5 C’s is coming in its own post. For now, this checklist alone puts you ahead of many unprepared applicants.</p>
+          <p className="mt-4 text-slate-600">Compare these questions with the <a href="https://www.sba.gov/loans/" className="underline" target="_blank" rel="noopener noreferrer">SBA overview of small business loans</a>.</p>
         </section>
 
         {/* CTA Section */}
         <section className="text-center mt-12">
           <h2 className="text-2xl font-bold mb-4 text-blue-900">Ready for the Easy Way?</h2>
           <div className="flex flex-col md:flex-row gap-4 justify-center">
-            <Link href="/loan-packaging" className="flex-1 rounded-xl bg-[#0b3345] px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-[#15566d]">Quick Readiness Check <span className="font-normal">Get a directional repayment view.</span></Link>
-            <Link href="/loan-packaging?phase=validate" className="flex-1 rounded-xl bg-emerald-700 px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-emerald-600">Bank-Level Cash-Flow Analysis <span className="font-normal">Find hidden gaps before a lender does.</span></Link>
-            <Link href="/loan-packaging" className="flex-1 px-6 py-4 bg-[#f5c86a] text-[#071824] hover:bg-[#ffda88] rounded-xl font-semibold text-lg shadow-lg transition">Loan Packaging and Brokering <span className="font-normal">Build a cleaner file and choose the right level of lender support.</span></Link>
+            <Link data-article-cta="loan-readiness" href="/loan-packaging" className="flex-1 rounded-xl bg-[#0b3345] px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-[#15566d]">Quick Readiness Check <span className="font-normal">Get a directional repayment view.</span></Link>
+            <Link data-article-cta="loan-readiness" href="/loan-packaging?phase=validate" className="flex-1 rounded-xl bg-emerald-700 px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-emerald-600">Bank-Level Cash-Flow Analysis <span className="font-normal">Find hidden gaps before a lender does.</span></Link>
+            <Link data-article-cta="loan-readiness" href="/loan-packaging" className="flex-1 px-6 py-4 bg-[#f5c86a] text-[#071824] hover:bg-[#ffda88] rounded-xl font-semibold text-lg shadow-lg transition">Loan Packaging and Brokering <span className="font-normal">Build a cleaner file and choose the right level of lender support.</span></Link>
           </div>
           <p className="mt-6 text-lg text-slate-700">Use the free readiness workflow and let <span className="font-bold text-blue-700">Business Lending Advocate</span> help you build a clearer, more reviewable file before a lender makes the credit decision.</p>
         </section>
@@ -234,4 +237,3 @@ export default function BlogPost() {
     </>
   );
 }
-

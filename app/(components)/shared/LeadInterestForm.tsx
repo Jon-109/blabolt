@@ -7,6 +7,7 @@ import { track, trackLeadConversion, getLeadSource } from '@/lib/analytics';
 type LeadInterestFormProps = {
   variant?: 'embedded' | 'modal';
   source?: string;
+  sbaQuestion?: string;
   headline?: string;
   subheadline?: string;
   onSuccess?: () => void;
@@ -27,7 +28,9 @@ type FormData = {
   source: string;
 };
 
+const SBA_INTEREST = 'SBA 7(a) loan';
 const SERVICE_INTERESTS = [
+  SBA_INTEREST,
   'Can I afford this loan? / cash flow clarity',
   'Put together a complete loan package',
   'Find lenders interested in my loan request',
@@ -92,11 +95,16 @@ function toggleValue(values: string[], value: string) {
 export default function LeadInterestForm({
   variant = 'embedded',
   source,
-  headline = 'Tell us what you are trying to fund. We will help map the next best step.',
+  sbaQuestion,
+  headline = sbaQuestion ? 'Talk with us about an SBA 7(a) loan' : 'Tell us what you are trying to fund. We will help map the next best step.',
   subheadline = '',
   onSuccess,
 }: LeadInterestFormProps) {
-  const [formData, setFormData] = useState<FormData>(() => ({ ...initialFormData, source: source ?? '' }));
+  const suggestedMessage = sbaQuestion ? `I'm interested in an SBA 7(a) loan. ${sbaQuestion}` : '';
+  const [formData, setFormData] = useState<FormData>(() => ({
+    ...initialFormData, source: source ?? '',
+    services: sbaQuestion ? [SBA_INTEREST] : [], message: suggestedMessage,
+  }));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -135,6 +143,16 @@ export default function LeadInterestForm({
   };
 
   const getPhoneDigits = () => formData.phone.replace(/\D/g, '');
+
+  const toggleService = (service: string) => {
+    handleFormStart();
+    setFormData(prev => {
+      const services = toggleValue(prev.services, service);
+      // Only clear our untouched suggestion. Never overwrite the reader's own words.
+      const clearSuggestion = service === SBA_INTEREST && !services.includes(service) && prev.message === suggestedMessage;
+      return { ...prev, services, message: clearSuggestion ? '' : prev.message };
+    });
+  };
 
   const focusPhoneInput = () => {
     phoneInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -350,12 +368,12 @@ export default function LeadInterestForm({
             </div>
             <p className="text-xs font-semibold text-cyan-800">{formData.services.length} selected</p>
           </div>
-          <div className={`grid sm:grid-cols-2 ${isModal ? 'mt-2 gap-1.5 lg:grid-cols-4' : 'mt-3 gap-2'}`}>
+          <div className={`grid sm:grid-cols-2 ${isModal ? 'mt-2 gap-1.5 lg:grid-cols-5' : 'mt-3 gap-2'}`}>
             {SERVICE_INTERESTS.map((service) => {
               const checked = formData.services.includes(service);
               return (
                 <label key={service} className={`flex cursor-pointer items-start rounded-2xl border px-3 text-sm font-semibold transition ${isModal ? 'gap-2 py-2 leading-5' : 'gap-3 py-3'} ${checked ? 'border-cyan-300 bg-cyan-50 text-cyan-950 shadow-sm' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white'}`}>
-                  <input type="checkbox" checked={checked} onChange={() => updateField('services', toggleValue(formData.services, service))} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-cyan-700 focus:ring-cyan-600" />
+                  <input type="checkbox" checked={checked} onChange={() => toggleService(service)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-cyan-700 focus:ring-cyan-600" />
                   {service}
                 </label>
               );
@@ -410,8 +428,9 @@ export default function LeadInterestForm({
 
         <div>
           <label htmlFor={`${variant}-message`} className="block text-sm font-bold text-slate-800">Anything else we should know?</label>
+          {sbaQuestion && <p className="mt-1 text-xs text-slate-600">Edit the suggested message or add your own details. Please omit account numbers and sensitive records.</p>}
           {!isModal ? <p className="mt-1 text-xs text-slate-500">Example: what the funds are for, how long you have been in business, revenue range, or what happened with a prior lender.</p> : null}
-          <textarea id={`${variant}-message`} value={formData.message} onChange={(event) => updateField('message', event.target.value)} rows={4} className="mt-2 w-full resize-none rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-cyan-500 focus:ring-4 focus:ring-cyan-100" placeholder="Tell us a little about the loan, the business, and what you are trying to figure out." />
+          <textarea id={`${variant}-message`} value={formData.message} onChange={(event) => updateField('message', event.target.value)} rows={4} className={`mt-2 w-full resize-y rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-cyan-500 focus:ring-4 focus:ring-cyan-100 ${sbaQuestion ? 'min-h-44 text-base sm:min-h-28' : 'text-sm'}`} placeholder="Tell us a little about the loan, the business, and what you are trying to figure out." />
         </div>
 
         <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border border-cyan-100 bg-cyan-50/70 px-4 text-sm font-semibold text-slate-700 ${isModal ? 'py-2' : 'py-3'}`}>
