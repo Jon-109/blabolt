@@ -230,60 +230,62 @@ function AnalysisMethodChooser({ onChoose }: { onChoose: (mode: AnalysisMode) =>
       id: 'quick' as const,
       icon: LineChart,
       title: 'Quick DSCR Check',
-      eyebrow: 'Fast directional answer',
-      description: 'Use high-level income, existing debt, and proposed payment inputs for a fast directional answer.',
-      bestFor: 'Best when you already trust the numbers and want a quick go or no-go signal.',
-      caution: 'Banks still verify tax returns, statements, debts, and addbacks. Rough inputs may not hold up.',
-      benefits: ['About 60 seconds', 'No document preparation', 'Directional DSCR and payment cushion'],
+      eyebrow: 'About 60 seconds',
+      description: 'Estimate your payment cushion using monthly cash flow, current debts and the proposed loan.',
+      bestFor: 'Checking affordability with estimates you trust.',
+      caution: 'Lenders will still verify your figures.',
+      benefits: ['No documents needed', 'Estimated DSCR', 'Payment cushion'],
     },
     {
       id: 'bank' as const,
       icon: Landmark,
       title: 'Bank-Level Cash-Flow Analysis',
-      eyebrow: 'Recommended before lender outreach',
-      description: 'Build the multi-period review lenders use: two years plus YTD financials, business debts, EBITDA, DSCR, and supportable addbacks.',
-      bestFor: 'Best when accuracy matters or you are not confident the quick numbers will hold up.',
-      caution: 'More input, but a clearer view of recurring cash flow the way a lender tests it, including supportable one-time expenses.',
-      benefits: ['Lender-style EBITDA + DSCR', 'Detailed debt schedule', 'Addback and one-time item review'],
+      eyebrow: 'Detailed review',
+      description: 'Review recurring cash flow using two years of financials plus year-to-date figures.',
+      bestFor: 'Preparing to discuss your loan with a lender.',
+      caution: 'Have financial statements and debt details ready.',
+      benefits: ['EBITDA + DSCR', 'Debt schedule', 'Addback review'],
     },
   ];
 
   return (
     <section className="rounded-[1.5rem] border border-cyan-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="cash-flow-method-title">
-      <div className="max-w-3xl">
+      <div>
         <p className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-800">Step 2 · Validate Cash Flow</p>
         <h2 id="cash-flow-method-title" className="mt-1 text-xl font-black tracking-[-0.02em] text-slate-950 sm:text-2xl">Choose how you want to validate the payment.</h2>
         <p className="mt-1 text-sm leading-5 text-slate-600">
-          Pick the quick directional check or the deeper bank-level analysis. Your choice is saved in this browser, and you can switch methods later.
+          Pick a quick estimate or a detailed bank-level analysis. This browser saves your choice, and you can switch anytime.
         </p>
       </div>
-      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
         {options.map((option) => {
           const Icon = option.icon;
           return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => onChoose(option.id)}
-              className="group rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-cyan-400 hover:bg-white hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-cyan-200"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-800 text-white shadow-sm"><Icon className="h-5 w-5" /></span>
-                <span className="rounded-full bg-cyan-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-cyan-900">{option.eyebrow}</span>
+            <article key={option.id} className="group relative flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-3 shadow-sm transition hover:border-cyan-400 hover:bg-white focus-within:border-cyan-500 sm:p-4">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-cyan-800 text-white"><Icon className="h-5 w-5" aria-hidden /></span>
+                <h3 id={`method-${option.id}`} className="text-lg font-black leading-tight text-slate-950">{option.title}</h3>
+                <span className="ml-auto hidden shrink-0 rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-cyan-900 sm:inline">{option.eyebrow}</span>
               </div>
-              <h3 className="mt-3 text-lg font-black text-slate-950">{option.title}</h3>
-              <p className="mt-1.5 text-sm leading-5 text-slate-600">{option.description}</p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {option.benefits.map((benefit) => <span key={benefit} className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700">{benefit}</span>)}
+              <p className="mt-2 text-sm leading-5 text-slate-600">{option.description}</p>
+              <div className="mt-2 hidden flex-wrap gap-1.5 sm:flex">
+                {option.benefits.map((benefit) => <span key={benefit} className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700">{benefit}</span>)}
               </div>
-              <div className="mt-3 space-y-2 text-xs leading-5">
-                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950"><strong>Best use:</strong> {option.bestFor}</p>
-                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950"><strong>Important:</strong> {option.caution}</p>
+              <p className="mt-1 text-xs font-semibold text-cyan-800 sm:hidden">{option.eyebrow} &middot; {option.benefits.join(' · ')}</p>
+              <div className="mt-auto space-y-1 py-3 text-[13px] leading-4 text-slate-700">
+                <p><strong className="text-emerald-800">Best for:</strong> {option.bestFor}</p>
+                <p><strong className="text-amber-800">Important:</strong> {option.caution}</p>
               </div>
-              <span className="mt-3 inline-flex items-center gap-2 text-sm font-black text-cyan-900 group-hover:text-cyan-700">
-                Start {option.id === 'quick' ? 'Quick Check' : 'Bank-Level Analysis'} <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
-              </span>
-            </button>
+              <button
+                type="button"
+                id={`start-${option.id}`}
+                aria-labelledby={`start-${option.id} method-${option.id}`}
+                onClick={() => onChoose(option.id)}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 self-center rounded-xl bg-cyan-900 px-3 py-2 text-base font-bold text-white shadow-sm transition after:absolute after:inset-0 after:rounded-2xl group-hover:bg-cyan-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 sm:max-w-sm"
+              >
+                Start {option.id === 'quick' ? 'Quick Check' : 'Bank-Level Analysis'} <ArrowRight aria-hidden className="h-5 w-5 transition group-hover:translate-x-0.5" />
+              </button>
+            </article>
           );
         })}
       </div>

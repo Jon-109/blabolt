@@ -20,6 +20,28 @@ test('public articles are discoverable without client JavaScript', async ({ brow
   }
 });
 
+test('article pagination respects page size and resets for a new topic', async ({ page }) => {
+  await page.goto('/blog');
+  const cards = page.locator('main a[href^="/blog/"]');
+  const size = page.getByLabel('Articles per page');
+  await expect(cards).toHaveCount(12);
+  const first = await cards.first().getAttribute('href');
+  await size.selectOption('48');
+  await expect(cards).toHaveCount(48);
+  const next = page.getByRole('navigation', { name: 'Article pages' }).getByRole('button', { name: 'Next' });
+  await next.click();
+  await expect(cards.first()).not.toHaveAttribute('href', first!);
+  await next.click();
+  await expect(cards).toHaveCount(4);
+  await expect(next).toBeDisabled();
+  await page.getByRole('button', { name: 'Industry guides' }).click();
+  await expect(cards).toHaveCount(10);
+  await page.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(cards.first()).toHaveAttribute('href', first!);
+  await size.selectOption({ label: 'Show all' });
+  await expect(cards).toHaveCount(100);
+});
+
 test('the library combines reading paths, search and interactive filters on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto('/blog');

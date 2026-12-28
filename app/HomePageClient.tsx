@@ -265,7 +265,7 @@ export default function Home() {
                 See whether your business can afford a new loan payment for free. Then use the same workspace to gather documents, explain your request and choose who contacts lenders.
               </p>
               <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2 lg:mx-0">
-                <Link href="/loan-packaging" onClick={() => trackHomeCta('hero', 'home_hero_readiness', 'Start Free Check', '/loan-packaging')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#f5c86a] px-4 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88]">Start Free Check <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
+                <a href="#loan-readiness-check" onClick={() => trackHomeCta('hero', 'home_hero_readiness', 'Start Free Check', '#loan-readiness-check')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#f5c86a] px-4 py-3 text-sm font-extrabold text-[#071824] shadow-[0_16px_35px_-18px_rgba(245,200,106,0.8)] transition hover:-translate-y-0.5 hover:bg-[#ffda88]">Start Free Check <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></a>
                 <Link href="/loan-packaging-demo" onClick={() => trackHomeCta('hero', 'home_hero_demo', 'Try the Interactive Demo', '/loan-packaging-demo')} className="group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-cyan-200/25 bg-cyan-200/[0.1] px-4 py-3 text-sm font-extrabold text-white transition hover:border-cyan-200/45 hover:bg-cyan-200/[0.16]">Try the Interactive Demo <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></Link>
               </div>
               <div className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-300 sm:text-sm lg:justify-start">
@@ -323,12 +323,14 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="loan-readiness-check" className="scroll-mt-20 bg-white pb-9 pt-6 sm:pb-11 sm:pt-8" data-home-reveal data-analytics-section="free_analysis" data-analytics-label="Free Analysis">
+      <section className="bg-white pb-9 pt-6 sm:pb-11 sm:pt-8" data-home-reveal data-analytics-section="free_analysis" data-analytics-label="Free Analysis">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="border-t border-slate-200 px-1 pt-8 sm:px-0">
             <SectionHeading centered eyebrow="Free payment check" title="Can your business cover the new payment?" description="Use monthly estimates for a quick check or enter detailed financial records for a closer look. Your debt service coverage ratio (DSCR) shows how much money is available for each $1 in debt payments. A result of 1.25x means $1.25 is available for every $1 owed." />
           </div>
-          <div className="mt-5"><CashFlowAnalysisWorkspace /></div>
+          <div id="loan-readiness-check" tabIndex={-1} className="mt-5 scroll-mt-20">
+            <CashFlowAnalysisWorkspace />
+          </div>
         </div>
       </section>
 

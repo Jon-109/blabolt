@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -891,6 +891,36 @@ function asCoverLetterStringArray(value: unknown): string[] {
 }
 
 const CUSTOM_BULK_UPLOAD_VALUE = '__custom__';
+
+function ChecklistGrid({ children }: { children: ReactNode }) {
+  const grid = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = grid.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+
+    // Short grid tracks let the next card fit below a shorter neighbor.
+    const track = 4;
+    const gap = 12;
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const card = entry.target as HTMLElement;
+        const height = entry.borderBoxSize[0]?.blockSize ?? card.offsetHeight;
+        card.style.gridRowEnd = `span ${Math.ceil((height + gap) / track)}`;
+      }
+      container.style.gridAutoRows = `${track}px`;
+      container.style.rowGap = '0';
+    });
+    for (const card of container.children) observer.observe(card, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, [children]);
+
+  return (
+    <div ref={grid} className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {children}
+    </div>
+  );
+}
 
 function groupChecklist(requirements: DocumentRequirement[]) {
   const groups = new Map<string, DocumentRequirement[]>();
@@ -3652,7 +3682,7 @@ export default function LoanPackagingDashboardClient({
                   />}
                 </UploadControl>
               </div>
-              <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <ChecklistGrid>
                 {groupChecklist(dashboard?.requirements ?? []).map(([group, items]) => {
                   const supporting = group === 'supporting';
                   const tax = group === 'personal_tax_return' || group === 'business_tax_return';
@@ -3868,7 +3898,7 @@ export default function LoanPackagingDashboardClient({
                     </div>
                   );
                 })}
-              </div>
+              </ChecklistGrid>
                 </div>
               ) : null}
             </section>

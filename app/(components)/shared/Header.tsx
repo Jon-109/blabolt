@@ -254,7 +254,7 @@ const Header = () => {
               ) : null}
               {!isLoggedIn && (
                 <Link href="/blog" className="rounded-full px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
-                  Lending articles
+                  Business Loan Blog
                 </Link>
               )}
               <Link
@@ -382,7 +382,7 @@ const Header = () => {
                         id="header-mobile-link-my-templates"
                       />
                     ) : null}
-                    <MenuItem href="/blog" label="Lending articles" onClick={() => setIsMobileMenuOpen(false)} id="header-mobile-link-blog" />
+                    <MenuItem href="/blog" label="Business Loan Blog" onClick={() => setIsMobileMenuOpen(false)} id="header-mobile-link-blog" />
                     <MenuItem
                       href="/sba-7a-loans"
                       label="SBA 7(a) Loans"
