@@ -1,5 +1,6 @@
 export type LoanGuide = {
   slug: string;
+  relatedSlugs: string[];
   title: string;
   shortTitle: string;
   purpose: string;
@@ -27,6 +28,7 @@ export type LoanGuide = {
 export const loanGuides: LoanGuide[] = [
   {
     slug: 'working-capital',
+    relatedSlugs: ['business-line-of-credit', 'inventory-financing', 'unexpected-expenses'],
     title: 'Working Capital Loan Guide',
     shortTitle: 'Working Capital',
     purpose: 'Cover payroll, rent, vendors, receivables timing, short-term operating gaps, or seasonal cash pressure.',
@@ -96,6 +98,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'equipment-purchase',
+    relatedSlugs: ['vehicle-purchase', 'business-expansion-new-location', 'unexpected-expenses'],
     title: 'Equipment Financing Guide',
     shortTitle: 'Equipment Purchase',
     purpose: 'Buy machinery, tools, medical equipment, restaurant equipment, heavy equipment, or other business assets.',
@@ -165,6 +168,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'business-line-of-credit',
+    relatedSlugs: ['working-capital', 'inventory-financing', 'bridge-financing'],
     title: 'Business Line of Credit Guide',
     shortTitle: 'Line of Credit',
     purpose: 'Use flexible funds for recurring cash-flow timing, receivables gaps, vendor payments, inventory cycles, or seasonal needs.',
@@ -234,6 +238,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'inventory-financing',
+    relatedSlugs: ['business-line-of-credit', 'working-capital', 'business-expansion-new-location'],
     title: 'Inventory Financing Guide',
     shortTitle: 'Inventory Purchase',
     purpose: 'Buy products, supplies, raw materials, or stock before customer payments arrive.',
@@ -303,6 +308,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'business-acquisition',
+    relatedSlugs: ['partner-buyout', 'franchise-financing', 'commercial-real-estate-purchase'],
     title: 'Business Acquisition Loan Guide',
     shortTitle: 'Business Acquisition',
     purpose: 'Buy an existing business, acquire ownership, or finance a purchase transaction.',
@@ -372,6 +378,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'commercial-real-estate-purchase',
+    relatedSlugs: ['commercial-real-estate-refinance', 'bridge-financing', 'tenant-improvements-renovation'],
     title: 'Commercial Real Estate Purchase Loan Guide',
     shortTitle: 'Commercial Real Estate Purchase',
     purpose: 'Buy owner-occupied commercial property, business facilities, office, warehouse, retail, or mixed-use business space.',
@@ -441,6 +448,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'debt-refinance-consolidation',
+    relatedSlugs: ['commercial-real-estate-refinance', 'working-capital', 'business-line-of-credit'],
     title: 'Business Debt Refinance and Consolidation Guide',
     shortTitle: 'Debt Refinance',
     purpose: 'Refinance expensive loans, consolidate multiple payments, improve terms, or reduce payment pressure.',
@@ -510,6 +518,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'business-expansion-new-location',
+    relatedSlugs: ['tenant-improvements-renovation', 'commercial-real-estate-purchase', 'franchise-financing'],
     title: 'Business Expansion and New Location Loan Guide',
     shortTitle: 'Expansion / New Location',
     purpose: 'Open a new location, add capacity, hire staff, build out space, increase marketing, or support growth costs.',
@@ -579,6 +588,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'franchise-financing',
+    relatedSlugs: ['business-acquisition', 'business-expansion-new-location', 'tenant-improvements-renovation'],
     title: 'Franchise Financing Guide',
     shortTitle: 'Franchise Purchase',
     purpose: 'Finance franchise fees, buildout, equipment, opening inventory, training, and startup working capital.',
@@ -648,6 +658,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'vehicle-purchase',
+    relatedSlugs: ['equipment-purchase', 'working-capital', 'business-expansion-new-location'],
     title: 'Business Vehicle Financing Guide',
     shortTitle: 'Vehicle Purchase',
     purpose: 'Buy company cars, vans, trucks, trailers, delivery vehicles, or work vehicles used in the business.',
@@ -690,6 +701,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'commercial-real-estate-refinance',
+    relatedSlugs: ['debt-refinance-consolidation', 'bridge-financing', 'commercial-real-estate-purchase'],
     title: 'Commercial Real Estate Refinance Guide',
     shortTitle: 'Commercial Real Estate Refinance',
     purpose: 'Refinance business property debt, address maturity, improve terms, lower payments, or access equity for a defined business use.',
@@ -732,6 +744,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'tenant-improvements-renovation',
+    relatedSlugs: ['business-expansion-new-location', 'equipment-purchase', 'franchise-financing'],
     title: 'Tenant Improvement and Renovation Financing Guide',
     shortTitle: 'Tenant Improvements / Renovation',
     purpose: 'Finance buildout, renovations, fixtures, contractor costs, permits, leasehold improvements, or facility upgrades.',
@@ -773,6 +786,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'partner-buyout',
+    relatedSlugs: ['business-acquisition', 'debt-refinance-consolidation', 'working-capital'],
     title: 'Partner Buyout Financing Guide',
     shortTitle: 'Partner Buyout',
     purpose: 'Finance the buyout of an exiting partner, ownership restructuring, legal costs, closing costs, or transition needs.',
@@ -814,6 +828,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'unexpected-expenses',
+    relatedSlugs: ['working-capital', 'business-line-of-credit', 'equipment-purchase'],
     title: 'Unexpected Business Expense Financing Guide',
     shortTitle: 'Unexpected Expenses',
     purpose: 'Cover emergency repairs, surprise bills, urgent replacement costs, temporary disruption, or unplanned operating expenses.',
@@ -855,6 +870,7 @@ export const loanGuides: LoanGuide[] = [
   },
   {
     slug: 'bridge-financing',
+    relatedSlugs: ['commercial-real-estate-refinance', 'commercial-real-estate-purchase', 'unexpected-expenses'],
     title: 'Bridge Financing Guide',
     shortTitle: 'Bridge Financing',
     purpose: 'Cover a short-term timing gap before a sale, refinance, closing, receivable, or longer-term funding event.',

@@ -68,7 +68,7 @@ const categories: FaqCategory[] = [
       {
         question: 'What is included in Loan Packaging?',
         answer: 'Loan Packaging includes the guided loan profile, purpose-specific document checklist, all five financial templates, document organization, lender-facing cover-letter workflow, and package ZIP export. It is a one-time $499 service for owners who plan to handle lender outreach themselves.',
-        cta: { href: '/loan-packaging?phase=documents', label: 'Preview loan packaging' },
+        cta: { href: '/loan-packaging-demo', label: 'Preview loan packaging' },
       },
       {
         question: 'Which templates are included?',
@@ -239,7 +239,7 @@ export default function FaqPageClient() {
           <div className="grid gap-4 md:grid-cols-2">
             {[
               { title: 'Check repayment first', text: 'Run the free cash-flow analysis before choosing a loan path.', href: '/loan-packaging?phase=validate', label: 'Start analysis', icon: Calculator },
-              { title: 'Build the lender file', text: 'Use templates, packaging, or brokering based on how much support you want.', href: '/loan-packaging?phase=deliver', label: 'Compare services', icon: BriefcaseBusiness },
+              { title: 'Build the lender file', text: 'Use templates, packaging, or brokering based on how much support you want.', href: '/loan-services', label: 'Compare services', icon: BriefcaseBusiness },
             ].map((item) => {
               const Icon = item.icon;
               return (

@@ -123,7 +123,7 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
     ],
   };
 
-  const relatedGuides = loanGuides.filter((item) => item.slug !== guide.slug).slice(0, 3);
+  const relatedGuides = guide.relatedSlugs.map(getLoanGuideBySlug).filter(item => item !== undefined);
   const examples = articles.filter(post => post.guide[1] === `/loan-guides/${guide.slug}`);
 
   return (
@@ -307,12 +307,12 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
                 <h3 className="mt-3 text-xl font-black">Start with a quick payment check</h3>
                 <p className="mt-2 text-sm leading-6 text-slate-600">{guide.serviceUpsell.dscr}</p>
                 <TrackedGuideLink
-                  href="/loan-packaging?phase=validate"
+                  href="/cash-flow-analysis#dscr-calculator"
                   pageTemplate="loan_guide_detail"
                   sectionId="repayment_reality_check"
                   ctaId="loan_guide_dscr_check"
                   ctaLabel="See if the payment works"
-                  destinationUrl="/loan-packaging?phase=validate"
+                  destinationUrl="/cash-flow-analysis#dscr-calculator"
                   className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-black text-white transition hover:bg-slate-800"
                 >
                   See if the payment works
@@ -331,12 +331,12 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
             <h2 className="mt-4 text-2xl font-black tracking-[-0.03em]">When loan packaging helps</h2>
             <p className="mt-3 text-sm leading-6 text-slate-600">{guide.serviceUpsell.packaging}</p>
             <TrackedGuideLink
-              href="/loan-packaging?phase=documents"
+              href="/loan-packaging-demo"
               pageTemplate="loan_guide_detail"
               sectionId="service_upsell"
               ctaId="loan_guide_packaging_upsell"
               ctaLabel="Preview loan packaging"
-              destinationUrl="/loan-packaging?phase=documents"
+              destinationUrl="/loan-packaging-demo"
               className="mt-5 inline-flex items-center gap-2 text-sm font-black text-cyan-800 transition hover:text-cyan-950"
             >
               Preview loan packaging
@@ -348,12 +348,12 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
             <h2 className="mt-4 text-2xl font-black tracking-[-0.03em]">When brokering helps</h2>
             <p className="mt-3 text-sm leading-6 text-slate-700">{guide.serviceUpsell.brokering}</p>
             <TrackedGuideLink
-              href="/loan-packaging?phase=deliver"
+              href="/loan-brokering"
               pageTemplate="loan_guide_detail"
               sectionId="service_upsell"
               ctaId="loan_guide_brokering_upsell"
               ctaLabel="Compare lender help"
-              destinationUrl="/loan-packaging?phase=deliver"
+              destinationUrl="/loan-brokering"
               className="mt-5 inline-flex items-center gap-2 text-sm font-black text-emerald-800 transition hover:text-emerald-950"
             >
               Compare lender help
@@ -399,7 +399,7 @@ export default async function LoanGuideDetailPage({ params }: PageProps) {
               <p className="mt-3 text-sm leading-6 text-slate-600">{post.description}</p>
             </Link>
           ))}
-          {relatedGuides.slice(0, Math.max(1, 3 - examples.length)).map((item) => (
+          {relatedGuides.map((item) => (
             <Link key={item.slug} href={`/loan-guides/${item.slug}`} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-cyan-200 hover:shadow-lg">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-700">Guide</p>
               <h3 className="mt-2 text-xl font-black tracking-[-0.03em]">{item.shortTitle}</h3>

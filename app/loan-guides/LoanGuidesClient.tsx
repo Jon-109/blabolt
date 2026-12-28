@@ -44,7 +44,7 @@ const fundingPath = [
     title: 'See if the payment works',
     description: 'Before applying, estimate whether business cash flow can support the new debt payment with enough cushion.',
     icon: Calculator,
-    cta: { label: 'Run the free payment check', href: '/#dscr-calculator', id: 'loan_guides_path_dscr' },
+    cta: { label: 'Run the free payment check', href: '/cash-flow-analysis#dscr-calculator', id: 'loan_guides_path_dscr' },
   },
   {
     label: 'Prepare the file',
@@ -58,7 +58,7 @@ const fundingPath = [
     title: 'Approach the right lenders',
     description: 'A cleaner package makes lender outreach more focused and reduces random applications to lenders that may not fit.',
     icon: Handshake,
-    cta: { label: 'Compare lender help', href: '/loan-packaging?phase=deliver', id: 'loan_guides_path_brokering' },
+    cta: { label: 'Compare lender help', href: '/loan-brokering', id: 'loan_guides_path_brokering' },
   },
   {
     label: 'Underwriting',
@@ -322,9 +322,9 @@ export default function LoanGuidesClient({ guides }: LoanGuidesClientProps) {
           </div>
           <div className="mt-8 grid gap-4 lg:grid-cols-3">
             {[
-              { title: 'Free payment check', text: 'Estimate whether the proposed payment is realistic before spending time applying.', icon: Calculator, href: '/loan-packaging?phase=validate', label: 'See if the payment works', id: 'loan_guides_service_dscr' },
-              { title: 'Loan packaging', text: 'Turn documents, templates, use of funds, and the borrower story into a cleaner lender-ready package.', icon: PackageCheck, href: '/loan-packaging?phase=documents', label: 'Preview packaging', id: 'loan_guides_service_packaging' },
-              { title: 'Loan brokering', text: 'When you want lender help too, use the package as the base for more focused lender outreach.', icon: Handshake, href: '/loan-packaging?phase=deliver', label: 'Compare lender help', id: 'loan_guides_service_brokering' },
+              { title: 'Free payment check', text: 'Estimate whether the proposed payment is realistic before spending time applying.', icon: Calculator, href: '/cash-flow-analysis#dscr-calculator', label: 'See if the payment works', id: 'loan_guides_service_dscr' },
+              { title: 'Loan packaging', text: 'Turn documents, templates, use of funds, and the borrower story into a cleaner lender-ready package.', icon: PackageCheck, href: '/loan-packaging-demo', label: 'Preview packaging', id: 'loan_guides_service_packaging' },
+              { title: 'Loan brokering', text: 'When you want lender help too, use the package as the base for more focused lender outreach.', icon: Handshake, href: '/loan-brokering', label: 'Compare lender help', id: 'loan_guides_service_brokering' },
             ].map((card) => (
               <div key={card.title} className="rounded-[2rem] border border-white/10 bg-white/10 p-6 backdrop-blur">
                 <card.icon className="h-7 w-7 text-cyan-200" />
