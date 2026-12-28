@@ -27,6 +27,7 @@ import {
   type BorrowerReadinessResult,
 } from '@/lib/borrower-readiness';
 import { DEFAULT_REQUIREMENT_ROWS, documentRequirementMatchesLoanPurpose, normalizeLoanPurpose } from '@/lib/loan-packaging/constants';
+import { getTemplateServicePagePath } from '@/lib/template-offers';
 import BorrowerReadinessPanel from './BorrowerReadinessPanel';
 import BorrowerRequestSnapshot from './BorrowerRequestSnapshot';
 import LoanJourneyPhaseNav, { type LoanJourneyPhase } from './LoanJourneyPhaseNav';
@@ -133,7 +134,15 @@ function LockedDocumentsPreview({ loanPurpose, canAccessTemplates = false }: { l
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-black text-slate-950">{requirement.display_name}</p>
-                  {requirement.template_key ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-emerald-800">Guided template included</span> : null}
+                  {requirement.template_key ? (
+                    <Link
+                      href={getTemplateServicePagePath(requirement.template_key)}
+                      aria-label={`View guided template for ${requirement.display_name}`}
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-200"
+                    >
+                      View guided template <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  ) : null}
                 </div>
                 <p className="mt-1 text-sm leading-5 text-slate-600">{requirement.description}</p>
               </div>

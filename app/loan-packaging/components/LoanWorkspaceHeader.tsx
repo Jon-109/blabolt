@@ -7,10 +7,11 @@ type Props = {
   completed: number;
   total: number;
   demo?: boolean;
+  embedded?: boolean;
 };
 
-export default function LoanWorkspaceHeader({ headingClassName = 'font-black', nextWorkflowAction, percent, completed, total, demo }: Props) {
-  const Title = demo ? 'h3' : 'h1';
+export default function LoanWorkspaceHeader({ headingClassName = 'font-black', nextWorkflowAction, percent, completed, total, demo, embedded }: Props) {
+  const Title = embedded ? 'h3' : 'h1';
   return (
     <section className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-slate-100">
       <div className="absolute inset-0 opacity-20 bg-[linear-gradient(135deg,_#ffffff20_0%,_transparent_55%)]" />

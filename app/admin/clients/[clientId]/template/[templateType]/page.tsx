@@ -1,14 +1,18 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/supabase/helpers/client';
+import { buildIncomeStatementFormFromPreset, getIncomeStatementPresetByRequirementKey, matchesIncomeStatementPreset } from '@/lib/templates/income-statement-presets';
 
 type AnyRow = Record<string, unknown>;
 
 export default function AdminClientTemplatePage() {
   const router = useRouter();
-  const embedded = useSearchParams().get('embedded') === '1';
+  const search = useSearchParams();
+  const embedded = search.get('embedded') === '1';
+  const requestedId = search.get('submissionId');
+  const requirementKey = search.get('requirementKey');
   const params = useParams<{ clientId: string; templateType: string }>();
   const clientId = params?.clientId;
   const templateType = params?.templateType;
@@ -19,6 +23,7 @@ export default function AdminClientTemplatePage() {
   const [editorJson, setEditorJson] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
     const { data } = await supabase.auth.getSession();
@@ -26,7 +31,8 @@ export default function AdminClientTemplatePage() {
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 
-  const load = async () => {
+  const load = useCallback(async (preferredId = requestedId) => {
+    setLoaded(false);
     setErrorMessage(null);
     try {
       const headers = await getAuthHeaders();
@@ -44,29 +50,26 @@ export default function AdminClientTemplatePage() {
       const rows = (json.submissions || []) as AnyRow[];
       setSubmissions(rows);
 
-      if (rows.length > 0) {
-        const firstId = String(rows[0]?.id || '');
-        setSelectedSubmissionId(firstId);
-        setEditorJson(JSON.stringify(rows[0]?.form_data || {}, null, 2));
-      }
+      const preset = templateType === 'income_statement' && getIncomeStatementPresetByRequirementKey(requirementKey);
+      const selected = preferredId ? rows.find(row => row.id === preferredId)
+        : preset ? rows.find(row => matchesIncomeStatementPreset(row.form_data, preset)) : rows[0];
+      if (preferredId && !selected) throw new Error('This draft is no longer available. Refresh the checklist.');
+      setSelectedSubmissionId(String(selected?.id ?? ''));
+      setEditorJson(JSON.stringify(selected?.form_data ?? (preset ? buildIncomeStatementFormFromPreset(preset) : {}), null, 2));
+      setLoaded(true);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to load data');
     }
-  };
+  }, [clientId, templateType, requestedId, requirementKey]);
 
   useEffect(() => {
     if (clientId && templateType) {
       void load();
     }
-  }, [clientId, templateType]);
-
-  const selectedSubmission = useMemo(
-    () => submissions.find((row) => String(row.id) === selectedSubmissionId),
-    [submissions, selectedSubmissionId],
-  );
+  }, [clientId, templateType, load]);
 
   const save = async () => {
-    if (!selectedSubmissionId) return;
+    if (!loaded || isSaving) return;
 
     setIsSaving(true);
     setErrorMessage(null);
@@ -82,7 +85,9 @@ export default function AdminClientTemplatePage() {
       const res = await fetch(`/api/admin/clients/${clientId}/template`, {
         method: 'PATCH',
         headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ submissionId: selectedSubmissionId, formData: parsed }),
+        body: JSON.stringify(selectedSubmissionId
+          ? { submissionId: selectedSubmissionId, formData: parsed }
+          : { templateType, formData: parsed }),
       });
 
       const json = await res.json().catch(() => ({}));
@@ -90,7 +95,7 @@ export default function AdminClientTemplatePage() {
         throw new Error(json.error || 'Failed to save');
       }
 
-      await load();
+      await load(json.submission.id);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to save');
     } finally {
@@ -105,11 +110,12 @@ export default function AdminClientTemplatePage() {
         <h1 className="text-2xl font-bold text-slate-900">{clientName} • {templateType.replaceAll('_', ' ')}</h1>
         {errorMessage ? <div className="mt-2 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{errorMessage}</div> : null}
 
-        {submissions.length === 0 ? (
-          <div className="mt-4 rounded border border-slate-200 bg-white p-4 text-sm text-slate-600">No submissions yet for this template.</div>
+        {!loaded ? (
+          !errorMessage && <p role="status">Loading template...</p>
         ) : (
           <div className="mt-4 grid gap-3 md:grid-cols-[260px_1fr]">
             <div className="rounded border border-slate-200 bg-white p-2">
+              {!selectedSubmissionId && <p className="p-2 text-sm font-bold">New client draft</p>}
               {submissions.map((row) => (
                 <button
                   key={String(row.id)}
@@ -131,8 +137,8 @@ export default function AdminClientTemplatePage() {
                 rows={22}
                 className="w-full rounded border border-slate-200 p-2 font-mono text-xs"
               />
-              <button disabled={isSaving || !selectedSubmission} onClick={() => void save()} className="mt-2 rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
-                Save Changes
+              <button disabled={isSaving} onClick={() => void save()} className="mt-2 rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+                {isSaving ? 'Saving...' : selectedSubmissionId ? 'Save Changes' : 'Create Draft'}
               </button>
             </div>
           </div>

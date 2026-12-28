@@ -47,6 +47,7 @@ export async function GET(
     .select('*')
     .eq('user_id', client.user_id)
     .eq('template_type', templateType.data)
+    .is('archived_at', null)
     .order('updated_at', { ascending: false });
 
   if (error) {
@@ -60,10 +61,11 @@ export async function GET(
   });
 }
 
-const updateSchema = z.object({
-  submissionId: z.string().uuid(),
-  formData: z.record(z.string(), z.unknown()),
-});
+const formData = z.record(z.string(), z.unknown());
+const updateSchema = z.union([
+  z.object({ submissionId: z.string().uuid(), formData }).strict(),
+  z.object({ templateType: templateTypeSchema, formData }).strict(),
+]);
 
 export async function PATCH(
   req: NextRequest,
@@ -89,13 +91,18 @@ export async function PATCH(
     return NextResponse.json({ error: 'Client not found or not linked to user.' }, { status: 404 });
   }
 
-  const { data, error } = await admin
-    .from('template_submissions')
-    .update({ form_data: parsed.data.formData, updated_at: new Date().toISOString() })
-    .eq('id', parsed.data.submissionId)
-    .eq('user_id', client.user_id)
-    .select('*')
-    .single();
+  const submissions = admin.from('template_submissions');
+  const query = 'submissionId' in parsed.data
+    ? submissions.update({ form_data: parsed.data.formData, updated_at: new Date().toISOString() })
+        .eq('id', parsed.data.submissionId)
+        .eq('user_id', client.user_id)
+        .is('archived_at', null)
+    : submissions.insert({
+        user_id: client.user_id,
+        template_type: parsed.data.templateType,
+        form_data: parsed.data.formData,
+      });
+  const { data, error } = await query.select('*').single();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

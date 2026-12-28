@@ -13,6 +13,7 @@ import { sendDocumentRequestSubmittedEmail } from '@/lib/server/partner-notifica
 import { isFinancialExtractionFile, isFinancialExtractionRequirementKey, runPartnerFinancialExtraction } from '@/lib/server/partner-financial-extraction';
 import { getPartnerWorkspaceSettingsForBorrower } from '@/lib/server/partner-workspace-settings';
 import { hashUploadFileContent, validateUploadFileContent } from '@/lib/server/upload-validation';
+import { CUSTOM_UPLOAD_ALLOWED_MIME_TYPES, getEffectiveMimeType } from '@/lib/loan-packaging/upload-types';
 
 export const runtime = 'nodejs';
 
@@ -40,30 +41,6 @@ function slugifyCustomDocumentName(value: string): string {
 }
 
 const CUSTOM_UPLOAD_REQUIREMENT_KEY = '__custom__';
-const CUSTOM_UPLOAD_ALLOWED_MIME_TYPES = [
-  'application/pdf',
-  'image/png',
-  'image/jpeg',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-];
-
-function getEffectiveMimeType(file: File): string {
-  if (file.type) {
-    return file.type.toLowerCase();
-  }
-
-  const extension = file.name.split('.').pop()?.toLowerCase();
-  return {
-    pdf: 'application/pdf',
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    txt: 'text/plain',
-    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  }[extension ?? ''] ?? 'application/octet-stream';
-}
 
 function buildRequirementSlotMetadata(requirementKey: string) {
   const nowYear = new Date().getFullYear();

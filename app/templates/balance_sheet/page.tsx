@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/supabase/helpers/client';
@@ -12,7 +12,8 @@ import { Textarea } from '@/app/(components)/ui/textarea';
 import { FormField } from '@/app/(components)/templates/shared/FormField';
 import CurrencyInput from '@/app/(components)/templates/shared/CurrencyInput';
 import PdfGenerationOverlay from '@/app/(components)/templates/shared/PdfGenerationOverlay';
-import TemplateHeroProgressBar from '@/app/(components)/templates/shared/TemplateHeroProgressBar';
+import { useDraftAutosave } from '@/app/(components)/templates/shared/useDraftAutosave';
+import TemplateActions from '@/app/(components)/templates/shared/TemplateActions';
 import TemplatePageShell from '@/app/(components)/templates/shared/TemplatePageShell';
 import BalanceSheetSvgTemplate from '@/app/(components)/templates/BalanceSheetSvgTemplate';
 import { checkUserTemplateAccess } from '@/lib/templates/access';
@@ -379,7 +380,6 @@ export default function BalanceSheetFormPage() {
     [calculatedRetainedEarnings, form],
   );
 
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadSubmissions = useCallback(async (userId: string) => {
     const { data, error } = await supabase
@@ -571,12 +571,7 @@ export default function BalanceSheetFormPage() {
     }
   }, [formWithCalculatedRetainedEarnings, loadSubmissions, pathname, router, searchParams, submissionId, submissions.length, user]);
 
-  const queueSave = useCallback(() => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      void saveDraft();
-    }, 1200);
-  }, [saveDraft]);
+  const { queueSave } = useDraftAutosave(saveDraft, requestedSubmissionId, 1200);
 
   const validateForm = () => {
     try {
@@ -837,7 +832,7 @@ export default function BalanceSheetFormPage() {
     () => getBalanceSheetProgress(form, { reviewConfirmed: previewConfirmed }),
     [form, previewConfirmed],
   );
-  const { percent: progressPercent, completedRequiredItems, totalRequiredItems, allDataFieldsComplete } = balanceSheetProgress;
+  const { allDataFieldsComplete } = balanceSheetProgress;
   const allSectionsComplete = allDataFieldsComplete;
   const reviewReadyForPdf = allSectionsComplete && previewConfirmed;
 
@@ -859,8 +854,8 @@ export default function BalanceSheetFormPage() {
   return (
     <TemplatePageShell
       title={pageTitle}
-      subtitle="Small-business lender format for companies under $10M annual revenue."
-      description="Clean, guided input with only the context that matters so owners can finish quickly with confidence."
+      subtitle="Use balances from the same date for assets, liabilities and equity."
+      description="For businesses with annual revenue under $10 million."
       compactHero
       metricLabel="Balance Sheet Snapshot"
       metricValue=""
@@ -889,12 +884,16 @@ export default function BalanceSheetFormPage() {
       }
       statusLabel={statusLabel}
       statusTone={statusTone}
-      fullWidthBelowHero={
-        <TemplateHeroProgressBar
-          label={`Form progress: ${completedRequiredItems} of ${totalRequiredItems} required items completed`}
-          percent={progressPercent}
-        />
-      }
+      navigation={{
+        sections: STEPS.map(({ title, id }) => ({ title, ...balanceSheetProgress.sections.find((section) => section.id === id)! })),
+        percent: balanceSheetProgress.percent,
+        activeIndex: activeStepIndex,
+        onSelect: (index) => {
+          setLocalMessage(null);
+          const next = STEPS[index];
+          if (next) setActiveStep(next.id);
+        },
+      }}
     >
       {localMessage ? (
         <section className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -903,58 +902,7 @@ export default function BalanceSheetFormPage() {
       ) : null}
 
       <section className={sectionCardClassName}>
-        <div className="mb-3 md:hidden">
-          <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {STEPS.map((step, idx) => {
-              const active = step.id === activeStep;
-              const done = idx < activeStepIndex;
-              return (
-                <button
-                  key={`mobile-${step.id}`}
-                  type="button"
-                  onClick={() => setActiveStep(step.id)}
-                  className={`flex-none whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : done
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                      : 'border-slate-300 bg-white text-slate-700'
-                  }`}
-                >
-                  {done && !active ? '✓ ' : ''}
-                  {step.title}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="mb-4 hidden gap-3 md:grid md:grid-cols-[1.2fr_1.15fr_1.22fr_1.22fr_1.42fr_0.86fr_1.18fr]">
-          {STEPS.map((step, idx) => {
-            const active = step.id === activeStep;
-            const done = idx < activeStepIndex;
-            return (
-              <button
-                key={step.id}
-                type="button"
-                onClick={() => setActiveStep(step.id)}
-                className={`min-w-0 rounded-xl border px-3 py-2 text-left transition-colors ${
-                  active
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : done
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                <div className="text-xs font-semibold uppercase tracking-wide">{active ? 'Current' : done ? 'Complete' : 'Pending'}</div>
-                <div className={`font-semibold ${step.id === 'longterm_liabilities' ? 'whitespace-nowrap text-[0.95rem]' : 'text-sm'}`}>
-                  {step.title}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
+        {activeStep === 'snapshot' && <h2 className="mb-5 text-xl font-semibold">Business Snapshot</h2>}
         {activeStep === 'snapshot' ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField label="Business legal name" required help="Use the exact legal entity name from tax returns or formation documents." error={errors['businessInfo.legalName']}>
@@ -1911,10 +1859,10 @@ export default function BalanceSheetFormPage() {
             <div className="space-y-2">
               <h2 className="text-lg font-semibold text-slate-900">Review & Notes</h2>
               <p className="text-sm text-slate-600">
-                Review the totals below to make sure everything looks reasonable for {asOfLongDate}.
+                {allSectionsComplete ? `Check your balances as of ${asOfLongDate}.` : 'Finish the incomplete sections before confirming this statement.'}
               </p>
               <p className="text-xs text-slate-500">
-                Retained earnings is auto-calculated as the balancing line. If that number looks unusual, something may have been missed or entered in the wrong section.
+                We calculate retained earnings from the other balances. If the result looks off, check your entries against your books.
               </p>
             </div>
 
@@ -2066,71 +2014,25 @@ export default function BalanceSheetFormPage() {
                 <input
                   type="checkbox"
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-400"
+                  disabled={!allSectionsComplete}
                   checked={previewConfirmed}
                   onChange={(event) => setPreviewConfirmed(event.target.checked)}
                 />
-                <span>I have reviewed this preview and confirm everything looks accurate before generating the PDF.</span>
+                <span>I’ve reviewed this statement and confirm it’s accurate.</span>
               </label>
             </div>
           </div>
         ) : null}
 
       </section>
-      <section className={`${sectionCardClassName} sticky bottom-0 z-30 border-t-2 border-slate-200 bg-white/95 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 backdrop-blur`}>
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-600">Changes save automatically as you type. No manual save needed.</p>
-            <div className={`text-sm font-semibold ${allSectionsComplete ? 'text-emerald-700' : 'text-amber-700'}`}>
-              {allSectionsComplete ? (previewConfirmed ? 'Preview confirmed. Generate PDF when ready.' : 'Review the preview and confirm accuracy to enable Generate PDF.') : 'Continue to the next step when ready.'}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleBackStep}
-                disabled={!canGoBack}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Back
-              </button>
-            </div>
-            <div className="flex items-center gap-4">
-              {pdfUrl ? (
-                <a
-                  href={pdfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm font-medium text-blue-700 underline hover:text-blue-900"
-                >
-                  Open PDF
-                </a>
-              ) : null}
-              {canGoNext ? (
-                <button
-                  type="button"
-                  onClick={handleContinueStep}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                >
-                  Continue
-                </button>
-              ) : null}
-              {allSectionsComplete ? (
-                <button
-                  type="button"
-                  onClick={onGenerate}
-                  className={`rounded-lg px-5 py-2 text-sm font-semibold text-white ${
-                    reviewReadyForPdf ? 'bg-slate-900 hover:bg-slate-800' : 'bg-slate-400 hover:bg-slate-500'
-                  }`}
-                  disabled={!reviewReadyForPdf || loading}
-                >
-                  {loading ? 'Generating PDF...' : 'Generate PDF'}
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </section>
+      <TemplateActions
+        status={statusLabel}
+        pdfUrl={pdfUrl}
+        onBack={canGoBack ? handleBackStep : undefined}
+        onNext={canGoNext ? handleContinueStep : onGenerate}
+        nextLabel={canGoNext ? 'Continue' : loading ? 'Generating...' : 'Generate PDF'}
+        disabled={loading || (!canGoNext && !reviewReadyForPdf)}
+      />
       {loading ? <PdfGenerationOverlay templateLabel="balance sheet" /> : null}
     </TemplatePageShell>
   );

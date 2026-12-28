@@ -1,5 +1,7 @@
 import type { IncomeStatementData } from './types';
 
+import { completionPercent, countFields } from './section-progress';
+
 export type IncomeStatementStepId = 'statement_period' | 'revenue' | 'cogs' | 'expenses' | 'review';
 
 export type IncomeStatementRequiredFieldDescriptor = {
@@ -14,7 +16,11 @@ export const INCOME_STATEMENT_REQUIRED_FIELDS_BY_STEP: Array<{
 }> = [
   {
     stepId: 'statement_period',
-    fields: [{ path: 'businessInfo.name', label: 'Business Name', type: 'text' }],
+    fields: [
+      { path: 'businessInfo.name', label: 'Business Name', type: 'text' },
+      { path: 'statementType', label: 'Statement Type', type: 'text' },
+      { path: 'periodEnd', label: 'Period End Date', type: 'text' },
+    ],
   },
   {
     stepId: 'revenue',
@@ -97,22 +103,18 @@ export function getIncomeStatementProgress(
 ) {
   const reviewConfirmed = Boolean(options?.reviewConfirmed);
   const hasPdf = Boolean(options?.hasPdf);
-  const dataFieldGroups = INCOME_STATEMENT_REQUIRED_FIELDS_BY_STEP.filter((entry) => entry.stepId !== 'review');
-  const dataFields = dataFieldGroups.flatMap((entry) => entry.fields);
-  const totalDataFields = dataFields.length;
-  const completedDataFields = dataFields.filter((field) => isIncomeStatementFieldComplete(form, field)).length;
-  const allDataFieldsComplete = completedDataFields === totalDataFields;
   const reviewComplete = reviewConfirmed || hasPdf;
-
-  const percent =
-    reviewComplete && allDataFieldsComplete
-      ? 100
-      : totalDataFields === 0
-      ? 0
-      : Math.max(0, Math.min(99, Math.round((completedDataFields / totalDataFields) * 99)));
+  const sections = INCOME_STATEMENT_REQUIRED_FIELDS_BY_STEP.map(({ fields }) =>
+    countFields(fields.map((field) => isIncomeStatementFieldComplete(form, field, { reviewConfirmed: reviewComplete }))),
+  );
+  const data = sections.slice(0, -1);
+  const totalDataFields = data.reduce((sum, section) => sum + section.total, 0);
+  const completedDataFields = data.reduce((sum, section) => sum + section.answered, 0);
+  const allDataFieldsComplete = completedDataFields === totalDataFields;
 
   return {
-    percent,
+    sections,
+    percent: completionPercent(sections),
     totalDataFields,
     completedDataFields,
     totalRequiredItems: totalDataFields + 1,

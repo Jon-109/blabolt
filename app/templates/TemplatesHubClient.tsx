@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowRight, BriefcaseBusiness, CircleCheck, UserRound } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, UserRound } from 'lucide-react';
 import { supabase } from '@/supabase/helpers/client';
 import { deriveBalanceSheetDashboardMeta, deriveBalanceSheetTitle } from '@/lib/templates/balance-sheet-labels';
 import { getBalanceSheetProgress } from '@/lib/templates/balance-sheet-progress';
@@ -54,7 +54,7 @@ const templates: TemplateHubItem[] = [
   {
     slug: 'balance_sheet',
     title: 'Balance Sheet',
-    description: 'Lender-ready snapshot of assets, liabilities, and equity.',
+    description: 'Show what your business owns and owes on a specific date.',
     compactDescription: 'Assets, liabilities, equity.',
     time: '5-10 min',
     category: 'Business',
@@ -62,7 +62,7 @@ const templates: TemplateHubItem[] = [
   {
     slug: 'income_statement',
     title: 'Income Statement',
-    description: 'Clear profit-and-loss view with revenue and expense breakdown.',
+    description: 'Compare revenue and expenses to calculate profit or loss.',
     compactDescription: 'Profit and loss view.',
     time: '8-12 min',
     category: 'Business',
@@ -70,7 +70,7 @@ const templates: TemplateHubItem[] = [
   {
     slug: 'business_debt_summary',
     title: 'Business Debt Summary',
-    description: 'Detailed breakdown of your business debt obligations and payment for them.',
+    description: 'List business loans, credit lines and monthly payments.',
     compactDescription: 'All business debt obligations.',
     time: '8-12 min',
     category: 'Business',
@@ -78,7 +78,7 @@ const templates: TemplateHubItem[] = [
   {
     slug: 'personal_financial_statement',
     title: 'SBA Form 413 Personal Financial Statement',
-    description: 'Guided current SBA Form 413 with secure saves, validation, e-signature, and lender-ready PDF output.',
+    description: 'Report your assets, debts and income, then sign SBA Form 413.',
     compactDescription: 'Current SBA Form 413.',
     time: '10-15 min',
     category: 'Personal',
@@ -86,7 +86,7 @@ const templates: TemplateHubItem[] = [
   {
     slug: 'personal_debt_summary',
     title: 'Personal Debt Summary',
-    description: 'Organized list of personal debts, balances, and monthly obligations.',
+    description: 'List your personal debts, balances and monthly payments.',
     compactDescription: 'Personal debts and payments.',
     time: '5-8 min',
     category: 'Personal',
@@ -226,25 +226,6 @@ function mapProgressLabel(progress: number): string {
     return 'Started';
   }
   return 'Not Started';
-}
-
-function getBusinessStatementSubtitle(templateSlug: TemplateType): string | null {
-  if (templateSlug === 'balance_sheet') {
-    return 'Shows what the business owns and owes as of one date, so lenders can quickly judge financial strength and leverage.';
-  }
-  if (templateSlug === 'income_statement') {
-    return 'Shows revenue, expenses, and profit for a period, so lenders can evaluate cash generation and repayment capacity.';
-  }
-  if (templateSlug === 'business_debt_summary') {
-    return 'Organizes every business debt payment in one schedule, so lenders can quickly assess total debt burden and monthly obligations.';
-  }
-  if (templateSlug === 'personal_debt_summary') {
-    return 'Summarizes personal debt balances and payments, so lenders can evaluate guarantor obligations and repayment pressure.';
-  }
-  if (templateSlug === 'personal_financial_statement') {
-    return 'Provides a full guarantor net-worth snapshot of assets, liabilities, and income, which lenders use to evaluate personal strength and support.';
-  }
-  return null;
 }
 
 function sanitizeSingleInstanceStatementLabel(rawLabel: unknown, shouldStripSingleTag: boolean): string | null {
@@ -552,12 +533,9 @@ export default function TemplatesHub() {
         <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="max-w-3xl space-y-2.5">
-              <p className="inline-flex items-center rounded-full border border-blue-300/40 bg-blue-300/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em]">
-                Guided Financial Templates
-              </p>
-              <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">Build lender-grade documents faster</h1>
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">Financial templates</h1>
               <p className="text-sm text-slate-300 sm:text-base">
-                Complete Business and Personal sections with clear, structured templates.
+                Start a statement or pick up where you left off. Review your entries before generating a PDF.
               </p>
             </div>
 
@@ -583,7 +561,7 @@ export default function TemplatesHub() {
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
         {source === 'loan-packaging' ? (
           <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 flex items-center justify-between gap-3">
-            <span>Opened from Loan Packaging. Complete templates, then return to continue checklist uploads.</span>
+            <span>Return to your loan package when you finish these templates.</span>
             <Link
               href={loanRequestId ? `/loan-packaging?loanRequestId=${loanRequestId}` : '/loan-packaging'}
               className="inline-flex items-center rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
@@ -597,7 +575,7 @@ export default function TemplatesHub() {
           <div className="mb-3 flex items-center justify-between">
             <div className="inline-flex items-center gap-2">
               <BriefcaseBusiness className="h-4 w-4 text-slate-700" />
-              <h2 className="text-lg font-semibold text-slate-900 sm:text-xl">Business Section</h2>
+              <h2 className="text-lg font-semibold text-slate-900 sm:text-xl">Business</h2>
             </div>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
               3 templates
@@ -641,7 +619,6 @@ export default function TemplatesHub() {
                   formData.statementLabel,
                   shouldStripSingleTag,
                 );
-                const statementSubtitle = getBusinessStatementSubtitle(template.slug);
                 const cardTitle =
                   template.slug === 'balance_sheet' && submission
                     ? deriveBalanceSheetTitle(formData)
@@ -656,7 +633,7 @@ export default function TemplatesHub() {
                     : null;
                 const cardSubtitle =
                   isMulti && submission
-                    ? statementSubtitle || savedStatementLabel || `${template.title}${sequenceLabel}`
+                    ? savedStatementLabel || `${template.title}${sequenceLabel}`
                     : template.description;
                 const periodHint =
                   typeof formData.asOfDate === 'string'
@@ -763,7 +740,7 @@ export default function TemplatesHub() {
           <div className="mb-3 flex items-center justify-between">
             <div className="inline-flex items-center gap-2">
               <UserRound className="h-4 w-4 text-slate-700" />
-              <h2 className="text-lg font-semibold text-slate-900 sm:text-xl">Personal Section</h2>
+              <h2 className="text-lg font-semibold text-slate-900 sm:text-xl">Personal</h2>
             </div>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
               2 templates
@@ -792,7 +769,6 @@ export default function TemplatesHub() {
                 const slotLabel = submission?.template_slot ?? index + 1;
                 const showSequenceLabel = isMulti && templateSubmissions.length > 1 && Boolean(submission);
                 const sequenceLabel = showSequenceLabel ? ` #${slotLabel}` : '';
-                const statementSubtitle = getBusinessStatementSubtitle(template.slug);
 
                 return (
                   <div
@@ -804,8 +780,8 @@ export default function TemplatesHub() {
                       <span className="text-[11px] font-medium text-slate-500">{template.time}</span>
                     </div>
 
-                    <p className="mt-1.5 hidden text-xs leading-5 text-slate-600 sm:block">{statementSubtitle || template.description}</p>
-                    <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:hidden">{statementSubtitle || template.compactDescription}</p>
+                    <p className="mt-1.5 hidden text-xs leading-5 text-slate-600 sm:block">{template.description}</p>
+                    <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:hidden">{template.compactDescription}</p>
 
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
                       <div
@@ -876,13 +852,6 @@ export default function TemplatesHub() {
                 );
               });
             })}
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-sm sm:p-5">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <CircleCheck className="h-4 w-4 text-emerald-600" />
-            Progress updates automatically as you fill template fields.
           </div>
         </section>
       </main>

@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import CurrencyInput from '@/app/(components)/templates/shared/CurrencyInput';
 import FormField from '@/app/(components)/templates/shared/FormField';
 import PdfGenerationOverlay from '@/app/(components)/templates/shared/PdfGenerationOverlay';
+import { useDraftAutosave } from '@/app/(components)/templates/shared/useDraftAutosave';
+import TemplateActions from '@/app/(components)/templates/shared/TemplateActions';
 import TemplatePageShell from '@/app/(components)/templates/shared/TemplatePageShell';
 import PersonalDebtSummarySvgTemplate from '@/app/(components)/templates/PersonalDebtSummarySvgTemplate';
 import { checkUserTemplateAccess } from '@/lib/templates/access';
@@ -135,7 +137,7 @@ const OTHER_DEBT_TYPES = [
 type OtherDebtTypeKey = (typeof OTHER_DEBT_TYPES)[number]['key'];
 type PersonalDebtUiState = {
   selectedCounts?: Partial<Record<PersonalDebtCategoryId, number>>;
-  otherDebtSelections?: Record<OtherDebtTypeKey, boolean>;
+  otherDebtSelections?: Partial<Record<OtherDebtTypeKey, boolean>>;
   customOtherDebtDecision?: 'unset' | 'yes' | 'no';
   customOtherDebtCount?: number;
   activeCategoryIndex?: number;
@@ -161,8 +163,6 @@ const createPersonalDebt = (category: PersonalDebtCategoryId): PersonalDebtSumma
   creditor: '',
   accountNumber: '',
   originalAmount: 0,
-  currentBalance: 0,
-  monthlyPayment: 0,
   creditLimit: undefined,
   interestRate: undefined,
   maturityDate: '',
@@ -183,14 +183,10 @@ export default function PersonalDebtSummaryFormPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [selectedCounts, setSelectedCounts] = useState<Partial<Record<PersonalDebtCategoryId, number>>>({});
-  const [otherDebtSelections, setOtherDebtSelections] = useState<Record<OtherDebtTypeKey, boolean>>({
-    personalLoan: false,
-    medicalDebt: false,
-    taxDebt: false,
-    familyLoan: false,
-  });
+  const [otherDebtSelections, setOtherDebtSelections] = useState<Partial<Record<OtherDebtTypeKey, boolean>>>({});
   const [customOtherDebtDecision, setCustomOtherDebtDecision] = useState<'unset' | 'yes' | 'no'>('unset');
   const [customOtherDebtCount, setCustomOtherDebtCount] = useState(0);
+  const [editingInfo, setEditingInfo] = useState(false);
   const [activeCategoryIndex, setActiveCategoryIndex] = useState(0);
   const [personalInfoCollapsed, setPersonalInfoCollapsed] = useState(false);
   const [inlineCategoryNotice, setInlineCategoryNotice] = useState<string | null>(null);
@@ -299,20 +295,12 @@ export default function PersonalDebtSummaryFormPage() {
 
     return () => {
       isActive = false;
-      if (saveTimer.current) clearTimeout(saveTimer.current);
     };
   }, [pathname, requestedSubmissionId, router]);
 
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const personalInfoCardRef = useRef<HTMLElement | null>(null);
-  const personalInfoSectionRef = useRef<HTMLDivElement | null>(null);
   const personalNameInputRef = useRef<HTMLInputElement | null>(null);
   const debtSectionRef = useRef<HTMLElement | null>(null);
-  const queueSave = () => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(saveDraft, 1200);
-  };
-
   const saveDraft = async (): Promise<string | null> => {
     if (!user) return submissionId;
     const formDataToSave: PersonalDebtSummaryData & { uiState: PersonalDebtUiState } = {
@@ -368,6 +356,8 @@ export default function PersonalDebtSummaryFormPage() {
     }
   };
 
+  const { queueSave } = useDraftAutosave(saveDraft, requestedSubmissionId, 1200);
+
   const validateForm = () => {
     try {
       PersonalDebtSummarySchema.parse(form);
@@ -395,7 +385,7 @@ export default function PersonalDebtSummaryFormPage() {
           debtSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       }
-      setInlineCategoryNotice('Complete this category first, then continue. We moved you to the next required section.');
+      setInlineCategoryNotice('Fill in the missing details in this category.');
       return;
     }
     setInlineCategoryNotice(null);
@@ -447,8 +437,12 @@ export default function PersonalDebtSummaryFormPage() {
     }
   };
   const openSubmitPreview = () => {
-    if (!form.personalInfo.name.trim()) {
-      setErrors((prev) => ({ ...prev, 'personalInfo.name': 'Name is required' }));
+    if (!isPersonalInfoComplete) {
+      setErrors((prev) => ({
+        ...prev,
+        'personalInfo.name': form.personalInfo.name.trim() ? '' : 'Enter your name.',
+        asOfDate: form.asOfDate ? '' : 'Choose a date for these balances.',
+      }));
       setPersonalInfoCollapsed(false);
       requestAnimationFrame(() => {
         personalInfoCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -466,7 +460,7 @@ export default function PersonalDebtSummaryFormPage() {
           debtSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       }
-      setInlineCategoryNotice('Complete this category first, then continue. We moved you to the next required section.');
+      setInlineCategoryNotice('Fill in the missing details in this category.');
       return;
     }
     setInlineCategoryNotice(null);
@@ -518,7 +512,7 @@ export default function PersonalDebtSummaryFormPage() {
     queueSave();
   };
 
-  const syncOtherDebtState = (nextSelections: Record<OtherDebtTypeKey, boolean>, nextCustomCount: number) => {
+  const syncOtherDebtState = (nextSelections: typeof otherDebtSelections, nextCustomCount: number) => {
     const selectedLabels = OTHER_DEBT_TYPES.filter((type) => nextSelections[type.key]).map((type) => type.label);
     const count = selectedLabels.length + nextCustomCount;
     setSelectedCounts((prev) => ({ ...prev, other_debt: count }));
@@ -555,11 +549,9 @@ export default function PersonalDebtSummaryFormPage() {
   };
 
   const setOtherDebtSelection = (key: OtherDebtTypeKey, value: boolean) => {
-    setOtherDebtSelections((prev) => {
-      const next = { ...prev, [key]: value };
-      syncOtherDebtState(next, customOtherDebtCount);
-      return next;
-    });
+    const next = { ...otherDebtSelections, [key]: value };
+    setOtherDebtSelections(next);
+    syncOtherDebtState(next, customOtherDebtCount);
   };
 
   const setCustomOtherDebtEnabled = (enabled: boolean) => {
@@ -571,11 +563,9 @@ export default function PersonalDebtSummaryFormPage() {
 
   const addCustomOtherDebtLabel = () => {
     setCustomOtherDebtDecision('yes');
-    setCustomOtherDebtCount((prev) => {
-      const next = prev + 1;
-      syncOtherDebtState(otherDebtSelections, next);
-      return next;
-    });
+    const next = customOtherDebtCount + 1;
+    setCustomOtherDebtCount(next);
+    syncOtherDebtState(otherDebtSelections, next);
   };
 
   const updateDebt = (categoryId: PersonalDebtCategoryId, indexWithinCategory: number, patch: Partial<PersonalDebtSummaryData['debts'][number]>) => {
@@ -586,8 +576,8 @@ export default function PersonalDebtSummaryFormPage() {
         seen += 1;
         if (seen !== indexWithinCategory) return debt;
         const merged = { ...debt, ...patch };
-        if (patch.currentBalance !== undefined && patch.originalAmount === undefined) {
-          merged.originalAmount = patch.currentBalance;
+        if ('currentBalance' in patch && patch.originalAmount === undefined) {
+          merged.originalAmount = patch.currentBalance ?? 0;
         }
         return merged;
       });
@@ -649,32 +639,10 @@ export default function PersonalDebtSummaryFormPage() {
     return grouped;
   }, [form.debts]);
 
-  const isDebtFilled = (category: PersonalDebtCategory, debt: PersonalDebtSummaryData['debts'][number]) => {
-    if (!debt.creditor?.trim()) return false;
-    if ((debt.currentBalance ?? 0) < 0 || (debt.monthlyPayment ?? 0) < 0) return false;
-    if ((category.id === 'credit_cards' || category.id === 'line_of_credit') && (debt.creditLimit ?? 0) <= 0) return false;
-    return true;
-  };
-
-  const isCategoryComplete = (category: PersonalDebtCategory) => {
-    if (category.id === 'other_debt') {
-      if (customOtherDebtDecision === 'unset') return false;
-      if (customOtherDebtDecision === 'yes' && customOtherDebtCount === 0) return false;
-    }
-    const count = selectedCounts[category.id];
-    if (count === undefined) return false;
-    if (count === 0) return true;
-    const debts = debtsByCategory[category.id];
-    if (debts.length !== count) return false;
-    return debts.every((debt) => isDebtFilled(category, debt));
-  };
-
   const currentCategory = PERSONAL_DEBT_CATEGORIES[activeCategoryIndex];
   const currentCategoryDebts = currentCategory ? debtsByCategory[currentCategory.id] : [];
   const currentCount = currentCategory ? selectedCounts[currentCategory.id] : undefined;
-  const canContinueCurrent = currentCategory ? isCategoryComplete(currentCategory) : false;
-  const allCategoriesComplete = PERSONAL_DEBT_CATEGORIES.every((category) => isCategoryComplete(category));
-  const { completedCategoryCount, totalCategories, percent: completionPercent } = useMemo(
+  const progress = useMemo(
     () =>
       getPersonalDebtSummaryProgress({
         ...form,
@@ -688,6 +656,11 @@ export default function PersonalDebtSummaryFormPage() {
       }),
     [activeCategoryIndex, customOtherDebtCount, customOtherDebtDecision, form, otherDebtSelections, selectedCounts],
   );
+  const isCategoryComplete = (category: PersonalDebtCategory) =>
+    progress.categories.some((section) => section.id === category.id && section.answered === section.total);
+  const canContinueCurrent = currentCategory ? isCategoryComplete(currentCategory) : false;
+  const allCategoriesComplete = PERSONAL_DEBT_CATEGORIES.every(isCategoryComplete);
+  const showReview = allCategoriesComplete || activeCategoryIndex === PERSONAL_DEBT_CATEGORIES.length - 1;
   const handleContinueCategory = () => {
     if (!currentCategory) return;
     if (currentCategory.id !== 'other_debt' && currentCount === undefined) {
@@ -695,11 +668,13 @@ export default function PersonalDebtSummaryFormPage() {
       return;
     }
     if (!canContinueCurrent) {
-      setInlineCategoryNotice('Complete this category first, then continue.');
+      setInlineCategoryNotice('Enter the account name, balance, monthly payment and any required credit limit.');
       return;
     }
     setShowCountRequiredHint(false);
     setInlineCategoryNotice(null);
+    setEditingInfo(false);
+    setPersonalInfoCollapsed(isPersonalInfoComplete);
     setActiveCategoryIndex((prev) => Math.min(PERSONAL_DEBT_CATEGORIES.length - 1, prev + 1));
     requestAnimationFrame(() => {
       if (!debtSectionRef.current) return;
@@ -709,6 +684,8 @@ export default function PersonalDebtSummaryFormPage() {
   };
 
   const handleBackCategory = () => {
+    setEditingInfo(false);
+    setPersonalInfoCollapsed(isPersonalInfoComplete);
     setActiveCategoryIndex((prev) => Math.max(0, prev - 1));
     requestAnimationFrame(() => {
       if (!debtSectionRef.current) return;
@@ -760,12 +737,6 @@ export default function PersonalDebtSummaryFormPage() {
     );
   const overallUtilization = revolvingTotals.totalLimit > 0 ? (revolvingTotals.totalBalance / revolvingTotals.totalLimit) * 100 : null;
   const isPersonalInfoComplete = form.personalInfo.name.trim().length > 0 && Boolean(form.asOfDate);
-  const handlePersonalInfoSectionBlur = (event: React.FocusEvent<HTMLDivElement>) => {
-    if (!isPersonalInfoComplete) return;
-    const nextFocused = event.relatedTarget as Node | null;
-    if (nextFocused && event.currentTarget.contains(nextFocused)) return;
-    setPersonalInfoCollapsed(true);
-  };
   const handleEditPersonalInfo = () => {
     setPersonalInfoCollapsed(false);
     requestAnimationFrame(() => {
@@ -790,42 +761,40 @@ export default function PersonalDebtSummaryFormPage() {
     <TemplatePageShell
       title="Personal Debt Summary"
       subtitle=""
-      description="Complete each section to prepare a lender-ready personal debt summary."
-      metricLabel="Total Monthly Debt Service"
+      description="List each personal debt once. Choose 0 if you have no accounts in a category."
+      metricLabel="Monthly debt payments"
       metricValue={`$${formatCurrency(totals.monthlyPayment)}`}
       metricSubvalue={`${totals.accounts} accounts${overallUtilization !== null ? ` • ${overallUtilization.toFixed(1)}% utilization` : ''}`}
       statusLabel={statusLabel}
       statusTone={statusTone}
-      hideStatusOnMobile
-      hideMetricOnMobile
-      fullWidthBelowHero={
-        <section className="border-y border-sky-300/40 bg-gradient-to-r from-cyan-100/90 via-white to-emerald-100/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
-          <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-2.5 sm:px-6">
-            <div className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.18)]" />
-            <div className="min-w-0 flex-1">
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <div className="truncate text-xs font-semibold text-slate-900 sm:text-sm">
-                  Form completion: {completedCategoryCount}/{totalCategories} categories complete
-                </div>
-                <div className="text-xs font-bold text-slate-900 sm:text-sm">{completionPercent}%</div>
-              </div>
-              <div className="relative h-2 overflow-hidden rounded-full bg-slate-300/70">
-                <div
-                  className="h-full rounded-full bg-[linear-gradient(90deg,#0284c7_0%,#14b8a6_50%,#16a34a_100%)] shadow-[0_0_12px_rgba(20,184,166,0.35)] transition-all duration-500 ease-out"
-                  style={{ width: `${completionPercent}%` }}
-                />
-                <div className="pointer-events-none absolute inset-y-0 left-0 w-20 bg-gradient-to-r from-white/35 to-transparent" />
-              </div>
-            </div>
-          </div>
-        </section>
-      }
+      navigation={{
+        sections: [
+          { title: 'Personal Information', ...progress.info },
+          ...PERSONAL_DEBT_CATEGORIES.map(({ id, label }) => ({
+            title: label,
+            ...progress.categories.find((section) => section.id === id)!,
+          })),
+        ],
+        percent: progress.percent,
+        activeIndex: editingInfo ? 0 : activeCategoryIndex + 1,
+        onSelect: (index) => {
+          setInlineCategoryNotice(null);
+          setShowCountRequiredHint(false);
+          if (index === 0) {
+            handleEditPersonalInfo();
+            personalInfoCardRef.current?.scrollIntoView({ block: 'center' });
+            return;
+          }
+          setEditingInfo(false);
+          setPersonalInfoCollapsed(isPersonalInfoComplete);
+          setActiveCategoryIndex(index - 1);
+        },
+      }}
     >
 
-      <section ref={personalInfoCardRef} className={`${sectionCardClassName} ${personalInfoCollapsed ? '!py-3 sm:!py-3' : ''}`}>
+      <section ref={personalInfoCardRef} onFocus={() => setEditingInfo(true)} className={`${sectionCardClassName} ${personalInfoCollapsed ? '!py-3 sm:!py-3' : ''}`}>
         <div className={`${personalInfoCollapsed ? 'mb-0' : 'mb-4'} flex min-w-0 items-center justify-between gap-3`}>
           <h2 className="flex min-w-0 items-center text-lg font-bold text-gray-900 sm:text-xl">
-            <div className="mr-3 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-100">👤</div>
             <span className="truncate whitespace-nowrap">Personal Information</span>
             {isPersonalInfoComplete && <span className="ml-2 text-base text-emerald-600">✓</span>}
           </h2>
@@ -851,7 +820,7 @@ export default function PersonalDebtSummaryFormPage() {
             <div className="shrink-0 whitespace-nowrap text-right text-xs text-slate-600">As of {formatDisplayDate(form.asOfDate || '')}</div>
           </div>
         ) : (
-          <div ref={personalInfoSectionRef} onBlur={handlePersonalInfoSectionBlur} className="grid gap-6 md:grid-cols-2">
+          <div className="grid gap-6 md:grid-cols-2">
             <FormField label="Full Name" required help="Your legal full name." error={errors['personalInfo.name']}>
               <Input
                 ref={personalNameInputRef}
@@ -866,7 +835,7 @@ export default function PersonalDebtSummaryFormPage() {
                 }}
               />
             </FormField>
-            <FormField label="As of Date" required help="Date these balances are accurate." error={errors['asOfDate']}>
+            <FormField label="As of Date" required help="Use the same date for all balances." error={errors['asOfDate']}>
               <div className="w-fit">
                 <Input
                   type="date"
@@ -880,93 +849,26 @@ export default function PersonalDebtSummaryFormPage() {
         )}
       </section>
 
-      <section ref={debtSectionRef} className={sectionCardClassName}>
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center text-xl font-bold text-gray-900">
-            <div className="mr-3 flex h-8 w-8 items-center justify-center rounded-lg bg-red-100">💳</div>
-            Personal Debts
-            {allCategoriesComplete && <span className="ml-2 text-base text-emerald-600">✓</span>}
-          </h2>
-          <div className="text-sm text-gray-600">Step {activeCategoryIndex + 1} of {PERSONAL_DEBT_CATEGORIES.length}</div>
-        </div>
-        <p className="mb-4 text-sm text-slate-600">Capture essential debt service fields with one clear category at a time.</p>
+      <section ref={debtSectionRef} onClick={() => setEditingInfo(false)} className={`${sectionCardClassName} scroll-mt-20`}>
         {inlineCategoryNotice && (
           <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
             {inlineCategoryNotice}
           </div>
         )}
 
-        <div className="mb-4 md:hidden">
-          <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {PERSONAL_DEBT_CATEGORIES.map((category, index) => {
-              const active = index === activeCategoryIndex;
-              const done = isCategoryComplete(category);
-              return (
-                <button
-                  key={`mobile-${category.id}`}
-                  type="button"
-                  onClick={() => {
-                    setActiveCategoryIndex(index);
-                    setInlineCategoryNotice(null);
-                    setShowCountRequiredHint(false);
-                  }}
-                  className={`flex-none whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : done
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                      : 'border-slate-300 bg-white text-slate-700'
-                  }`}
-                >
-                  {done && !active ? '✓ ' : ''}
-                  {category.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="mb-6 hidden gap-3 md:grid md:grid-cols-6">
-          {PERSONAL_DEBT_CATEGORIES.map((category, index) => {
-            const active = index === activeCategoryIndex;
-            const done = isCategoryComplete(category);
-            return (
-              <button
-                key={category.id}
-                type="button"
-                onClick={() => {
-                  setActiveCategoryIndex(index);
-                  setInlineCategoryNotice(null);
-                  setShowCountRequiredHint(false);
-                }}
-                className={`rounded-xl border px-3 py-2 text-left transition-colors ${
-                  active
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : done
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                <div className="text-xs font-semibold uppercase tracking-wide">{active ? 'Current' : done ? 'Complete' : 'Pending'}</div>
-                <div className="text-sm font-semibold">{category.label}</div>
-              </button>
-            );
-          })}
-        </div>
-
         {currentCategory && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <h3 className="text-lg font-semibold text-slate-900">{currentCategory.label}</h3>
+            <h2 className="text-xl font-semibold text-slate-900">{currentCategory.label}</h2>
             <p className="mt-1 text-sm text-slate-700">{currentCategory.question}</p>
 
             {currentCategory.id === 'other_debt' ? (
               <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
                 <div className="text-sm font-semibold text-slate-900">Other Common Personal Debts</div>
                 <p className="mt-1 text-xs text-slate-600">
-                  If you have any of these, select Yes. We’ll create an entry below.
+                  Choose Yes or No for each debt. Enter the balances and payments for each Yes below.
                 </p>
                 <TooltipProvider delayDuration={120}>
-                  <div className="mt-3 grid gap-2 md:grid-cols-4">
+                  <div className="mt-3 grid gap-2 xl:grid-cols-4">
                     {OTHER_DEBT_TYPES.map((type) => {
                       const selected = otherDebtSelections[type.key];
                       return (
@@ -1002,7 +904,7 @@ export default function PersonalDebtSummaryFormPage() {
                               type="button"
                               onClick={() => setOtherDebtSelection(type.key, false)}
                               className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                                !selected ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                selected === false ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                               }`}
                             >
                               No
@@ -1069,7 +971,7 @@ export default function PersonalDebtSummaryFormPage() {
                           setCategoryCount(currentCategory.id, count);
                           setShowCountRequiredHint(false);
                         }}
-                        className={`h-10 min-w-10 rounded-lg border px-3 text-sm font-semibold transition ${
+                        className={`h-10 min-w-0 rounded-lg border px-1 sm:min-w-10 sm:px-2 text-sm font-semibold transition ${
                           selected
                             ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
                             : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-100'
@@ -1137,33 +1039,33 @@ export default function PersonalDebtSummaryFormPage() {
                           onChange={(e) => updateDebt(currentCategory.id, index, { creditor: e.target.value })}
                         />
                       </FormField>
-                      <FormField label={currentCategory.balanceLabel} required help="Current amount owed.">
+                      <FormField label={currentCategory.balanceLabel} required help="Enter 0 if you owe nothing.">
                         <div className="relative w-full md:max-w-[220px]">
                           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">$</span>
                           <CurrencyInput
                             min={0}
                             placeholder="0"
                             className="pl-7"
-                            value={debt.currentBalance > 0 ? debt.currentBalance : undefined}
+                            value={debt.currentBalance}
                             onValueChange={(value) =>
                               updateDebt(currentCategory.id, index, {
-                                currentBalance: value ?? 0,
+                                currentBalance: value,
                               })
                             }
                           />
                         </div>
                       </FormField>
-                      <FormField label={currentCategory.monthlyLabel} required help="Current required monthly payment.">
+                      <FormField label={currentCategory.monthlyLabel} required help="Enter 0 if no payment is due.">
                         <div className="relative w-full md:max-w-[220px]">
                           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">$</span>
                           <CurrencyInput
                             min={0}
                             placeholder="0"
                             className="pl-7"
-                            value={debt.monthlyPayment > 0 ? debt.monthlyPayment : undefined}
+                            value={debt.monthlyPayment}
                             onValueChange={(value) =>
                               updateDebt(currentCategory.id, index, {
-                                monthlyPayment: value ?? 0,
+                                monthlyPayment: value,
                               })
                             }
                           />
@@ -1241,7 +1143,7 @@ export default function PersonalDebtSummaryFormPage() {
           </table>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+        <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4 md:gap-4">
           <div className="rounded-xl bg-blue-50 p-4 text-center">
             <div className="text-xs font-semibold uppercase tracking-wide text-blue-700">Total Monthly Payment</div>
             <div className="mt-1 text-xl font-bold text-blue-800">${formatCurrency(totals.monthlyPayment)}</div>
@@ -1263,58 +1165,14 @@ export default function PersonalDebtSummaryFormPage() {
         </div>
       </section>
 
-      <section className={`${sectionCardClassName} sticky bottom-0 z-30 border-t-2 border-slate-200 bg-white/95 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 backdrop-blur`}>
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-600">Changes save automatically as you type. No manual save needed.</p>
-            <div className={`text-sm font-semibold ${allCategoriesComplete ? 'text-emerald-700' : canContinueCurrent ? 'text-amber-700' : 'text-rose-700'}`}>
-              {allCategoriesComplete
-                ? 'All categories are complete. Submit when ready.'
-                : canContinueCurrent
-                ? 'This category is complete. Continue to the next step.'
-                : 'Complete the current category to continue.'}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleBackCategory}
-                disabled={activeCategoryIndex === 0}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Back
-              </button>
-            </div>
-            <div className="flex items-center gap-4">
-              {pdfUrl && (
-                <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-700 underline hover:text-blue-900">
-                  Open PDF
-                </a>
-              )}
-              {activeCategoryIndex < PERSONAL_DEBT_CATEGORIES.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={handleContinueCategory}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                >
-                  Continue
-                </button>
-              ) : null}
-              <button
-                onClick={openSubmitPreview}
-                className={`rounded-lg px-5 py-2 text-sm font-semibold text-white ${
-                  allCategoriesComplete ? 'bg-slate-900 hover:bg-slate-800' : 'bg-slate-400 hover:bg-slate-500'
-                }`}
-                disabled={loading}
-              >
-                {loading ? 'Submitting...' : 'Submit'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
+      <TemplateActions
+        status={statusLabel}
+        pdfUrl={pdfUrl}
+        onBack={activeCategoryIndex > 0 ? handleBackCategory : undefined}
+        onNext={showReview ? openSubmitPreview : handleContinueCategory}
+        nextLabel={showReview ? 'Review' : 'Continue'}
+        disabled={loading}
+      />
       <Dialog
         open={previewOpen}
         onOpenChange={(nextOpen) => {
@@ -1329,7 +1187,7 @@ export default function PersonalDebtSummaryFormPage() {
           <DialogHeader>
             <DialogTitle>Review Your Personal Debt Summary</DialogTitle>
             <DialogDescription>
-              Confirm this preview matches your information. Check the box below, then generate your PDF.
+              Check the balances and payments before generating your PDF.
             </DialogDescription>
           </DialogHeader>
 
@@ -1348,7 +1206,7 @@ export default function PersonalDebtSummaryFormPage() {
                   checked={previewConfirmed}
                   onChange={(event) => setPreviewConfirmed(event.target.checked)}
                 />
-                <span>I have reviewed this preview and confirm everything looks correct.</span>
+                <span>I’ve reviewed this summary and confirm it’s accurate.</span>
               </label>
 
               <DialogFooter className="w-full flex-row justify-end gap-2 space-x-0">

@@ -419,6 +419,11 @@ export default function Home() {
                 <p className="pb-5 pr-4 leading-7 text-slate-700">{answer}</p>
               </details>
             ))}
+            <div className="flex flex-wrap items-center gap-3 py-5 text-sm font-bold">
+              <span className="mr-auto text-slate-950">Still have questions?</span>
+              <a href="mailto:jonathan@businesslendingadvocate.com" className="rounded-xl bg-cyan-900 px-4 py-3 text-white hover:bg-cyan-800">Email Jonathan</a>
+              <a href="tel:210-370-7402" className="py-3 text-cyan-900 underline underline-offset-4">Call 210-370-7402</a>
+            </div>
           </div>
         </div>
       </section>

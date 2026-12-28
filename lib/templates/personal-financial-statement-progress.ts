@@ -1,4 +1,5 @@
 import type { PersonalFinancialStatementData } from '@/lib/templates/types';
+import { completionPercent, type SectionCount } from './section-progress';
 
 type YesNo = 'yes' | 'no';
 
@@ -6,6 +7,7 @@ export type PersonalFinancialStatementProgress = {
   answered: number;
   total: number;
   percent: number;
+  sections: SectionCount[];
 };
 
 function hasText(value: unknown): boolean {
@@ -29,23 +31,33 @@ export function getPersonalFinancialStatementProgress(
   form: PersonalFinancialStatementData | null | undefined,
 ): PersonalFinancialStatementProgress {
   if (!form) {
-    return { answered: 0, total: 0, percent: 0 };
+    return { answered: 0, total: 0, percent: 0, sections: [] };
   }
 
   let answered = 0;
   let total = 0;
 
+  const sections: SectionCount[] = [];
+  let section: SectionCount;
+  const startSection = () => {
+    section = { answered: 0, total: 0 };
+    sections.push(section);
+  };
   const track = (isAnswered: boolean) => {
+    section.total += 1;
+    if (isAnswered) section.answered += 1;
     total += 1;
     if (isAnswered) answered += 1;
   };
 
+  startSection();
   track(hasText(form.personalInfo?.name));
   track(hasText(form.personalInfo?.homeStreet));
   track(hasText(form.personalInfo?.homeCity));
   track(hasText(form.personalInfo?.homeState));
   track(hasText(form.personalInfo?.homeZip));
 
+  startSection();
   track(hasNumber(form.assets?.cashChecking));
   track(hasNumber(form.assets?.cashSavings));
   track(hasNumber(form.assets?.personalProperty));
@@ -125,6 +137,7 @@ export function getPersonalFinancialStatementProgress(
     });
   }
 
+  track(Boolean(form.progressState?.realEstateCountChosen || form.realEstateOwned?.length));
   (form.realEstateOwned ?? []).forEach((row) => {
     track(Boolean(row.propertyType));
     track(hasText(row.propertyAddress));
@@ -133,11 +146,13 @@ export function getPersonalFinancialStatementProgress(
     track(hasNumber(row.amountOfPaymentPerMonth));
   });
 
+  track(Boolean(form.progressState?.vehicleCountChosen || form.vehiclesOwned?.length));
   (form.vehiclesOwned ?? []).forEach((row) => {
     track(hasText(row.make) || hasText(row.model) || hasNumber(row.year));
     track(hasNumber(row.currentEstimatedValue));
   });
 
+  startSection();
   track(hasNumber(form.liabilityDetails?.creditCards?.totalBalance));
   track(Boolean(form.liabilityDetails?.studentLoans?.hasLoans));
   if (form.liabilityDetails?.studentLoans?.hasLoans === 'yes') {
@@ -150,9 +165,15 @@ export function getPersonalFinancialStatementProgress(
     const rows = form.liabilityDetails?.personalLoans ?? [];
     track(rows.length > 0);
     rows.forEach((row) => {
+      track(Boolean(row.loanType));
       track(hasText(row.lenderName));
+      track(hasNumber(row.originalBalance));
       track(hasNumber(row.currentBalance));
       track(hasNumber(row.monthlyPayment));
+      if (row.loanType !== 'heloc') {
+        track(Boolean(row.isSecured));
+        if (row.isSecured === 'yes') track(Boolean(row.collateralType));
+      }
     });
   }
 
@@ -164,6 +185,7 @@ export function getPersonalFinancialStatementProgress(
     track(rows.length > 0);
     rows.forEach((row) => {
       track(hasText(row.authority));
+      track(hasNumber(row.originalBalance));
       track(hasNumber(row.balanceOwed));
       track(hasNumber(row.monthlyPayment));
     });
@@ -194,6 +216,7 @@ export function getPersonalFinancialStatementProgress(
     }
   });
 
+  startSection();
   track(Boolean(form.incomeDetails?.employmentIncome?.hasIncome));
   if (form.incomeDetails?.employmentIncome?.hasIncome === 'yes') {
     track(hasNumber(form.incomeDetails.employmentIncome.averageGrossMonthlyIncome));
@@ -215,11 +238,8 @@ export function getPersonalFinancialStatementProgress(
     track(hasText(form.incomeDetails.otherIncome.description));
   }
 
-  const basePercent = total === 0 ? 0 : Math.round((answered / total) * 99);
-  const isComplete = total > 0 && answered >= total;
-  const percent = isComplete
-    ? (form.eSignature?.attested ? 100 : 99)
-    : basePercent;
-
-  return { answered, total, percent };
+  startSection();
+  track(Boolean(form.eSignature?.attested));
+  track((form.eSignature?.fullName?.trim().length ?? 0) >= 2);
+  return { answered, total, percent: completionPercent(sections), sections };
 }

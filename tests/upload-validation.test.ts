@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { getEffectiveMimeType, uploadIssue } from '@/lib/loan-packaging/upload-types';
 import { hashUploadFileContent, validateUploadFileContent } from '@/lib/server/upload-validation';
 
 describe('upload content validation', () => {
+  it.each(['', 'application/octet-stream', 'image/x-png', 'image/png'])('matches PNG assignments and server validation for MIME "%s"', type => {
+    const file = { name: 'Statement.PNG', type, size: 1024 };
+    expect(uploadIssue(file)).toBeNull();
+    expect(uploadIssue(file, { allowed_mime_types: ['application/pdf'], max_size_mb: 25 })).toContain('type');
+    expect(uploadIssue({ ...file, size: 1048577 }, { allowed_mime_types: ['image/png'], max_size_mb: 1 })).toContain('1 MB');
+    expect(validateUploadFileContent(Buffer.from('not a PNG'), getEffectiveMimeType(file))).toContain('PNG');
+  });
+
+  it('does not override an explicit incompatible MIME type with a PNG extension', () => {
+    expect(uploadIssue({ name: 'scan.png', type: 'image/svg+xml', size: 20 })).toContain('type');
+  });
+
   it('accepts files whose contents match supported document types', () => {
     expect(validateUploadFileContent(Buffer.from('%PDF-1.7\nbody'), 'application/pdf')).toBeNull();
     expect(validateUploadFileContent(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]), 'image/png')).toBeNull();

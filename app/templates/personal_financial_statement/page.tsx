@@ -11,7 +11,8 @@ import { Input } from '@/app/(components)/ui/input';
 import CurrencyInput from '@/app/(components)/templates/shared/CurrencyInput';
 import FormField from '@/app/(components)/templates/shared/FormField';
 import PdfGenerationOverlay from '@/app/(components)/templates/shared/PdfGenerationOverlay';
-import TemplateHeroProgressBar from '@/app/(components)/templates/shared/TemplateHeroProgressBar';
+import { useDraftAutosave } from '@/app/(components)/templates/shared/useDraftAutosave';
+import TemplateActions from '@/app/(components)/templates/shared/TemplateActions';
 import TemplatePageShell from '@/app/(components)/templates/shared/TemplatePageShell';
 import SBAForm413SvgTemplate from '@/app/(components)/templates/SBAForm413SvgTemplate';
 import { checkUserTemplateAccess } from '@/lib/templates/access';
@@ -35,7 +36,7 @@ const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 const signatureFont = Italianno({ subsets: ['latin'], weight: '400', display: 'swap' });
 const signatureFontFamily = `"Snell Roundhand", "Apple Chancery", ${signatureFont.style.fontFamily}, "Segoe Script", "Brush Script MT", cursive`;
 const SHORT_COUNT_OPTIONS = [0, 1, 2, 3, 4, 5, 6] as const;
-const USD_PLACEHOLDER = 'Enter 0 if None';
+const USD_PLACEHOLDER = 'Enter 0 if none';
 const PERSONAL_LOAN_TYPE_OPTIONS = [
   { value: 'personal_loan', label: 'Personal loan' },
   { value: 'line_of_credit', label: 'Line of credit' },
@@ -56,23 +57,6 @@ const US_STATES = [
   'MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC',
   'SD','TN','TX','UT','VT','VA','WA','WV','WI','WY','DC',
 ] as const;
-
-function hasTextValue(value: unknown): boolean {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-function hasNumberValue(value: unknown): boolean {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
-function resolveProgressGate(
-  explicitValue: 'yes' | 'no' | undefined,
-  rows: unknown[] | undefined,
-): 'yes' | 'no' | undefined {
-  if (explicitValue) return explicitValue;
-  if (Array.isArray(rows) && rows.length > 0) return 'yes';
-  return undefined;
-}
 
 function ensureRowIds<T extends Record<string, unknown>>(rows: T[] | undefined): T[] {
   return (rows || []).map((row) => {
@@ -334,7 +318,7 @@ const STEPS = [
   'What You Own',
   'What You Owe',
   'Personal Income',
-  'Review & Generate',
+  'Review & Sign',
 ] as const;
 
 const stripEmptyRealEstateRows = (
@@ -504,214 +488,6 @@ function hydrateSavedPfsForm(saved: PersonalFinancialStatementData): PersonalFin
   return merged as PersonalFinancialStatementData;
 }
 
-function getPfsStepCompletion(form: PersonalFinancialStatementData): boolean[] {
-  const basicsComplete = [
-    form.personalInfo?.name,
-    form.personalInfo?.homeStreet,
-    form.personalInfo?.homeCity,
-    form.personalInfo?.homeState,
-    form.personalInfo?.homeZip,
-  ].every(hasTextValue);
-
-  const receivableGate = resolveProgressGate(
-    form.progressState?.hasAccountsAndNotesReceivable,
-    form.accountsAndNotesReceivable,
-  );
-  const retirementGate = resolveProgressGate(
-    form.progressState?.hasRetirementAccounts,
-    form.retirementAccounts,
-  );
-  const lifeInsuranceGate = resolveProgressGate(
-    form.progressState?.hasLifeInsuranceCashValue,
-    form.lifeInsuranceHeld,
-  );
-  const stocksGate = resolveProgressGate(
-    form.progressState?.hasStocksAndBonds,
-    form.stocksAndBonds,
-  );
-
-  const realEstateCountChosen =
-    Boolean(form.progressState?.realEstateCountChosen) || (form.realEstateOwned?.length ?? 0) > 0;
-  const vehicleCountChosen =
-    Boolean(form.progressState?.vehicleCountChosen) || (form.vehiclesOwned?.length ?? 0) > 0;
-
-  const assetsComplete =
-    hasNumberValue(form.assets?.cashChecking) &&
-    hasNumberValue(form.assets?.cashSavings) &&
-    realEstateCountChosen &&
-    (form.realEstateOwned ?? []).every((row) =>
-      Boolean(row.propertyType) &&
-      hasTextValue(row.propertyAddress) &&
-      hasNumberValue(row.presentMarketValue) &&
-      hasNumberValue(row.mortgageBalance) &&
-      hasNumberValue(row.amountOfPaymentPerMonth),
-    ) &&
-    Boolean(receivableGate) &&
-    (
-      receivableGate === 'no' ||
-      (
-        (form.accountsAndNotesReceivable?.length ?? 0) > 0 &&
-        (form.accountsAndNotesReceivable ?? []).every((row) =>
-          hasTextValue(row.debtorName) &&
-          hasNumberValue(row.originalAmountLoaned) &&
-          hasNumberValue(row.currentBalanceOwed) &&
-          hasNumberValue(row.monthlyPaymentReceived) &&
-          Boolean(row.hasWrittenAgreement) &&
-          Boolean(row.isSecuredByCollateral) &&
-          (row.isSecuredByCollateral !== 'yes' || hasTextValue(row.collateralDescription)),
-        )
-      )
-    ) &&
-    Boolean(retirementGate) &&
-    (
-      retirementGate === 'no' ||
-      (
-        (form.retirementAccounts?.length ?? 0) > 0 &&
-        (form.retirementAccounts ?? []).every((row) =>
-          Boolean(row.accountType) &&
-          hasTextValue(row.institutionName) &&
-          hasNumberValue(row.currentEstimatedValue) &&
-          Boolean(row.pledgedAsCollateral) &&
-          (row.pledgedAsCollateral !== 'yes' || hasNumberValue(row.lienAmount)),
-        )
-      )
-    ) &&
-    Boolean(lifeInsuranceGate) &&
-    (
-      lifeInsuranceGate === 'no' ||
-      (
-        (form.lifeInsuranceHeld?.length ?? 0) > 0 &&
-        (form.lifeInsuranceHeld ?? []).every((row) =>
-          hasTextValue(row.companyName) &&
-          Boolean(row.policyType) &&
-          hasNumberValue(row.faceAmount) &&
-          hasNumberValue(row.cashSurrenderValue) &&
-          Boolean(row.pledgedAsCollateral) &&
-          (row.pledgedAsCollateral !== 'yes' || hasNumberValue(row.loanAgainstPolicy)),
-        )
-      )
-    ) &&
-    Boolean(stocksGate) &&
-    (
-      stocksGate === 'no' ||
-      (
-        (form.stocksAndBonds?.length ?? 0) > 0 &&
-        (form.stocksAndBonds ?? []).every((row) =>
-          (hasTextValue(row.issuerName) || hasTextValue(row.symbol)) &&
-          hasNumberValue(row.marketValue),
-        )
-      )
-    ) &&
-    vehicleCountChosen &&
-    (form.vehiclesOwned ?? []).every((row) =>
-      (hasTextValue(row.make) || hasTextValue(row.model) || hasNumberValue(row.year)) &&
-      hasNumberValue(row.currentEstimatedValue),
-    ) &&
-    hasNumberValue(form.assets?.personalProperty) &&
-    hasNumberValue(form.assets?.otherAssets);
-
-  const liabilitiesComplete =
-    hasNumberValue(form.liabilityDetails?.creditCards?.totalBalance) &&
-    Boolean(form.liabilityDetails?.studentLoans?.hasLoans) &&
-    (
-      form.liabilityDetails?.studentLoans?.hasLoans !== 'yes' ||
-      (
-        hasNumberValue(form.liabilityDetails.studentLoans.totalBalance) &&
-        hasNumberValue(form.liabilityDetails.studentLoans.totalMonthlyPayment)
-      )
-    ) &&
-    Boolean(form.liabilityDetails?.hasPersonalLoans) &&
-    (
-      form.liabilityDetails?.hasPersonalLoans !== 'yes' ||
-      (
-        (form.liabilityDetails?.personalLoans?.length ?? 0) > 0 &&
-        (form.liabilityDetails?.personalLoans ?? []).every((row) =>
-          Boolean(row.loanType) &&
-          hasTextValue(row.lenderName) &&
-          hasNumberValue(row.originalBalance) &&
-          hasNumberValue(row.currentBalance) &&
-          hasNumberValue(row.monthlyPayment) &&
-          (
-            row.loanType === 'heloc' ||
-            Boolean(row.isSecured)
-          ) &&
-          (
-            row.loanType === 'heloc' ||
-            row.isSecured !== 'yes' ||
-            Boolean(row.collateralType)
-          ),
-        )
-      )
-    ) &&
-    hasNumberValue(form.liabilityDetails?.medicalBills?.totalBalance) &&
-    Boolean(form.liabilityDetails?.hasTaxesOwed) &&
-    (
-      form.liabilityDetails?.hasTaxesOwed !== 'yes' ||
-      (
-        (form.liabilityDetails?.taxesOwed?.length ?? 0) > 0 &&
-        (form.liabilityDetails?.taxesOwed ?? []).every((row) =>
-          hasTextValue(row.authority) &&
-          hasNumberValue(row.originalBalance) &&
-          hasNumberValue(row.balanceOwed) &&
-          hasNumberValue(row.monthlyPayment),
-        )
-      )
-    ) &&
-    Boolean(form.liabilityDetails?.hasOtherObligations) &&
-    (
-      form.liabilityDetails?.hasOtherObligations !== 'yes' ||
-      (
-        (form.liabilityDetails?.otherObligations?.length ?? 0) > 0 &&
-        (form.liabilityDetails?.otherObligations ?? []).every((row) =>
-          hasTextValue(row.description) &&
-          hasNumberValue(row.amountOwed) &&
-          hasNumberValue(row.monthlyPayment),
-        )
-      )
-    ) &&
-    [
-      form.contingentLiabilities?.asEndorserOrCoMaker,
-      form.contingentLiabilities?.legalClaimsAndJudgments,
-      form.contingentLiabilities?.provisionForFederalIncomeTax,
-      form.contingentLiabilities?.otherSpecialDebt,
-    ].every((item) => Boolean(item?.hasExposure) && (item?.hasExposure !== 'yes' || hasNumberValue(item.estimatedAmount)));
-
-  const incomeComplete =
-    Boolean(form.incomeDetails?.employmentIncome?.hasIncome) &&
-    (
-      form.incomeDetails?.employmentIncome?.hasIncome !== 'yes' ||
-      hasNumberValue(form.incomeDetails.employmentIncome.averageGrossMonthlyIncome)
-    ) &&
-    Boolean(form.incomeDetails?.rentalIncome?.hasIncome) &&
-    (
-      form.incomeDetails?.rentalIncome?.hasIncome !== 'yes' ||
-      hasNumberValue(form.incomeDetails.rentalIncome.averageNetMonthlyIncome)
-    ) &&
-    Boolean(form.incomeDetails?.investmentIncome?.hasIncome) &&
-    (
-      form.incomeDetails?.investmentIncome?.hasIncome !== 'yes' ||
-      hasNumberValue(form.incomeDetails.investmentIncome.averageNetMonthlyIncome)
-    ) &&
-    Boolean(form.incomeDetails?.otherIncome?.hasIncome) &&
-    (
-      form.incomeDetails?.otherIncome?.hasIncome !== 'yes' ||
-      (
-        hasNumberValue(form.incomeDetails.otherIncome.averageMonthlyIncome) &&
-        hasTextValue(form.incomeDetails.otherIncome.description)
-      )
-    );
-
-  const reviewUnlocked = basicsComplete && assetsComplete && liabilitiesComplete && incomeComplete;
-
-  const reviewComplete =
-    reviewUnlocked &&
-    Boolean(form.eSignature?.attested) &&
-    hasTextValue(form.eSignature?.fullName) &&
-    (form.eSignature?.fullName?.trim().length ?? 0) >= 2;
-
-  return [basicsComplete, assetsComplete, liabilitiesComplete, incomeComplete, reviewComplete];
-}
-
 export default function PersonalFinancialStatementFormPage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -744,7 +520,6 @@ export default function PersonalFinancialStatementFormPage() {
 
   const [form, setForm] = useState<PersonalFinancialStatementData>(DEFAULT_FORM);
 
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stockSearchTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   useEffect(() => {
@@ -854,7 +629,6 @@ export default function PersonalFinancialStatementFormPage() {
 
     return () => {
       isActive = false;
-      if (saveTimer.current) clearTimeout(saveTimer.current);
     };
   }, [pathname, requestedSubmissionId, router]);
 
@@ -887,13 +661,6 @@ export default function PersonalFinancialStatementFormPage() {
       Object.values(stockSearchTimers.current).forEach((timer) => clearTimeout(timer));
     };
   }, []);
-
-  const queueSave = () => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      void saveDraft();
-    }, 1500);
-  };
 
   const saveDraft = async (nextForm?: PersonalFinancialStatementData): Promise<string | null> => {
     if (!user) return submissionId;
@@ -936,13 +703,11 @@ export default function PersonalFinancialStatementFormPage() {
     }
   };
 
+  const { queueSave, cancelSave } = useDraftAutosave(saveDraft, requestedSubmissionId, 1500);
+
   useEffect(() => {
     const flushPendingSave = () => {
-      if (saveTimer.current) {
-        clearTimeout(saveTimer.current);
-        saveTimer.current = null;
-      }
-
+      cancelSave();
       void saveDraft();
     };
 
@@ -959,7 +724,7 @@ export default function PersonalFinancialStatementFormPage() {
       window.removeEventListener('pagehide', flushPendingSave);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [saveDraft]);
+  }, [cancelSave, saveDraft]);
 
   const validateForm = (): { valid: boolean; firstKey: string | null } => {
     const customErrors: Record<string, string> = {};
@@ -1188,7 +953,7 @@ export default function PersonalFinancialStatementFormPage() {
     const key = firstKey;
     if (key) {
       if (key.startsWith('assets.') || key.startsWith('realEstateOwned.') || key.startsWith('stocksAndBonds.') || key.startsWith('accountsAndNotesReceivable.') || key.startsWith('lifeInsuranceHeld.') || key.startsWith('otherPersonalPropertyAndOtherAssets.')) setStepIndex(1);
-      else if (key.startsWith('liabilities.') || key.startsWith('notesPayableToBanksAndOthers.')) setStepIndex(2);
+      else if (key.startsWith('liabilityDetails.') || key.startsWith('contingentLiabilities.') || key.startsWith('liabilities.') || key.startsWith('notesPayableToBanksAndOthers.')) setStepIndex(2);
       else if (key.startsWith('annualIncome.') || key.startsWith('incomeDetails.')) setStepIndex(3);
       else if (key.startsWith('declarations.') || key.startsWith('sba413Page3Entries.')) setStepIndex(3);
       else setStepIndex(0);
@@ -1796,8 +1561,8 @@ export default function PersonalFinancialStatementFormPage() {
     (form.incomeDetails?.rentalIncome?.hasIncome === 'yes' ? (form.incomeDetails?.rentalIncome?.averageNetMonthlyIncome || 0) : 0) +
     (form.incomeDetails?.investmentIncome?.hasIncome === 'yes' ? (form.incomeDetails?.investmentIncome?.averageNetMonthlyIncome || 0) : 0) +
     (form.incomeDetails?.otherIncome?.hasIncome === 'yes' ? (form.incomeDetails?.otherIncome?.averageMonthlyIncome || 0) : 0);
-  const progressPercent = useMemo(() => getPersonalFinancialStatementProgress(form).percent, [form]);
-  const stepCompletion = useMemo(() => getPfsStepCompletion(form), [form]);
+  const progress = useMemo(() => getPersonalFinancialStatementProgress(form), [form]);
+  const stepCompletion = progress.sections.map(({ answered, total }) => answered === total);
 
   const sectionCardClassName = 'rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm sm:p-5';
 
@@ -1815,11 +1580,14 @@ export default function PersonalFinancialStatementFormPage() {
   const canGoBack = stepIndex > 0;
   const canGoNext = stepIndex < STEPS.length - 1;
   const allSectionsComplete = stepCompletion.every(Boolean);
+  const reviewReadyForPdf = allSectionsComplete && previewConfirmed && signatureNameIsValid;
   const reviewUnlocked = stepCompletion.slice(0, STEPS.length - 1).every(Boolean);
 
   const goToStep = (nextIndex: number) => {
     if (nextIndex === STEPS.length - 1 && !reviewUnlocked) {
-      setReviewLockedMessage('Finish the Basic Details, What You Own, What You Owe, and Income & Contingencies sections before opening Review and Generate.');
+      const remaining = STEPS.slice(0, -1).filter((_, index) => !stepCompletion[index]);
+      setReviewLockedMessage(`Before you review and sign, finish: ${remaining.join(', ')}.`);
+      requestAnimationFrame(() => document.getElementById('review-notice')?.focus());
       return;
     }
     setReviewLockedMessage(null);
@@ -1836,24 +1604,11 @@ export default function PersonalFinancialStatementFormPage() {
     goToStep(nextIndex);
   };
 
-  const handleStickySubmit = () => {
-    if (!allSectionsComplete) {
-      setReviewLockedMessage('Finish the remaining sections before moving to Review and Generate.');
-      goToStep(STEPS.length - 1);
-      return;
-    }
-    if (stepIndex !== 4) {
-      goToStep(STEPS.length - 1);
-      return;
-    }
-    void onGenerate();
-  };
-
   useEffect(() => {
     if (reviewUnlocked) return;
     if (stepIndex === STEPS.length - 1) {
       setStepIndex(STEPS.length - 2);
-      setReviewLockedMessage('Finish the other sections before opening Review and Generate.');
+      setReviewLockedMessage('Complete the remaining fields before you review and sign.');
     }
     if (previewConfirmed || form.eSignature?.attested) {
       setPreviewConfirmed(false);
@@ -1861,97 +1616,36 @@ export default function PersonalFinancialStatementFormPage() {
     }
   }, [reviewUnlocked, stepIndex, previewConfirmed, form.eSignature?.attested]);
 
-  const stepTabs = (
-    <>
-      <div className="mb-3 md:hidden">
-        <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {STEPS.map((step, idx) => {
-            const active = idx === stepIndex;
-            const done = stepCompletion[idx] ?? false;
-            const locked = idx === STEPS.length - 1 && !reviewUnlocked;
-            return (
-              <button
-                key={`mobile-${step}`}
-                type="button"
-                onClick={() => goToStep(idx)}
-                className={`flex-none whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : done
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    : locked
-                    ? 'border-amber-300 bg-amber-50 text-amber-900'
-                    : 'border-slate-300 bg-white text-slate-700'
-                }`}
-              >
-                {done && !active ? '✓ ' : locked ? 'Lock ' : ''}
-                {step}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="mb-4 hidden gap-3 md:grid md:grid-cols-5">
-        {STEPS.map((step, idx) => {
-          const active = idx === stepIndex;
-          const done = stepCompletion[idx] ?? false;
-          const locked = idx === STEPS.length - 1 && !reviewUnlocked;
-          return (
-            <button
-              key={step}
-              type="button"
-              onClick={() => goToStep(idx)}
-              className={`rounded-xl border px-3 py-2 text-left transition-colors ${
-                active
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : done
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                  : locked
-                  ? 'border-amber-300 bg-amber-50 text-amber-900'
-                  : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-              }`}
-            >
-              <div className="text-xs font-semibold uppercase tracking-wide">{active ? 'Current' : done ? 'Complete' : locked ? 'Locked' : 'Pending'}</div>
-              <div className="text-sm font-semibold">{step}</div>
-            </button>
-          );
-        })}
-      </div>
-      {reviewLockedMessage ? (
-        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          {reviewLockedMessage}
-        </div>
-      ) : null}
-    </>
-  );
-
   if (isAuthChecking || !user) {
     return <div className="mx-auto max-w-7xl px-4 py-8">Loading...</div>;
   }
   return (
     <TemplatePageShell
       title="SBA Form 413 Personal Financial Statement"
-      subtitle="Guided current form • SBA version effective February 13, 2025"
-      description="Answer one section at a time in plain English, save your progress securely, and generate the current lender-ready SBA Form 413 PDF."
+      subtitle="Form effective February 13, 2025"
+      description="Enter your assets, debts and income, then review and sign your statement."
       metricLabel={netWorth >= 0 ? 'Estimated Net Worth' : 'Estimated Net Deficit'}
       metricValue={`$${Math.abs(netWorth).toLocaleString()}`}
-      metricSubvalue={`${totalAssets.toLocaleString()} assets vs ${totalLiabilities.toLocaleString()} liabilities`}
+      metricSubvalue={`$${totalAssets.toLocaleString()} in assets · $${totalLiabilities.toLocaleString()} in liabilities`}
       statusLabel={statusLabel}
       statusTone={statusTone}
-      fullWidthBelowHero={
-        <TemplateHeroProgressBar
-          label={`Form completion: ${progressPercent}% of key fields complete`}
-          percent={progressPercent}
-        />
-      }
+      navigation={{
+        sections: STEPS.map((title, index) => ({ title, ...progress.sections[index]! })),
+        percent: progress.percent,
+        activeIndex: stepIndex,
+        onSelect: goToStep,
+      }}
     >
+      {reviewLockedMessage && (
+        <p id="review-notice" tabIndex={-1} role="alert" className="scroll-mt-20 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {reviewLockedMessage}
+        </p>
+      )}
       {stepIndex === 0 && (
         <section className={sectionCardClassName}>
-          {stepTabs}
           <h2 className="text-xl font-bold text-slate-900">Basic borrower details</h2>
           <div className="mt-6 grid gap-6 md:grid-cols-2">
-            <FormField label="Your full legal name" required error={errors['personalInfo.name']} help="Required. This identifies who the statement belongs to.">
+            <FormField label="Your full legal name" required error={errors['personalInfo.name']} help="Use your name as it appears on your ID.">
               <Input
                 value={form.personalInfo.name}
                 onChange={(e) => updateForm('personalInfo.name', e.target.value)}
@@ -1962,7 +1656,7 @@ export default function PersonalFinancialStatementFormPage() {
                 placeholder="Jane Marie Smith"
               />
             </FormField>
-            <FormField label="Business name (optional)" error={errors['businessInfo.applicantBusinessName']} help="Name of business applying for a loan. Leave blank if not for a business loan.">
+            <FormField label="Business name (optional)" error={errors['businessInfo.applicantBusinessName']} help="Leave blank if you’re not applying for a business loan.">
               <Input
                 value={form.businessInfo?.applicantBusinessName || ''}
                 onChange={(e) => updateForm('businessInfo.applicantBusinessName', e.target.value)}
@@ -2030,9 +1724,8 @@ export default function PersonalFinancialStatementFormPage() {
 
       {stepIndex === 1 && (
         <section className={sectionCardClassName}>
-          {stepTabs}
           <h2 className="text-xl font-bold text-slate-900">What you own (assets)</h2>
-          <p className="mt-1 text-sm text-slate-600">Use personal amounts only under your name. Enter your best estimate for today.</p>
+          <p className="mt-1 text-sm text-slate-600">Enter today’s estimated value of assets you own personally.</p>
           <div className="mt-6 space-y-6">
             <FormField htmlFor="assets.cashChecking" label="How much money do you personally have in all checking accounts today?" error={errors['assets.cashChecking']} help="Include only personal checking accounts in your name.">
               <CurrencyInput compact value={form.assets.cashChecking} withDollarPrefix placeholder={USD_PLACEHOLDER} onValueChange={(v) => updateForm('assets.cashChecking', v)} />
@@ -2652,7 +2345,6 @@ export default function PersonalFinancialStatementFormPage() {
 
       {stepIndex === 2 && (
         <section className={sectionCardClassName}>
-          {stepTabs}
           <h2 className="text-xl font-bold text-slate-900">Personal Debts & Financial Obligations</h2>
           <p className="mt-1 text-sm text-slate-600">Tell us about any money you currently owe. We auto-map this to SBA Form 413 categories behind the scenes.</p>
 
@@ -3217,7 +2909,6 @@ export default function PersonalFinancialStatementFormPage() {
 
       {stepIndex === 3 && (
         <section className={sectionCardClassName}>
-          {stepTabs}
           <h2 className="text-xl font-bold text-slate-900">Personal Income & Additional Details</h2>
           <p className="mt-1 text-sm text-slate-600">Enter your average monthly income. For employment, enter the amount before personal taxes. For rental and investments, enter the amount after expenses.</p>
 
@@ -3385,9 +3076,8 @@ export default function PersonalFinancialStatementFormPage() {
 
       {stepIndex === 4 && reviewUnlocked && (
         <section className={sectionCardClassName}>
-          {stepTabs}
-          <h2 className="text-xl font-bold text-slate-900">Review and generate</h2>
-          <p className="mt-1 text-sm text-slate-600">Quick check before generating your lender-ready PDF.</p>
+          <h2 className="text-xl font-bold text-slate-900">Review and sign</h2>
+          <p className="mt-1 text-sm text-slate-600">Check your totals before you sign.</p>
           <div className="mt-6 grid gap-4 md:grid-cols-3">
             <div className="rounded-xl bg-green-50 p-4">
               <div className="text-sm font-semibold text-green-700">Total Assets</div>
@@ -3461,58 +3151,14 @@ export default function PersonalFinancialStatementFormPage() {
         </section>
       )}
 
-      <section className="sticky bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-slate-600">Changes save automatically as you type. No manual save needed.</p>
-              <div className={`text-sm font-semibold ${allSectionsComplete ? 'text-emerald-700' : 'text-amber-700'}`}>
-                {allSectionsComplete ? 'All sections are complete. Generate PDF when ready.' : 'Continue to the next step when ready.'}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleBackStep}
-                  disabled={!canGoBack}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Back
-                </button>
-              </div>
-              <div className="flex items-center gap-4">
-                {pdfUrl && (
-                  <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-700 underline hover:text-blue-900">
-                    Open PDF
-                  </a>
-                )}
-                {canGoNext ? (
-                  <button
-                    type="button"
-                    onClick={handleContinueStep}
-                    className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                  >
-                    Continue
-                  </button>
-                ) : null}
-                {stepIndex === 4 ? (
-                  <button
-                    type="button"
-                    onClick={handleStickySubmit}
-                    className={`rounded-lg px-5 py-2 text-sm font-semibold text-white ${
-                      allSectionsComplete && previewConfirmed && signatureNameIsValid ? 'bg-slate-900 hover:bg-slate-800' : 'bg-slate-400 hover:bg-slate-500'
-                    }`}
-                    disabled={!allSectionsComplete || !previewConfirmed || !signatureNameIsValid || loading}
-                  >
-                    {loading ? 'Generating PDF...' : 'Generate PDF'}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <TemplateActions
+        status={statusLabel}
+        pdfUrl={pdfUrl}
+        onBack={canGoBack ? handleBackStep : undefined}
+        onNext={canGoNext ? handleContinueStep : onGenerate}
+        nextLabel={canGoNext ? 'Continue' : loading ? 'Generating...' : 'Generate PDF'}
+        disabled={loading || (!canGoNext && !reviewReadyForPdf)}
+      />
       {loading ? <PdfGenerationOverlay templateLabel="personal financial statement" /> : null}
     </TemplatePageShell>
   );

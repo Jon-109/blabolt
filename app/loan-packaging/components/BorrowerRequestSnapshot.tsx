@@ -24,18 +24,16 @@ export default function BorrowerRequestSnapshot({ items, action, trailing }: Pro
               </span>
             </div>
 
-            <div className="flex min-w-max flex-1 items-center">
-              {items.map((item, index) => (
-                <div
-                  key={item.label}
-                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 ${index > 0 ? 'border-l border-slate-200' : ''}`}
-                  title={`${item.label}: ${item.value}`}
-                >
-                  <span className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">{item.label}</span>
-                  <span className="max-w-[150px] truncate text-xs font-black text-slate-950">{item.value}</span>
-                </div>
-              ))}
-            </div>
+            {items.map((item, index) => (
+              <div key={item.label} className="contents" title={`${item.label}: ${item.value}`}>
+                <span className={`shrink-0 pl-2 text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400 ${index > 0 ? 'border-l border-slate-200' : ''}`}>
+                  {item.label}
+                </span>
+                <span className={`mr-1 shrink-0 whitespace-nowrap text-xs font-black text-slate-950 ${['Borrower', 'Business', 'Purpose'].includes(item.label) ? 'truncate lg:min-w-[8ch] lg:shrink' : ''}`}>
+                  {item.value}
+                </span>
+              </div>
+            ))}
 
             {trailing ? <div className="flex shrink-0 items-center gap-3 border-l border-slate-200 pl-3">{trailing}</div> : null}
           </div>

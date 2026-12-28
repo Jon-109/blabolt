@@ -1,8 +1,9 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import TemplateSections, { type TemplateNavigation } from './TemplateSections';
 
 type StatusTone = 'neutral' | 'saving' | 'saved' | 'error';
 
@@ -22,6 +23,7 @@ interface TemplatePageShellProps {
   metricClassName?: string;
   compactHero?: boolean;
   fullWidthBelowHero?: ReactNode;
+  navigation?: TemplateNavigation;
   children: ReactNode;
 }
 
@@ -42,15 +44,29 @@ export default function TemplatePageShell({
   metricContent,
   statusLabel,
   statusTone = 'neutral',
-  hideStatusOnMobile = false,
-  hideMetricOnMobile = false,
-  showEyebrow = true,
+  navigation,
+  hideStatusOnMobile = Boolean(navigation),
+  hideMetricOnMobile = Boolean(navigation),
+  showEyebrow = !navigation,
   metricClassName = 'max-w-xs',
-  compactHero = false,
+  compactHero = Boolean(navigation),
   fullWidthBelowHero,
   children,
 }: TemplatePageShellProps) {
   const searchParams = useSearchParams();
+  const workspace = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const activeIndex = navigation?.activeIndex;
+  const previousIndex = useRef(activeIndex);
+  useEffect(() => {
+    if (previousIndex.current === activeIndex) return;
+    previousIndex.current = activeIndex;
+    if (content.current?.contains(document.activeElement) && document.activeElement?.matches('input, select, textarea')) return;
+    content.current?.focus({ preventScroll: true });
+    if ((workspace.current?.getBoundingClientRect().top ?? 0) < 64) {
+      workspace.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [activeIndex]);
   const source = searchParams.get('source');
   const returnTo = searchParams.get('returnTo');
   const loanRequestId = searchParams.get('loanRequestId');
@@ -68,11 +84,11 @@ export default function TemplatePageShell({
                   Guided Template
                 </p>
               ) : null}
-              <h1 className="overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(1.08rem,5.4vw,1.45rem)] font-semibold tracking-tight sm:text-4xl">
+              <h1 className={navigation ? 'text-balance text-2xl font-semibold tracking-tight sm:text-3xl' : 'overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(1.08rem,5.4vw,1.45rem)] font-semibold tracking-tight sm:text-4xl'}>
                 {title}
               </h1>
               {subtitle ? <p className="text-sm text-slate-300 sm:text-base">{subtitle}</p> : null}
-              <p className="hidden text-xs text-slate-300/90 sm:block sm:text-sm">{description}</p>
+              {description && <p className="text-sm text-slate-300">{description}</p>}
               {statusLabel ? (
                 <div
                   className={`${hideStatusOnMobile ? 'hidden sm:inline-flex ' : 'inline-flex '}items-center gap-2 rounded-full border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs text-slate-200`}
@@ -83,6 +99,12 @@ export default function TemplatePageShell({
               ) : null}
             </div>
 
+            {navigation && hideMetricOnMobile && (
+              <details className="text-sm md:hidden">
+                <summary className="cursor-pointer font-medium text-slate-200">{metricLabel} {metricValue}</summary>
+                {metricContent ?? <p className="mt-1 text-slate-300">{metricSubvalue}</p>}
+              </details>
+            )}
             <div className={`${hideMetricOnMobile ? 'hidden md:block ' : ''}w-full ${metricClassName} rounded-2xl border border-slate-700 bg-slate-900/60 p-4`}>
               {metricContent ? (
                 metricContent
@@ -111,7 +133,16 @@ export default function TemplatePageShell({
           </div>
         </div>
       ) : null}
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">{children}</main>
+      <main ref={workspace} className={`mx-auto max-w-7xl scroll-mt-16 px-4 py-5 sm:px-6 sm:py-6 ${navigation ? 'grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-6' : 'space-y-5'}`}>
+        {navigation ? (
+          <>
+            <TemplateSections {...navigation} />
+            <div ref={content} tabIndex={-1} role="region" aria-label={navigation.sections[activeIndex ?? 0]?.title} className="min-w-0 space-y-5 outline-none">
+              {children}
+            </div>
+          </>
+        ) : children}
+      </main>
     </div>
   );
 }

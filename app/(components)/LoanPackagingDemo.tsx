@@ -151,7 +151,7 @@ export default function LoanPackagingDemo({ compact = false }: { compact?: boole
         { label: 'EBITDA', value: '$216,000' },
         { label: 'Credit', value: '735' },
       ]} />
-      <LoanWorkspaceHeader demo nextWorkflowAction={nextAction} percent={progress} completed={completedDocuments} total={documents.length} />
+      <LoanWorkspaceHeader demo embedded nextWorkflowAction={nextAction} percent={progress} completed={completedDocuments} total={documents.length} />
       <div className="bg-slate-50 px-2 py-1.5">
         <LoanJourneyPhaseNav demo activePhase={activeSection} onPhaseSelect={setActiveSection} hasPackageAccess
           readinessComplete={loanProfileComplete} validationComplete={loanProfileComplete}

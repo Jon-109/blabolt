@@ -391,8 +391,8 @@ export interface PersonalDebtSummaryData {
     creditor: string;
     accountNumber?: string;
     originalAmount: number;
-    currentBalance: number;
-    monthlyPayment: number;
+    currentBalance?: number;
+    monthlyPayment?: number;
     creditLimit?: number;
     interestRate?: number;
     maturityDate?: string;
@@ -413,8 +413,8 @@ export interface BusinessDebtSummaryData {
     creditor: string;
     accountNumber?: string;
     originalAmount: number;
-    currentBalance: number;
-    monthlyPayment: number;
+    currentBalance?: number;
+    monthlyPayment?: number;
     creditLimit?: number;
     interestRate?: number;
     maturityDate?: string;

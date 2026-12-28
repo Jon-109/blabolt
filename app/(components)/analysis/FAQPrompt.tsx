@@ -12,7 +12,7 @@ const FAQPrompt: React.FC = () => {
          Visit our FAQ Page →
       </Link>
        <p className="text-sm text-gray-500 mt-4">
-         Or call us directly at <a href="tel:2105552274" className="underline hover:text-blue-700">(210) 555-CASH</a> for immediate assistance.
+         Or <a href="mailto:jonathan@businesslendingadvocate.com" className="underline hover:text-blue-700">email Jonathan</a> or call <a href="tel:210-370-7402" className="underline hover:text-blue-700">210-370-7402</a>.
        </p>
     </div>
   );

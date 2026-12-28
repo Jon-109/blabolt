@@ -358,14 +358,12 @@ export default function Page() {
     checkAuthAndPurchase();
   }, [adminClientId, comprehensiveRedirectPath, isEditingExistingAnalysis, isStartingNewAnalysis, pendingCheckoutSessionId, router]);
 
-  // --- Listen for auth state changes: redirect to login on SIGNED_OUT, reset to step 1 on SIGNED_IN ---
+  // SIGNED_IN also fires when the current session is restored on tab focus.
   useEffect(() => {
     const { data: authListener } = supabase.auth.onAuthStateChange((event: string) => {
       if (event === 'SIGNED_OUT') {
         setCurrentStep(1);
         router.replace(`/login?redirectTo=${encodeURIComponent(comprehensiveRedirectPath)}`);
-      } else if (event === 'SIGNED_IN') {
-        setCurrentStep(1);
       }
     });
     return () => {
@@ -375,6 +373,9 @@ export default function Page() {
 
   // --- SSR-safe state initialization: always start with defaults, hydrate from localStorage on client ---
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [advancing, setAdvancing] = useState(false);
+  const [navigationError, setNavigationError] = useState<string | null>(null);
+  const pendingSave = useRef<Promise<string | null> | null>(null);
   const [, setIsStepValid] = useState(false);
   const [loanInfo, setLoanInfo] = useState<LoanInfoData>(getDefaultLoanInfo());
   const [financials, setFinancials] = useState<FinancialsPayload>(getDefaultFinancials());
@@ -733,7 +734,7 @@ export default function Page() {
   }, [financials, loanInfo.annualizedLoan]);
 
   // --- Save Draft to Supabase ---
-  const saveDraft = useCallback(async (): Promise<string | null> => {
+  const persistDraft = useCallback(async (previousId: string | null): Promise<string | null> => {
     if (!hydrated) {
       console.warn('[DEBUG] Blocked saveDraft: not hydrated yet.');
       return draftId;
@@ -742,7 +743,7 @@ export default function Page() {
 
     if (userError || !userData?.user?.id) {
         console.warn("Cannot save draft, user not available.");
-        return draftId; // Don't proceed if user isn't available
+        return null;
     }
     const userId = userData.user.id;
 
@@ -769,8 +770,20 @@ export default function Page() {
       status: loadedAnalysisStatus === 'submitted' ? 'submitted' : 'inprogress',
       dscr,
     };
+    let currentDraftId = draftId ?? previousId;
     if (adminClientId) {
       const { data: sessionData } = await supabase.auth.getSession();
+      if (!currentDraftId) {
+        const created = await fetch('/api/admin/clients/create-cash-flow-analysis', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionData.session?.access_token}` },
+          body: JSON.stringify({ clientId: adminClientId }),
+        });
+        if (!created.ok) return null;
+        currentDraftId = (await created.json()).analysis?.id;
+        if (!currentDraftId) return null;
+        setDraftId(currentDraftId);
+      }
       const response = await fetch(`/api/admin/clients/${encodeURIComponent(adminClientId)}`, {
         method: 'PATCH',
         headers: {
@@ -785,7 +798,7 @@ export default function Page() {
             loanPurpose: loanInfo.loanPurpose || null,
           },
           cashFlowAnalysis: {
-            id: draftId,
+            id: currentDraftId,
             status: loadedAnalysisStatus === 'submitted' ? 'submitted' : 'inprogress',
             firstName: loanInfo.firstName || null,
             lastName: loanInfo.lastName || null,
@@ -807,14 +820,13 @@ export default function Page() {
 
       if (!response.ok) {
         console.error('[DEBUG] Admin target draft save error:', await response.text());
-        return draftId;
+        return null;
       }
 
       lastSavedLoanInfoSignatureRef.current = getLoanInfoDraftSignature(loanInfo);
-      return draftId;
+      return currentDraftId;
     }
 
-    let currentDraftId = draftId;
     let saveSucceeded = false;
     try {
 
@@ -873,7 +885,7 @@ export default function Page() {
         }
     } catch (err) {
       console.error('[DEBUG] Draft save error:', err);
-      return draftId;
+      return null;
     }
 
     if (saveSucceeded) {
@@ -888,8 +900,18 @@ export default function Page() {
         });
       }
     }
-    return currentDraftId;
+    return saveSucceeded ? currentDraftId : null;
   }, [adminClientId, buildAnalysisStatePayload, draftId, hydrated, loadedAnalysisStatus, loanInfo]);
+
+  // A click can overlap the first autosave. Reuse its ID and write the latest inputs last.
+  const saveDraft = useCallback(() => {
+    const save = (pendingSave.current ?? Promise.resolve(null)).then(persistDraft).catch(() => null);
+    pendingSave.current = save;
+    void save.then(() => {
+      if (pendingSave.current === save) pendingSave.current = null;
+    });
+    return save;
+  }, [persistDraft]);
 
   useEffect(() => {
     if (!hydrated || currentStep !== 1) return;
@@ -912,46 +934,29 @@ export default function Page() {
     };
   }, [currentStep, hydrated, loanInfo, saveDraft]);
 
-  const handleNext = useCallback(async () => { // Make async if saveDraft is needed
-    if (!hydrated) {
-      console.warn('[DEBUG handleNext] Blocked: not hydrated yet.');
+  const handleNext = useCallback(async () => {
+    if (!hydrated || advancing) return;
+    setNavigationError(null);
+    const currentRef = stepRefs[currentStep as keyof typeof stepRefs];
+    if (!currentRef?.current?.validate()) {
+      setNavigationError('Review the highlighted fields before continuing.');
       return;
     }
-    const currentRef = stepRefs[currentStep as keyof typeof stepRefs];
-    let isValid = false;
-    if (currentRef?.current?.validate) {
-      isValid = currentRef.current.validate(); // Call child validation directly
-    } else {
-      console.warn(`[DEBUG handleNext] No validate function found or ref not ready for step ${currentStep}`);
-      isValid = false;
+    if (loanInfoAutosaveTimerRef.current) window.clearTimeout(loanInfoAutosaveTimerRef.current);
+    setAdvancing(true);
+    const savedId = await saveDraft();
+    setAdvancing(false);
+    if (!savedId) {
+      setNavigationError('Could not save your progress. Check your connection and try again.');
+      return;
     }
-
-    if (isValid) {
-      await saveDraft(); // Save progress before moving to the next step
-      setCurrentStep((prev) => {
-        const nextStep = Math.min(prev + 1, steps.length);
-        return nextStep;
-      });
-
-      // Move scrolling outside of state update callback to ensure it happens after state is updated
-      // Special handling for step 3 to 4 transition with a slight delay to ensure it works properly
-      if (typeof window !== 'undefined') {
-        if (currentStep === 3) {
-          // Use a slightly longer timeout for step 3 to 4 to ensure it works reliably
-          setTimeout(() => window.scrollTo({ top: 0, left: 0, behavior: 'smooth' }), 50);
-        } else {
-          // For all other transitions
-          window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
-        }
-      }
-      setIsStepValid(false); // Reset validity for the next step's initial state
-    } else {
-      console.warn(`[handleNext] Validation failed for step ${currentStep}. Cannot proceed.`);
-      // Toast or other user feedback should be handled by child's validate function
-    }
-  }, [currentStep, hydrated, saveDraft, stepRefs]);
+    setCurrentStep(Math.min(currentStep + 1, steps.length));
+    setIsStepValid(false);
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  }, [advancing, currentStep, hydrated, saveDraft, stepRefs]);
 
   const handleBack = useCallback(() => {
+    setNavigationError(null);
     if (!hydrated) {
       console.warn('[DEBUG handleBack] Blocked: not hydrated yet.');
       return;
@@ -1323,13 +1328,14 @@ export default function Page() {
               })}
             </div>
 
-            <div className="min-h-[400px]">{currentStepComponent}</div>
+            <div className="min-h-[400px]" inert={advancing}>{currentStepComponent}</div>
           </section>
 
           <section className="sticky bottom-0 z-30 rounded-[1.25rem] border border-slate-200 bg-white/95 p-4 shadow-[0_-12px_32px_-24px_rgba(15,23,42,0.45)] backdrop-blur">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm text-slate-600">
                 Step {currentStep} of {steps.length}
+                {navigationError && <p role="alert" className="text-rose-700">{navigationError}</p>}
               </div>
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -1340,7 +1346,7 @@ export default function Page() {
                       ? 'invisible'
                       : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
-                  disabled={!hydrated}
+                  disabled={!hydrated || advancing}
                 >
                   <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -1350,7 +1356,7 @@ export default function Page() {
 
                 <button
                   onClick={currentStep === steps.length ? handleSubmitClick : handleNext}
-                  disabled={!hydrated || submitStatus === 'submitting'}
+                  disabled={!hydrated || advancing || submitStatus === 'submitting'}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitStatus === 'submitting' && currentStep === steps.length ? (
@@ -1363,7 +1369,7 @@ export default function Page() {
                     </>
                   ) : (
                     <>
-                      {currentStep === steps.length ? 'Submit Analysis' : 'Save & Continue'}
+                      {advancing ? 'Saving...' : currentStep === steps.length ? 'Submit Analysis' : 'Save & Continue'}
                       <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                       </svg>

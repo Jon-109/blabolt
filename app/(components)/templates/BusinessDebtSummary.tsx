@@ -28,15 +28,15 @@ const GROUPS = [
 
 export default function BusinessDebtSummary({ data }: { data: BusinessDebtSummaryData }) {
   const totalOriginalAmount = data.debts.reduce((sum, debt) => sum + debt.originalAmount, 0);
-  const totalCurrentBalance = data.debts.reduce((sum, debt) => sum + debt.currentBalance, 0);
-  const totalMonthlyPayment = data.debts.reduce((sum, debt) => sum + debt.monthlyPayment, 0);
+  const totalCurrentBalance = data.debts.reduce((sum, debt) => sum + (debt.currentBalance ?? 0), 0);
+  const totalMonthlyPayment = data.debts.reduce((sum, debt) => sum + (debt.monthlyPayment ?? 0), 0);
   const totalYearlyPayment = totalMonthlyPayment * 12;
   const totalLimit = data.debts.reduce((sum, debt) => sum + (debt.creditLimit || 0), 0);
   const utilization = totalLimit > 0 ? (totalCurrentBalance / totalLimit) * 100 : null;
   const categoryRows = CATEGORY_ORDER.map((category) => {
     const debts = data.debts.filter((debt) => (debt.category || 'other_debt') === category);
-    const totalBalance = debts.reduce((sum, debt) => sum + debt.currentBalance, 0);
-    const totalMonthlyPayment = debts.reduce((sum, debt) => sum + debt.monthlyPayment, 0);
+    const totalBalance = debts.reduce((sum, debt) => sum + (debt.currentBalance ?? 0), 0);
+    const totalMonthlyPayment = debts.reduce((sum, debt) => sum + (debt.monthlyPayment ?? 0), 0);
     const totalLimit = debts.reduce((sum, debt) => sum + (debt.creditLimit || 0), 0);
     return {
       category,
@@ -164,13 +164,13 @@ export default function BusinessDebtSummary({ data }: { data: BusinessDebtSummar
                         <tr key={`${category.category}-${index}`}>
                           <td style={{ padding: '6px 4px', borderBottom: '1px solid #eee' }}>{debt.creditor}</td>
                           <td style={{ padding: '6px 4px', textAlign: 'right', borderBottom: '1px solid #eee' }}>
-                            ${debt.currentBalance.toLocaleString()}
+                            ${(debt.currentBalance ?? 0).toLocaleString()}
                           </td>
                           <td style={{ padding: '6px 4px', textAlign: 'right', borderBottom: '1px solid #eee' }}>
-                            ${debt.monthlyPayment.toLocaleString()}
+                            ${(debt.monthlyPayment ?? 0).toLocaleString()}
                           </td>
                           <td style={{ padding: '6px 4px', textAlign: 'right', borderBottom: '1px solid #eee' }}>
-                            ${(debt.monthlyPayment * 12).toLocaleString()}
+                            ${((debt.monthlyPayment ?? 0) * 12).toLocaleString()}
                           </td>
                           <td style={{ padding: '6px 4px', textAlign: 'right', borderBottom: '1px solid #eee' }}>
                             {debt.creditLimit ? `$${debt.creditLimit.toLocaleString()}` : 'N/A'}
