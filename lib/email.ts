@@ -16,8 +16,12 @@ export function getResendClient(): Resend {
 }
 
 export function getEmailConfig() {
+  const from = process.env.EMAIL_FROM?.trim();
   return {
-    from: process.env.EMAIL_FROM || 'Business Lending Advocate <onboarding@resend.dev>',
+    // Resend's sandbox sender can only reach the account owner, not borrowers.
+    from: from && !/@resend\.dev>?$/i.test(from)
+      ? from
+      : 'Business Lending Advocate <advocate@businesslendingadvocate.com>',
     internalTo: process.env.EMAIL_INTERNAL_TO || 'jonathan@businesslendingadvocate.com',
     replyTo: process.env.EMAIL_REPLY_TO || 'jonathan@businesslendingadvocate.com',
   };

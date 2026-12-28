@@ -200,7 +200,7 @@ export async function POST(request: NextRequest) {
       `,
     });
 
-    if (error) {
+    if (error || !data?.id) {
       console.error('Resend error:', error);
       return NextResponse.json(
         { error: 'Failed to send email' },

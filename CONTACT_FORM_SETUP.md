@@ -69,22 +69,24 @@ A professional contact form with Resend email integration has been successfully 
 
 ### Current Setup
 ```typescript
-from: 'Business Lending Advocate <onboarding@resend.dev>'
+from: 'Business Lending Advocate <advocate@businesslendingadvocate.com>'
 to: ['jonathan@businesslendingadvocate.com']
 ```
 
 ### ⚠️ Important: Update Email Domain
-The current setup uses Resend's test domain (`onboarding@resend.dev`). For production:
+The contact form and calculator use the same sender and `RESEND_API_KEY`.
+Both require a verified domain. For production:
 
 1. **Add your domain to Resend**:
    - Go to [Resend Dashboard](https://resend.com/domains)
    - Add `businesslendingadvocate.com`
-   - Verify DNS records
+   - Publish the exact DKIM and sending SPF/MX records shown by Resend. Leave the
+     root inbox MX records alone. Wait for the sending domain to show Verified.
 
-2. **Update the API route** (`/app/api/send-contact-email/route.ts`):
-   ```typescript
-   from: 'Contact Form <noreply@businesslendingadvocate.com>'
-   ```
+2. **Set `EMAIL_FROM` in Vercel** to `Business Lending Advocate <advocate@businesslendingadvocate.com>`
+   and redeploy. If using another verified domain, use its address instead.
+3. Test Quick Check and Bank-Level Analysis with an authorized external mailbox.
+   Confirm delivery in Resend and the inbox; an API message ID only means accepted.
 
 ---
 

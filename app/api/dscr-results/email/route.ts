@@ -10,6 +10,11 @@ export const runtime = 'nodejs';
 
 const CONSENT_TEXT_VERSION = 'dscr-followup-v1';
 const BURST_WINDOW_SECONDS = 60;
+const RESULT_TEAM = [
+  'advocate@businesslendingadvocate.com',
+  'rosantina@businesslendingadvocate.com',
+  'jonathan@businesslendingadvocate.com',
+];
 
 const requestSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
@@ -110,7 +115,15 @@ export async function POST(req: NextRequest) {
   const band = getDscrBand(normalizedDscr);
   const ip = getClientIp(req);
   const userAgent = req.headers.get('user-agent') || 'unknown';
-  const admin = getSupabaseAdmin();
+  let admin: ReturnType<typeof getSupabaseAdmin>;
+  let resend: ReturnType<typeof getResendClient>;
+  try {
+    admin = getSupabaseAdmin();
+    resend = getResendClient();
+  } catch (error) {
+    console.error('[dscr-result-email] Configuration error:', error);
+    return NextResponse.json({ error: 'Email delivery is temporarily unavailable.' }, { status: 503 });
+  }
 
   try {
     const quotas = await Promise.all([
@@ -208,14 +221,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'We could not save the result request.' }, { status: 500 });
   }
 
-  const resend = getResendClient();
   const emailConfig = getEmailConfig();
   const customerEmail = buildDscrResultEmail(leadInput);
 
   const customerResult = await resend.emails.send({
     from: emailConfig.from,
     to: [payload.email],
-    replyTo: emailConfig.replyTo,
+    replyTo: RESULT_TEAM,
+    bcc: RESULT_TEAM.filter(address => address !== payload.email),
     subject: customerEmail.subject,
     html: customerEmail.html,
     text: customerEmail.text,
@@ -223,7 +236,7 @@ export async function POST(req: NextRequest) {
       { name: 'category', value: 'dscr_result' },
       { name: 'dscr_band', value: leadInput.dscrBand },
     ],
-  });
+  }).catch(() => ({ data: null, error: { message: 'Resend request failed' } }));
 
   if (customerResult.error || !customerResult.data?.id) {
     const message = customerResult.error?.message || 'Resend did not return an email ID';
@@ -253,7 +266,7 @@ export async function POST(req: NextRequest) {
     html: internalEmail.html,
     text: internalEmail.text,
     tags: [{ name: 'category', value: 'internal_dscr_lead' }],
-  });
+  }).catch(() => ({ error: { message: 'Internal Resend request failed' } }));
   if (internalResult.error) {
     console.error('[dscr-result-email] Internal notification failed:', internalResult.error);
   }

@@ -881,7 +881,7 @@ SBA forms and program rules change. Official SBA sources, current lender instruc
 ### Email
 
 - `RESEND_API_KEY`
-- `EMAIL_FROM` — use `Business Lending Advocate <onboarding@resend.dev>` until the production domain is verified, then switch to a verified branded sender
+- `EMAIL_FROM` — set a branded sender on a Resend-verified domain for production.
 - `EMAIL_INTERNAL_TO` — internal DSCR/contact lead notifications
 - `EMAIL_REPLY_TO` — customer-facing reply address
 - `RESEND_WEBHOOK_SECRET` — required for verified delivery, bounce, complaint, and failure events
@@ -893,8 +893,7 @@ DSCR email operations:
 - Public confirmation page: `/email/unsubscribe?token=...`
 - Resend webhook: `POST /api/webhooks/resend`
 - Subscribe the Resend webhook to sent, delivered, failed, bounced, and complained events.
-- Until the domain is verified, the fallback sender is `Business Lending Advocate <onboarding@resend.dev>`; Resend may restrict that sender to account-owned test recipients.
-- After verification, set `EMAIL_FROM` to a branded address such as `Business Lending Advocate <results@businesslendingadvocate.com>`.
+- The shared default sender is `Business Lending Advocate <advocate@businesslendingadvocate.com>`. Verify the domain in Resend before sending.
 
 ### Admin
 

@@ -1108,7 +1108,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
             </p>
           </div>
 
-          <form className={embedded ? 'space-y-1.5 sm:space-y-2' : 'mt-2 space-y-1.5 sm:space-y-2'} onSubmit={(e) => e.preventDefault()}>
+          <div className={embedded ? 'space-y-1.5 sm:space-y-2' : 'mt-2 space-y-1.5 sm:space-y-2'}>
             <div className="grid gap-1.5 sm:gap-2 xl:grid-cols-[1.05fr_1.35fr] xl:items-start">
               <section className="p-2 sm:rounded-[24px] sm:border sm:border-slate-200 sm:bg-white/90 sm:p-3 sm:shadow-[0_24px_70px_-50px_rgba(15,23,42,0.7)] backdrop-blur xl:h-full">
                 <div className="hidden flex-row items-center justify-between gap-2 border-b border-slate-200 pb-1 sm:flex sm:pb-1.5">
@@ -1997,7 +1997,7 @@ const DscrQuickCalculator: React.FC<DscrQuickCalculatorProps> = ({
                 )}
               </div>
             )}
-          </form>
+          </div>
         </div>
       </div>
     </div>

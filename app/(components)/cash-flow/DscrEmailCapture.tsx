@@ -70,14 +70,14 @@ export default function DscrEmailCapture({ result, pageTemplate, placement }: Ds
           utmCampaign: utm.utm_campaign,
         },
       }),
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok) {
+    }).catch(() => null);
+    const payload = await response?.json().catch(() => null);
+    if (!response?.ok || payload?.success !== true) {
       setStatus('idle');
-      setError(payload?.error || 'We could not send the result. Please try again.');
+      setError(payload?.error || 'We could not confirm delivery. Check your inbox before trying again.');
       track('lead_submission_error', {
         form_id: 'dscr_result',
-        error_stage: response.status >= 500 ? 'server' : 'validation',
+        error_stage: !response || response.status >= 500 || response.ok ? 'server' : 'validation',
         message: 'DSCR result email request failed',
       });
       return;

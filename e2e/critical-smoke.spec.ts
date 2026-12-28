@@ -94,6 +94,21 @@ test('quick DSCR calculator completes a real calculation', async ({ page }) => {
 
   await expect(page.getByText('DSCR Result').first()).toBeVisible();
   await expect(page.getByText('DSCR Score').first()).toBeVisible();
+  let attempts = 0;
+  await page.route('**/api/dscr-results/email', async route => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      email: 'borrower@example.com',
+      result: { monthlyNetIncome: 10000.55, loanPurpose: 'Working Capital' },
+    });
+    if (++attempts === 1) return route.abort();
+    await route.fulfill({ json: { success: true } });
+  });
+  const send = page.getByRole('button', { name: 'Email My Result' });
+  await page.getByPlaceholder('you@business.com').fill('borrower@example.com');
+  await send.click();
+  await expect(page.getByText(/could not confirm delivery/)).toBeVisible();
+  await send.click();
+  await expect(page.getByText('Your DSCR result is on its way.')).toBeVisible();
   await page.getByRole('button', { name: 'Start Free Bank-Level Analysis' }).first().click();
   await expect(page.getByRole('tab', { name: 'Bank-Level Analysis' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Quick Check' }).click();
